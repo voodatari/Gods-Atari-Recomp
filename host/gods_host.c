@@ -1,0 +1,1177 @@
+/*
+ * gods_host.c - Ventana, menu de opciones, teclado y mandos XInput de Gods (STe).
+ *
+ * Es la capa de anfitrion de Dogs of War (video OpenGL con shaders CRT, menu de opciones con pestanas dibujado en GDI sobre
+ * la imagen, redefinicion de teclas y botones, imagen del mando, idiomas en XML, opciones en options.json) conectada a la
+ * maquina de Gods (machine.h): el juego corre en el mismo hilo, un fotograma de la maquina por cada 1/60 s (1/50 s en el
+ * modo de 50 Hz), y el bucle de la ventana presenta una imagen por refresco del monitor.
+ *
+ *   teclado   flechas + teclas de fuego -> joystick (puerto 1); el resto de teclas -> scancodes del Atari ST
+ *   mando     XInput: sticks / cruceta = direcciones, X / RT = fuego, A = saltar (empujar arriba), Start = menu
+ *   menu      Esc o Start; pausa la maquina; flechas / cruceta mueven, Intro / Ctrl / X aceptan, Esc / B vuelven
+ *   raton     el menu del juego se maneja con los botones del raton del IKBD: el fuego del joystick los emula
+ */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <mmsystem.h>
+#include "host.h"
+#include "video.h"
+#include "menu.h"
+#include "scene.h"
+#include "lang.h"
+#include "input.h"
+#include "cfg.h"
+#include "padmap.h"
+#include "../src/machine.h"
+#include "../src/audio.h"
+
+extern AudioOut *audio_out;
+void audio_frame_ex(double gain, int mute);
+void wav_close(void);
+
+/* ---------------------------------------------------------------------------------------------- estado compartido */
+static Menu *menu_options, *menu_controls, *menu_cur;
+static volatile int app_running = 1;
+static int fullscreen = 0, overlay_on = 0, menu_open_flag = 0;
+static char menu_drawn_sig[600] = "";
+#define MAXS 4
+static int sound_on = 1, cpu_original = 0, smooth_audio = 1, smooth_video = 1, smooth_S = 3;
+static int opt_wide; static double opt_zoom = 1.0;       /* zoom: 1 = el area ampliada normal; hasta 3 se aleja la camara (la ventana logica del juego crece) */                                      /* opcion "area de juego ampliada (16:9)"; host_wide (hostfns.c) es la efectiva: necesita el movimiento suave y OpenGL */
+int widegl_init(void);
+int widegl_max_tex(void);
+unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *w, int *h);
+unsigned widegl_render_raw(const uint32_t *px, int S, int vw, int vh, int *w, int *h);
+extern int audio_lowpass;
+extern int sound_set, amiga_filter, amsnd_poly, amiga_test_active, machine_palette_mode;
+void amiga_music_start_at(int order);
+void amiga_music_stop(void);
+int amiga_music_playing(void);
+void amsnd_trigger(int id, int prio);
+void amsnd_reset(void);
+int amsnd_init(void);
+void host_atari_sfx_request(int id, int prio);
+int host_in_engine(void);
+void audio_frame_menu(double gain, int mute);
+void audio_frame_ex(double gain, int mute);
+extern int host_force_raster;
+extern int host_rapid_fire, host_start_world, host_start_part, host_start_weapons, host_copy_punish, host_cheat_lives, host_cheat_energy, host_cheat_money;
+extern int skin_mode, skin_map;
+#include "../src/skin.h"
+static int state_slot;
+static double pf_Test;                                                 /* periodo del refresco estimado (s) */
+int host_state_save(const char *path);
+int host_state_save_pending(void);
+int host_state_save_result(void);
+static int test_set = 1, test_id = 0, test_pos = 0, test_jingle = 0, atari_test_frames = 0, test_music = 0;
+int amiga_available(void);
+const char *amiga_status(void);
+void amiga_filter_changed(void);
+static double master_volume = 1.0;
+static char options_path[700], app_dir_path[600];
+static int rebind_kind = 0, rebind_action = -1, rebind_prev_ok = 0, rebind_wait_release = 0;
+static uint8_t key_held[512];
+static int pad_fire_blocked[2];
+
+static void save_options(void);
+static void wide_action(int what);
+static void close_menu(void);
+static void start_rebind(int kind, int action);
+static const char *ctl_text(int kind, int action);
+
+/* ---------------------------------------------------------------------------------------------- opciones */
+static void load_options(void)
+{
+    if (file_exists(options_path)) cfg_load(options_path);
+    lang_set(cfg_str("language", "en"));
+    input_cfg_load();
+    sound_on = cfg_bool("sound", 1);
+    master_volume = cfg_num("volume", 1.0);
+    cpu_original = cfg_bool("cpu_original", 0); machine_cpu_original = cpu_original;
+    smooth_audio = cfg_bool("smooth_audio", 1); audio_lowpass = smooth_audio;
+    opt_zoom = cfg_num("wide_zoom", 1.0); if (opt_zoom < 1.0) opt_zoom = 1.0; if (opt_zoom > 3.0) opt_zoom = 3.0; if (getenv("GODS_ZOOMOPT")) opt_zoom = atof(getenv("GODS_ZOOMOPT"));
+    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
+    if (!sound_set) sound_set = (int)cfg_num("sound_set", 0);
+    amiga_filter = (int)cfg_num("amiga_filter", 0);
+    amsnd_poly = cfg_bool("amiga_16_channels", 1);
+    if (!machine_video_force) machine_set_video_hz((int)cfg_num("video_hz", 0));
+    host_start_world = (int)cfg_num("start_level", 0); host_start_part = (int)cfg_num("start_part", 0); host_start_weapons = cfg_bool("start_weapon", 1); state_slot = (int)cfg_num("state_slot", 0); if (getenv("GODS_STATESLOT")) state_slot = atoi(getenv("GODS_STATESLOT"));
+    host_copy_punish = cfg_bool("copy_punishment", 0); host_rapid_fire = cfg_bool("rapid_fire", 0); host_force_raster = cfg_bool("force_raster", 0);
+    skin_mode = skin_find(cfg_str("skin_tiles", "Atari")); { const char *m = cfg_str("skin_map", "same"); skin_map = _stricmp(m, "same") ? skin_find(m) + 1 : 0; }
+    host_cheat_lives = cfg_bool("cheat_lives", 0); host_cheat_energy = cfg_bool("cheat_energy", 0); host_cheat_money = cfg_bool("cheat_money", 0);
+    if (!getenv("GODS_PALMODE")) machine_palette_mode = (int)cfg_num("palette_mode", 0);
+}
+
+static void apply_video_cfg(void)
+{
+    const char *pn = cfg_str("preset", "Soft CRT");
+    video_use_external("");
+    if (!strcmp(pn, "Custom")) snprintf(vcfg.preset, sizeof vcfg.preset, "Custom"); else video_set_preset(pn);
+    vcfg.filter = (int)cfg_num("filter", vcfg.filter);
+    vcfg.src_mode = getenv("GODS_CRTAVG") ? atoi(getenv("GODS_CRTAVG")) : cfg_bool("crt_average", 1) ? 1 : 0;           /* 1 = los filtros CRT parten de la imagen promediada a 320x200 (aspecto original aunque el movimiento sea de subpixel) */
+    vcfg.aspect = (int)cfg_num("aspect", 0);
+    if (vcfg.filter < 0 || vcfg.filter > 2) vcfg.filter = 1;
+    if (vcfg.aspect < 0 || vcfg.aspect > 3) vcfg.aspect = 1;
+    if (cfg_has("params.p_scan")) {
+        vcfg.p.p_scan = (float)cfg_num("params.p_scan", vcfg.p.p_scan);
+        vcfg.p.p_mask = (float)cfg_num("params.p_mask", vcfg.p.p_mask);
+        vcfg.p.p_curv = (float)cfg_num("params.p_curv", vcfg.p.p_curv);
+        vcfg.p.p_bright = (float)cfg_num("params.p_bright", vcfg.p.p_bright);
+        vcfg.p.p_vig = (float)cfg_num("params.p_vig", vcfg.p.p_vig);
+        vcfg.p.p_bloom = (float)cfg_num("params.p_bloom", vcfg.p.p_bloom);
+    }
+    const char *ex = cfg_str("external", "");
+    for (int i = 0; i < video_external_count(); i++)
+        if (!strcmp(video_external_name(i), ex)) video_use_external(ex);
+}
+
+static void save_options(void)
+{
+    if (getenv("GODS_NOSAVEOPT")) return;                              /* pruebas: no tocar options.json */
+    if (getenv("GODS_TEST")) return;
+    cfg_set_num("version", 1);
+    cfg_set_str("language", lang_current());
+    cfg_set_bool("fullscreen", fullscreen);
+    cfg_set_bool("sound", sound_on);
+    cfg_set_num("volume", master_volume);
+    cfg_set_bool("cpu_original", cpu_original);
+    cfg_set_bool("smooth_audio", smooth_audio);
+    cfg_set_bool("wide_16_9", opt_wide); cfg_set_num("wide_zoom", opt_zoom); cfg_set_bool("smooth_vertical", scene_smooth_vert); cfg_set_bool("smooth_video", smooth_video); cfg_set_num("smooth_scale", smooth_S);
+    cfg_set_num("sound_set", sound_set);
+    cfg_set_num("amiga_filter", amiga_filter);
+    cfg_set_bool("amiga_16_channels", amsnd_poly);
+    cfg_set_num("video_hz", machine_video_force); cfg_set_num("start_level", host_start_world); cfg_set_num("start_part", host_start_part); cfg_set_bool("start_weapon", host_start_weapons); cfg_set_num("state_slot", state_slot);
+    cfg_set_bool("copy_punishment", host_copy_punish); cfg_set_bool("rapid_fire", host_rapid_fire); cfg_set_bool("force_raster", host_force_raster);
+    cfg_set_str("skin_tiles", skin_name(skin_mode)); cfg_set_str("skin_map", skin_map ? skin_name(skin_map - 1) : "same");
+    cfg_set_bool("cheat_lives", host_cheat_lives); cfg_set_bool("cheat_energy", host_cheat_energy); cfg_set_bool("cheat_money", host_cheat_money);
+    cfg_set_num("palette_mode", machine_palette_mode);
+    cfg_set_str("preset", vcfg.preset);
+    cfg_set_str("external", vcfg.external[0] ? vcfg.external : "");
+    cfg_set_bool("crt_average", vcfg.src_mode == 1);
+    cfg_set_num("filter", vcfg.filter);
+    cfg_set_num("aspect", vcfg.aspect);
+    cfg_set_num("params.p_scan", vcfg.p.p_scan);
+    cfg_set_num("params.p_mask", vcfg.p.p_mask);
+    cfg_set_num("params.p_curv", vcfg.p.p_curv);
+    cfg_set_num("params.p_bright", vcfg.p.p_bright);
+    cfg_set_num("params.p_vig", vcfg.p.p_vig);
+    cfg_set_num("params.p_bloom", vcfg.p.p_bloom);
+    input_cfg_save();
+    cfg_save(options_path);
+}
+
+/* ================================================================================================ pestana Sonido */
+static int g_snd(void) { return sound_on; }
+static void s_snd(int v) { sound_on = v; }
+static int g_smooth(void) { return smooth_audio; }
+
+static int sub_nch(void) { return MAXS; }
+static const char *sub_txt(int i) { static const char *V[4] = { "val.sscale.1", "val.sscale.2", "val.sscale.3", "val.sscale.4" }; return V[i & 3]; }
+static int sub_get(void) { return smooth_S - 1; }
+static void sub_set(int i) { smooth_S = i + 1; }
+static int sub_enabled(void) { return smooth_video; }
+static double g_zoom(void) { return opt_zoom; }
+static void s_zoom(double v) { opt_zoom = v < 1.0 ? 1.0 : v > 3.0 ? 3.0 : v; }
+static int g_fraster(void) { return host_force_raster; }
+static void s_fraster(int v) { host_force_raster = v; }
+static int g_wide(void) { return opt_wide; }
+static void s_wide(int v) { opt_wide = v; }
+static int g_svid(void) { return smooth_video; }
+static void s_svid(int v) { smooth_video = v; scene_enabled = v; }
+static int sk_nch(void) { return skin_count(); }
+static const char *sk_txt(int i) { return skin_name(i); }
+static int sk_get(void) { return skin_mode; }
+static void sk_set(int i) { skin_mode = i; }
+static int skm_nch(void) { return skin_count() + 1; }
+static const char *skm_txt(int i) { return i == 0 ? "val.skinmap.0" : skin_name(i - 1); }
+static int skm_get(void) { return skin_map; }
+static void skm_set(int i) { skin_map = i; }
+static int g_svv(void) { return scene_smooth_vert; }
+static void s_svv(int v) { scene_smooth_vert = v; }
+static void s_smooth(int v) { smooth_audio = v; audio_lowpass = v; }
+static int g_cpuo(void) { return cpu_original; }
+static void s_cpuo(int v) { cpu_original = v; machine_cpu_original = v; }
+static int ss_nch2(void) { return 2; }
+static const char *ss_txt2(int i) { return i ? "val.soundset.1" : "val.soundset.0"; }
+static int ss_get2(void) { return sound_set; }
+static void ss_set2(int i)
+{
+    if (i == 1 && !amiga_available()) { menu_status(menu_cur, amiga_status()); menu_drawn_sig[0] = 0; return; }
+    sound_set = i;
+}
+static const char *ss_hint2(int i) { return i ? "valhint.soundset.1" : "valhint.soundset.0"; }
+static int af_nch(void) { return 4; }
+static const char *af_txt(int i) { static const char *V[4] = { "val.amigafilter.0", "val.amigafilter.1", "val.amigafilter.2", "val.amigafilter.3" }; return V[i & 3]; }
+static int af_get(void) { return amiga_filter; }
+static void af_set(int i) { amiga_filter = i; amiga_filter_changed(); }
+static int af_enabled(void) { return sound_set == 1; }
+static int pm_nch(void) { return 3; }
+static const char *pm_txt(int i) { static const char *V[3] = { "val.palette.0", "val.palette.1", "val.palette.2" }; return V[i % 3]; }
+static int pm_get(void) { return machine_palette_mode; }
+static void pm_set(int i) { machine_palette_mode = i; }
+static const char *pm_hint(int i) { static const char *H[3] = { "valhint.palette.0", "valhint.palette.1", "valhint.palette.2" }; return H[i % 3]; }
+static int g_poly(void) { return amsnd_poly; }
+static void s_poly(int v) { amsnd_poly = v; }
+static int poly_enabled(void) { return sound_set == 1; }
+
+/* ---- pruebas de sonido ---- */
+static const struct { const char *name; int ai, ap, mi; } JINGLES[] = {                  /* nombre, id y prioridad del Atari, id de Amiga */
+    { "Level start (3 notes)", 10, 127, 9 }, { "Echo 1", 21, 5, 24 }, { "Echo 2", 22, 5, 25 }, { "Echo 3", 23, 5, 26 }, { "Echo 4", 24, 5, 27 },
+    { "Level complete A", 33, 121, 36 }, { "Level complete B", 34, 121, 37 }, { "Score count tick", 37, 5, 54 }, { "Score count end", 8, 5, 55 },
+    { "Weapon / key found", 25, 55, 29 },
+};
+#define NJINGLES ((int)(sizeof JINGLES / sizeof *JINGLES))
+static int ts_nch(void) { return 2; }
+static const char *ts_txt(int i) { return i ? "val.soundset.1" : "val.soundset.0"; }
+static int ts_get(void) { return test_set; }
+static void s_tid(double v);
+static void ts_set(int i) { test_set = i; s_tid(test_id); }
+/* La lista de efectos no repite los jingles (que tienen su propio selector): se saltan sus numeros. Los del Atari 8 y 37 se quedan porque con otra prioridad son efectos */
+static int is_jingle_id(int id)
+{
+    static const int AT[] = { 10, 21, 22, 23, 24, 25, 33, 34 }, AM[] = { 9, 24, 25, 26, 27, 29, 36, 37, 54, 55 };
+    const int *l = test_set == 1 ? AM : AT; int n = test_set == 1 ? (int)(sizeof AM / sizeof *AM) : (int)(sizeof AT / sizeof *AT);
+    for (int i = 0; i < n; i++) if (l[i] == id) return 1;
+    return 0;
+}
+static double g_tid(void) { return test_id; }
+static void s_tid(double v)
+{
+    int nv = (int)(v + 0.5), dir = nv >= test_id ? 1 : -1, max = test_set == 1 ? 72 : 54;
+    if (nv > max) nv = max;
+    while (nv >= 0 && nv <= max && is_jingle_id(nv)) nv += dir;
+    if (nv < 0 || nv > max) return;
+    test_id = nv;
+}
+static double g_tpos(void) { return test_pos; }
+static void s_tpos(double v) { test_pos = (int)(v + 0.5); }
+static int tj_nch(void) { return NJINGLES; }
+static const char *tj_txt(int i) { return JINGLES[(i < 0 || i >= NJINGLES) ? 0 : i].name; }
+static int tj_get(void) { return test_jingle; }
+static void tj_set(int i) { test_jingle = i; }
+static void say(const char *msg) { menu_status(menu_cur, msg); menu_drawn_sig[0] = 0; }
+/* Pide un efecto: del motor de Amiga (suena aunque el juego use el sonido del Atari) o del Atari (necesita el motor del juego en marcha: se dejan correr unos
+ * fotogramas con el menu abierto) */
+static void play_fx(int atari_id, int atari_prio, int amiga_id)
+{
+    if (test_set == 1) {
+        if (!amsnd_init()) { say(amiga_status()); return; }
+        amiga_test_active = 1; amsnd_trigger(amiga_id, 100);
+    } else {
+        if (!host_in_engine()) { say(tr("msg.atari_test_engine")); return; }
+        host_atari_sfx_request(atari_id, atari_prio); atari_test_frames = 250;
+    }
+}
+static void act_play_fx(void) { play_fx(test_id, 100, test_id); }
+static void act_play_jingle(void) { int j = test_jingle; if (j < 0 || j >= NJINGLES) j = 0; play_fx(JINGLES[j].ai, JINGLES[j].ap, JINGLES[j].mi); }
+static void act_stop_fx(void)
+{
+    if (test_set == 1 && amsnd_init()) { amiga_test_active = 1; amsnd_trigger(0, 0); }
+    else if (test_set == 0 && host_in_engine()) { host_atari_sfx_request(0, 0); atari_test_frames = 30; }
+}
+static void act_play_music(void)
+{
+    if (!amiga_available()) { say(amiga_status()); return; }
+    amiga_test_active = 1; test_music = 1; amiga_music_start_at(test_pos);
+}
+static void act_stop_music(void) { amiga_music_stop(); test_music = 0; }
+static double g_vol(void) { return master_volume; }
+static void s_vol(double v) { master_volume = v; }
+
+/* ================================================================================================ pestana Video */
+static int g_fs(void) { return fullscreen; }
+static void s_fs(int v) { fullscreen = v; video_set_fullscreen(v); }
+static int a_nch(void) { return 4; }
+static const char *a_txt(int i) { static const char *V[4] = { "val.aspect.0", "val.aspect.1", "val.aspect.2", "val.aspect.3" }; return V[i & 3]; }
+static int a_get(void) { return vcfg.aspect; }
+static void a_set(int i) { vcfg.aspect = i; }
+static const char *a_hint(int i) { static const char *H[4] = { "valhint.aspect.0", "valhint.aspect.1", "valhint.aspect.2", "valhint.aspect.3" }; return H[i & 3]; }
+static int crt_get(void) { return vcfg.src_mode == 1; }
+static void crt_set(int v) { vcfg.src_mode = v ? 1 : 0; }
+static int ss_nch(void) { return 3; }
+static const char *ss_txt(int i) { static const char *V[3] = { "val.source.0", "val.source.1", "val.source.2" }; return V[i % 3]; }
+static int ss_get(void) { return vcfg.src_mode; }
+static void ss_set(int i) { vcfg.src_mode = i; }
+static const char *ss_hint(int i) { static const char *H[3] = { "valhint.source.0", "valhint.source.1", "valhint.source.2" }; return H[i % 3]; }
+static int f_nch(void) { return 3; }
+static const char *f_txt(int i) { static const char *V[3] = { "val.filter.0", "val.filter.1", "val.filter.2" }; return V[i % 3]; }
+static int f_get(void) { return vcfg.filter; }
+static void f_set(int i) { vcfg.filter = i; }
+static const char *f_hint(int i) { static const char *H[3] = { "valhint.filter.0", "valhint.filter.1", "valhint.filter.2" }; return H[i % 3]; }
+
+/* "Shader / efecto CRT": los presets incorporados, "Custom" (si se movio un deslizador) y los shaders externos encontrados */
+static char shname[80][80];
+static int sh_count(void)
+{
+    int n = 0;
+    for (int i = 0; i < 4; i++) snprintf(shname[n++], 80, "%s", VID_PRESETS[i]);
+    if (!strcmp(vcfg.preset, "Custom")) snprintf(shname[n++], 80, "Custom");
+    for (int i = 0; i < video_external_count() && n < 78; i++) snprintf(shname[n++], 80, "External: %s", video_external_name(i));
+    return n;
+}
+static const char *sh_txt(int i)
+{
+    static char t[2][120]; static int k = 0;
+    k ^= 1; sh_count();
+    const char *v = shname[i];
+    if (!strncmp(v, "External: ", 10)) trf(t[k], sizeof t[k], "val.external", v + 10);
+    else { char id[100]; snprintf(id, sizeof id, "val.preset.%s", v); snprintf(t[k], sizeof t[k], "%s", tr(id)); }
+    return t[k];
+}
+static int sh_get(void)
+{
+    int n = sh_count(); char cur[80];
+    if (vcfg.external[0]) snprintf(cur, 80, "External: %s", vcfg.external); else snprintf(cur, 80, "%s", vcfg.preset);
+    for (int i = 0; i < n; i++) if (!strcmp(shname[i], cur)) return i;
+    return 0;
+}
+static void sh_set(int i)
+{
+    sh_count();
+    const char *v = shname[i];
+    if (!strncmp(v, "External: ", 10)) video_use_external(v + 10);
+    else if (strcmp(v, "Custom")) { video_use_external(""); video_set_preset(v); }
+}
+static const char *sh_hint(int i)
+{
+    static char id[100];
+    sh_count();
+    const char *v = shname[i];
+    if (!strncmp(v, "External: ", 10)) return "valhint.external";
+    snprintf(id, sizeof id, "valhint.preset.%s", v);
+    return id;
+}
+static void custom(void) { snprintf(vcfg.preset, sizeof vcfg.preset, "Custom"); video_use_external(""); }
+#define PARAM(name, field)                                                                                             \
+    static double g_##name(void) { return vcfg.p.field; }                                                              \
+    static void s_##name(double v) { vcfg.p.field = (float)v; custom(); }
+PARAM(scan, p_scan) PARAM(mask, p_mask) PARAM(curv, p_curv) PARAM(bright, p_bright) PARAM(vig, p_vig) PARAM(bloom, p_bloom)
+static int sh_internal(void) { return !vcfg.external[0]; }
+
+/* ================================================================================================ pestana Controles */
+/* Acciones que se ven en la ventana de redefinir: del teclado, arriba/abajo/izquierda/derecha/fuego/fuego 2; del mando,
+ * disparar, disparar 2, saltar (ranura "rocket" de input.c) y menu. Cada fila N necesita funciones sin argumentos: macro. */
+#define CTLROW(N)                                                                                                      \
+    static const char *kv##N(void) { return ctl_text(1, N); }                                                          \
+    static void ka##N(void) { start_rebind(1, N); }                                                                    \
+    static const char *pv##N(void) { return ctl_text(2, N); }                                                          \
+    static void pa##N(void) { start_rebind(2, N); }
+CTLROW(0) CTLROW(1) CTLROW(2) CTLROW(3) CTLROW(4) CTLROW(5) CTLROW(6) CTLROW(7) CTLROW(8) CTLROW(9) CTLROW(10) CTLROW(11) CTLROW(12)
+static const char *(*const KV[KA_COUNT])(void) = { kv0, kv1, kv2, kv3, kv4, kv5, kv6, kv7, kv8, kv9, kv10, kv11, kv12 };
+static void (*const KAF[KA_COUNT])(void) = { ka0, ka1, ka2, ka3, ka4, ka5, ka6, ka7, ka8, ka9, ka10, ka11, ka12 };
+static const char *(*const PV[PBA_COUNT])(void) = { pv0, pv1, pv2, pv3, pv4, pv5, pv6, pv7, pv8, pv9, pv10, pv11 };
+static void (*const PAF[PBA_COUNT])(void) = { pa0, pa1, pa2, pa3, pa4, pa5, pa6, pa7, pa8, pa9, pa10, pa11 };
+static const int PAD_SHOWN[] = { PBA_FIRE, PBA_FIRE2, PBA_ROCKET, PBA_MENU, PBA_EXIT, PBA_WIDE, PBA_ZOOMIN, PBA_ZOOMOUT };
+static const int KEY_SHOWN[] = { KA_UP, KA_DOWN, KA_LEFT, KA_RIGHT, KA_FIRE, KA_FIRE2, KA_WIDE, KA_ZOOMIN, KA_ZOOMOUT };
+
+static void act_ctl_defaults(void)
+{
+    input_defaults();
+    rebind_kind = 0;
+    menu_status(menu_cur, tr("msg.controls_restored"));
+    menu_drawn_sig[0] = 0;
+}
+static void menu_back(void);
+static void act_ctl_back(void) { menu_back(); }
+static void open_controls(void)
+{
+    rebind_kind = 0;
+    menu_cur = menu_controls;
+    menu_show(menu_controls);
+    menu_drawn_sig[0] = 0;
+}
+
+/* ================================================================================================ pestana Sistema */
+static int lg_nch(void) { return lang_count() > 0 ? lang_count() : 1; }
+static const char *lg_txt(int i) { return lang_count() > 0 ? lang_name(i) : "English"; }
+static int lg_get(void) { return lang_index(); }
+static void lg_set(int i)
+{
+    if (i >= 0 && i < lang_count()) { lang_set(lang_code(i)); menu_drawn_sig[0] = 0; }
+}
+static void s_eorig(int v), s_chl(int v), s_che(int v), s_chm(int v), sk_set(int i), skm_set(int i);
+static void act_restore(void)
+{
+    cfg_clear();
+    s_snd(1); s_vol(1.0); s_smooth(1); s_cpuo(0); s_eorig(0); s_chl(0); s_che(0); s_chm(0); sk_set(0); skm_set(0); sound_set = 0; amiga_filter = 0; machine_palette_mode = 0;
+    s_fs(1);
+    apply_video_cfg();
+    input_cfg_load();
+    save_options();
+    menu_status(menu_cur, tr("msg.options_restored"));
+    menu_drawn_sig[0] = 0;
+}
+
+/* ---- partidas guardadas y seleccion de nivel ---- */
+#define NSLOTS 5
+static const char *slot_path(int i)
+{
+    static char p[900];
+    snprintf(p, sizeof p, "%s/saves", app_dir()); CreateDirectoryA(p, NULL);
+    snprintf(p, sizeof p, "%s/saves/gods_%d.sav", app_dir(), i + 1);
+    return p;
+}
+static int sl_nch(void) { return NSLOTS; }
+static const char *sl_txt(int i)
+{
+    static char t[4][48]; static int k; k = (k + 1) & 3;
+    snprintf(t[k], sizeof t[k], "%s %d%s", tr("val.slot"), i + 1, file_exists(slot_path(i)) ? "  *" : "");
+    return t[k];
+}
+static int sl_get(void) { return state_slot; }
+static void sl_set(int i) { state_slot = i; }
+static const char *lv_txt(int i) { static char t[4][40]; static int k; k = (k + 1) & 3; snprintf(t[k], sizeof t[k], "%s %d", tr("val.level"), i + 1); return t[k]; }
+static int lv_nch(void) { return 4; }
+static int lv_get(void) { return host_start_world > 0 ? host_start_world - 1 : 0; }
+static void lv_set(int i) { host_start_world = i + 1; host_start_part = 0; }
+static int g_weap(void) { return host_start_weapons; }
+static void s_weap(int v) { host_start_weapons = v; }
+static int g_rfire(void) { return host_rapid_fire; }
+static void s_rfire(int v) { host_rapid_fire = v; }
+static int g_eorig(void) { return host_copy_punish; }
+static void s_eorig(int v) { host_copy_punish = v; }
+static int g_chl(void) { return host_cheat_lives; }
+static void s_chl(int v) { host_cheat_lives = v; }
+static int g_che(void) { return host_cheat_energy; }
+static void s_che(int v) { host_cheat_energy = v; }
+static int g_chm(void) { return host_cheat_money; }
+static void s_chm(int v) { host_cheat_money = v; }
+/* Guarda en la ranura actual: el motor lo hace en el siguiente cambio de pagina, asi que con el menu abierto se dejan correr unos fotogramas */
+static int do_save(void)
+{
+    if (!host_in_engine()) return -1;
+    if (host_state_save(slot_path(state_slot))) return -1;
+    for (int i = 0; i < 12 && host_state_save_pending(); i++) { machine_set_joy(0); machine_run_frame(); audio_frame_ex(master_volume, 1); }
+    return host_state_save_result() == 0 ? 0 : -2;
+}
+static int do_load(void)
+{
+    if (!file_exists(slot_path(state_slot))) return -3;
+    if (machine_load_snapshot(slot_path(state_slot)) != 0) return -2;
+    amsnd_reset(); amsnd_trigger(0, 0);                                    /* el motor de sonido de Amiga no forma parte de la instantanea: los bucles (inmunidad...) quedaban sonando */
+    return 0;
+}
+static void act_state_save(void) { int r = do_save(); say(tr(r == 0 ? "msg.state_saved" : r == -1 ? "msg.state_notengine" : "msg.state_error")); }
+static void act_state_load(void)
+{
+    int r = do_load();
+    if (r == 0) { say(tr("msg.state_loaded")); close_menu(); } else say(tr(r == -3 ? "msg.state_none" : "msg.state_error"));
+}
+
+static void toast(const char *t);
+/* ---- grabar y reproducir entradas (L3 / R3): ranura 6 = partida + fichero de entradas (ver hostfns.c) ---- */
+int host_rec_mode(void); int host_rec_have(void); int host_rec_frames(void); int host_rec_start(const char *sav, const char *inp); int host_rec_stop(void);
+int host_rec_load(const char *inp); void host_rep_begin(void); void host_rec_abort(void); int host_rec_filter(int *joy); int host_rec_key(uint8_t sc, int down);
+static const char *rec_inp_path(void) { static char p[800]; snprintf(p, sizeof p, "%s/saves/gods_6.inp", app_dir()); return p; }
+static void rec_toggle(void)                                          /* L3 */
+{
+    char t[160];
+    if (host_rec_mode() == 1) {
+        int r = host_rec_stop();
+        snprintf(t, sizeof t, r == 0 ? tr("msg.rec_stop") : tr("msg.rec_fail"), host_rec_frames());
+        toast(t); return;
+    }
+    if (host_rec_start(slot_path(5), rec_inp_path()) == 0) toast(tr("msg.rec_start")); else toast(tr("msg.state_notengine"));
+}
+static void rec_play(void)                                            /* R3 */
+{
+    if (host_rec_mode() == 1) { toast(tr("msg.rec_recording")); return; }
+    if (!file_exists(slot_path(5)) || host_rec_load(rec_inp_path()) != 0) { toast(tr("msg.rec_none")); return; }
+    int save = state_slot; state_slot = 5; int r = do_load(); state_slot = save;
+    if (r != 0) { toast(tr("msg.state_error")); return; }
+    host_rep_begin(); toast(tr("msg.rec_play"));
+}
+
+/* ---- aviso breve en pantalla (guardar / cargar con F5 / F7): se dibuja con GDI en una capa RGBA sobre el juego ---- */
+static char toast_text[160]; static ULONGLONG toast_until; static int toast_shown;
+static void toast(const char *t) { snprintf(toast_text, sizeof toast_text, "%s", t); toast_until = GetTickCount64() + 2500; toast_shown = 0; }
+static uint8_t *toast_render(const char *t, int rw, int rh)
+{
+    wchar_t wt[160]; int n = MultiByteToWideChar(CP_UTF8, 0, t, -1, wt, 160) - 1;
+    if (n < 0) n = 0;
+    HDC dc = CreateCompatibleDC(NULL);
+    int scale = rh / 18; if (scale < 22) scale = 22; if (scale > 40) scale = 40;
+    HFONT f = CreateFontW(-scale, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe UI");
+    HGDIOBJ of = SelectObject(dc, f);
+    SIZE sz; GetTextExtentPoint32W(dc, wt, n, &sz);
+    int bw = sz.cx + 28, bh = sz.cy + 14;
+    BITMAPINFO bi; memset(&bi, 0, sizeof bi);
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = bw; bi.bmiHeader.biHeight = -bh; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
+    uint8_t *px = NULL; HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void **)&px, NULL, 0);
+    HGDIOBJ ob = SelectObject(dc, bm);
+    SetBkColor(dc, RGB(0, 0, 0)); SetTextColor(dc, RGB(255, 255, 255));
+    memset(px, 0, (size_t)bw * bh * 4);
+    TextOutW(dc, 14, 7, wt, n);
+    uint8_t *out = (uint8_t *)calloc((size_t)rw * rh, 4);
+    int ox = 16, oy = 16;
+    for (int y = 0; y < bh && oy + y < rh; y++)
+        for (int x = 0; x < bw && ox + x < rw; x++) {
+            int v = px[(y * bw + x) * 4];
+            uint8_t *o = out + ((size_t)(oy + y) * rw + (ox + x)) * 4;
+            o[0] = (uint8_t)(20 + (235 * v) / 255); o[1] = (uint8_t)(20 + (235 * v) / 255); o[2] = (uint8_t)(40 + (215 * v) / 255); o[3] = 220;
+        }
+    SelectObject(dc, ob); SelectObject(dc, of); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
+    return out;
+}
+
+static int hz_nch(void) { return 2; }
+static const char *hz_txt(int i) { return i ? "val.hz.60" : "val.hz.50"; }
+static const char *hz_hint(int i) { return i ? "valhint.hz.60" : "valhint.hz.50"; }
+static int hz_get(void) { return machine_video_force == 60; }
+static void hz_set(int i) { machine_set_video_hz(i ? 60 : 50); }
+static void act_close(void) { close_menu(); }
+static void act_quit(void) { app_running = 0; }
+int host_exit_to_title(void);
+static void act_to_title(void) { if (host_exit_to_title() == 0) close_menu(); else say(tr("msg.title_notengine")); }
+
+/* ================================================================================================ construccion del menu */
+static void add_item(MItem *it) { menu_add(menu_cur, it); }
+static void add_bool(const char *l, const char *h, int (*g)(void), void (*s)(int))
+{
+    MItem it; memset(&it, 0, sizeof it);
+    it.kind = MK_BOOL; snprintf(it.label, sizeof it.label, "%s", l); it.hint = h; it.getb = g; it.setb = s;
+    add_item(&it);
+}
+static void add_choice(const char *l, const char *h, int (*n)(void), const char *(*t)(int), int (*g)(void), void (*s)(int))
+{
+    MItem it; memset(&it, 0, sizeof it);
+    it.kind = MK_CHOICE; snprintf(it.label, sizeof it.label, "%s", l); it.hint = h; it.nch = n; it.chtext = t; it.getch = g; it.setch = s;
+    add_item(&it);
+}
+static void add_slider(const char *l, const char *h, double lo, double hi, double st, const char *fmt, double (*g)(void), void (*s)(double))
+{
+    MItem it; memset(&it, 0, sizeof it);
+    it.kind = MK_SLIDER; snprintf(it.label, sizeof it.label, "%s", l); it.hint = h; it.lo = lo; it.hi = hi; it.step = st; it.fmt = fmt; it.getd = g; it.setd = s;
+    add_item(&it);
+}
+static void add_action(const char *l, const char *h, void (*a)(void))
+{
+    MItem it; memset(&it, 0, sizeof it);
+    it.kind = MK_ACTION; snprintf(it.label, sizeof it.label, "%s", l); it.hint = h; it.act = a;
+    add_item(&it);
+}
+static void add_tab(const char *l, const char *hint)
+{
+    MItem it; memset(&it, 0, sizeof it);
+    it.kind = MK_TAB; snprintf(it.label, sizeof it.label, "%s", l); it.hint = hint;
+    add_item(&it);
+}
+static void add_sep(const char *l, int plain)
+{
+    MItem it; memset(&it, 0, sizeof it);
+    it.kind = MK_SEP; snprintf(it.label, sizeof it.label, "%s", l); it.plain = plain;
+    add_item(&it);
+}
+static void add_image(const char *path)
+{
+    MItem it; memset(&it, 0, sizeof it);
+    it.kind = MK_IMAGE; it.path = _strdup(path);
+    add_item(&it);
+}
+static void last_enabled(int (*e)(void)) { menu_last_enabled(menu_cur, e); }
+
+static void build_controls_menu(void)
+{
+    menu_cur = menu_controls = menu_new("title.controls");
+    add_sep("sep.keyboard", 0);
+    for (size_t k = 0; k < sizeof KEY_SHOWN / sizeof *KEY_SHOWN; k++) { int a = KEY_SHOWN[k]; add_action(key_act_label_id(a), key_act_hint(a), KAF[a]); menu_last_valtext(menu_cur, KV[a]); }
+    add_sep("sep.gamepad_both_pads", 0);
+    for (size_t k = 0; k < sizeof PAD_SHOWN / sizeof *PAD_SHOWN; k++) {
+        int a = PAD_SHOWN[k];
+        add_action(pad_act_label_id(a), pad_act_hint(a), PAF[a]);
+        menu_last_valtext(menu_cur, PV[a]);
+    }
+    add_sep("", 0);
+    add_action("menu.restore_default_controls", "menu.restore_default_controls.hint", act_ctl_defaults);
+    add_action("menu.back", "menu.back.hint", act_ctl_back);
+}
+
+static void menu_build(int have_gl)
+{
+    menu_cur = menu_options = menu_new("title.options");
+    add_tab("tab.sound", "tab.sound.hint");
+    add_bool("menu.sound", "menu.sound.hint", g_snd, s_snd);
+    add_slider("menu.volume", "menu.volume.hint", 0.0, 1.0, 0.1, NULL, g_vol, s_vol);
+    add_choice("menu.sound_set", "menu.sound_set.hint", ss_nch2, ss_txt2, ss_get2, ss_set2);
+    menu_last_valhint(menu_cur, ss_hint2);
+    add_choice("  menu.amiga_filter", "menu.amiga_filter.hint", af_nch, af_txt, af_get, af_set);
+    last_enabled(af_enabled);
+    add_bool("menu.amiga_16_channels", "menu.amiga_16_channels.hint", g_poly, s_poly);
+    last_enabled(poly_enabled);
+    add_bool("menu.smooth_audio", "menu.smooth_audio.hint", g_smooth, s_smooth);
+    add_tab("tab.game", "tab.game.hint");
+    add_bool("menu.original_cpu", "menu.original_cpu.hint", g_cpuo, s_cpuo);
+    add_bool("menu.copy_punishment", "menu.copy_punishment.hint", g_eorig, s_eorig);
+    add_choice("menu.video_hz", "menu.video_hz.hint", hz_nch, hz_txt, hz_get, hz_set);
+    menu_last_valhint(menu_cur, hz_hint);
+    add_choice("menu.start_level", "menu.start_level.hint", lv_nch, lv_txt, lv_get, lv_set);
+    add_bool("menu.start_weapon", "menu.start_weapon.hint", g_weap, s_weap);
+    add_bool("menu.rapid_fire", "menu.rapid_fire.hint", g_rfire, s_rfire);
+    add_bool("menu.cheat_lives", "menu.cheat_lives.hint", g_chl, s_chl);
+    add_bool("menu.cheat_energy", "menu.cheat_energy.hint", g_che, s_che);
+    add_bool("menu.cheat_money", "menu.cheat_money.hint", g_chm, s_chm);
+    add_choice("menu.state_slot", "menu.state_slot.hint", sl_nch, sl_txt, sl_get, sl_set);
+    add_action("menu.state_save", "menu.state_save.hint", act_state_save);
+    add_action("menu.state_load", "menu.state_load.hint", act_state_load);
+    add_tab("tab.soundtest", "tab.soundtest.hint");
+    add_choice("menu.test_set", "menu.test_set.hint", ts_nch, ts_txt, ts_get, ts_set);
+    add_slider("menu.test_effect", "menu.test_effect.hint", 0, 72, 1, "%.0f", g_tid, s_tid);
+    menu_last_activate(menu_cur, act_play_fx);
+    add_choice("menu.test_jingle", "menu.test_jingle.hint", tj_nch, tj_txt, tj_get, tj_set);
+    menu_last_activate(menu_cur, act_play_jingle);
+    add_action("menu.test_stop_effects", "menu.test_stop_effects.hint", act_stop_fx);
+    add_slider("menu.test_music_pos", "menu.test_music_pos.hint", 0, 39, 1, "%.0f", g_tpos, s_tpos);
+    add_action("menu.test_play_music", "menu.test_play_music.hint", act_play_music);
+    add_action("menu.test_stop_music", "menu.test_stop_music.hint", act_stop_music);
+    add_tab("tab.video", "tab.video.hint");
+    add_bool("menu.fullscreen_f11", "menu.fullscreen_f11.hint", g_fs, s_fs);
+    add_bool("menu.smooth_video", "menu.smooth_video.hint", g_svid, s_svid);
+    add_bool("menu.wide", "menu.wide.hint", g_wide, s_wide);
+    menu_last_enabled(menu_cur, sub_enabled);
+    add_slider("menu.zoom", "menu.zoom.hint", 1.0, 3.0, 0.25, "%.2f", g_zoom, s_zoom);
+    menu_last_enabled(menu_cur, sub_enabled);
+    add_bool("menu.force_raster", "menu.force_raster.hint", g_fraster, s_fraster);
+    add_bool("menu.smooth_vertical", "menu.smooth_vertical.hint", g_svv, s_svv);
+    add_choice("menu.skin_tiles", "menu.skin_tiles.hint", sk_nch, sk_txt, sk_get, sk_set);
+    menu_last_enabled(menu_cur, sub_enabled);
+    add_choice("menu.skin_map", "menu.skin_map.hint", skm_nch, skm_txt, skm_get, skm_set);
+    menu_last_enabled(menu_cur, sub_enabled);
+    add_choice("menu.smooth_scale", "menu.smooth_scale.hint", sub_nch, sub_txt, sub_get, sub_set);
+    menu_last_enabled(menu_cur, sub_enabled);
+    if (have_gl) {
+        add_choice("menu.palette_mode", "menu.palette_mode.hint", pm_nch, pm_txt, pm_get, pm_set);
+        menu_last_valhint(menu_cur, pm_hint);
+        add_choice("menu.aspect_ratio", "menu.aspect_ratio.hint", a_nch, a_txt, a_get, a_set);
+        menu_last_valhint(menu_cur, a_hint);
+        add_bool("menu.crt_average", "menu.crt_average.hint", crt_get, crt_set);
+        add_choice("menu.scaling_filter", "menu.scaling_filter.hint", f_nch, f_txt, f_get, f_set);
+        menu_last_valhint(menu_cur, f_hint);
+        add_choice("menu.shader_crt_effect", "menu.shader_crt_effect.hint", sh_count, sh_txt, sh_get, sh_set);
+        menu_last_valhint(menu_cur, sh_hint);
+        add_slider("  menu.scanlines", "menu.scanlines.hint", 0, 1, 0.05, NULL, g_scan, s_scan); last_enabled(sh_internal);
+        add_slider("  menu.phosphor_mask", "menu.phosphor_mask.hint", 0, 1, 0.05, NULL, g_mask, s_mask); last_enabled(sh_internal);
+        add_slider("  menu.curvature", "menu.curvature.hint", 0, 1, 0.05, NULL, g_curv, s_curv); last_enabled(sh_internal);
+        add_slider("  menu.brightness", "menu.brightness.hint", 0.5, 1.8, 0.05, "%.2f", g_bright, s_bright); last_enabled(sh_internal);
+        add_slider("  menu.vignette", "menu.vignette.hint", 0, 1, 0.05, NULL, g_vig, s_vig); last_enabled(sh_internal);
+        add_slider("  menu.glow", "menu.glow.hint", 0, 1, 0.05, NULL, g_bloom, s_bloom); last_enabled(sh_internal);
+    }
+    add_tab("tab.controls", "tab.controls.hint");
+    add_action("menu.keys_and_gamepad_buttons", "menu.keys_and_gamepad_buttons.hint", open_controls);
+    add_image("@padmap");                                         /* la imagen del mando, dibujada con los controles actuales */
+    add_tab("tab.system", "tab.system.hint");
+    add_choice("menu.language", "menu.language.hint", lg_nch, lg_txt, lg_get, lg_set);
+    add_action("menu.restore_default_options", "menu.restore_default_options.hint", act_restore);
+    add_sep("sep.credits", 0);
+    add_sep("Claude Sonnet 5.5 & VooD", 1);
+    add_sep("", 0);
+    add_action("menu.continue", "menu.continue.hint", act_close);
+    add_action("menu.to_title", "menu.to_title.hint", act_to_title);
+    add_action("menu.quit", "menu.quit.hint", act_quit);
+    build_controls_menu();
+    menu_cur = menu_options;
+}
+
+/* ================================================================================================ abrir y cerrar el menu */
+static int kbd_state = 0;                       /* bits del joystick que dan las teclas (flechas, fuego) */
+
+static void open_menu(void)
+{
+    rebind_kind = 0;
+    menu_cur = menu_options;
+    menu_open_flag = 1;
+    menu_show(menu_cur);
+    machine_set_joy(0); machine_mouse(0);
+    menu_drawn_sig[0] = 0;
+}
+static void close_menu(void)
+{
+    rebind_kind = 0;
+    if (test_music) { amiga_music_stop(); test_music = 0; }
+    amiga_test_active = 0; atari_test_frames = 0;
+    menu_hide(menu_controls);
+    menu_hide(menu_options);
+    menu_cur = menu_options;
+    menu_open_flag = 0;
+    save_options();
+}
+static void menu_back(void)
+{
+    if (menu_cur == menu_controls) {
+        rebind_kind = 0;
+        menu_hide(menu_controls);
+        menu_cur = menu_options;
+        menu_drawn_sig[0] = 0;
+    } else close_menu();
+}
+static void start_rebind(int kind, int action)
+{
+    rebind_kind = kind; rebind_action = action; rebind_prev_ok = 0;
+    menu_drawn_sig[0] = 0;
+    menu_status(menu_cur, tr(kind == 1 ? "msg.press_new_key" : "msg.press_new_button"));
+}
+static const char *ctl_text(int kind, int action)
+{
+    static char t[2][64]; static int k = 0;
+    k ^= 1;
+    if (rebind_kind == kind && rebind_action == action) { snprintf(t[k], sizeof t[k], "%s", tr(kind == 1 ? "val.press_key" : "val.press_button")); return t[k]; }
+    if (kind == 1) key_name(key_bind[action], t[k], sizeof t[k]); else pad_button_name(pad_bind[action], t[k], sizeof t[k]);
+    return t[k];
+}
+
+/* ================================================================================================ teclado y mando */
+static double menu_repeat_at[2];
+static int menu_prev_dirs[2];
+
+static void key_in_menu(const VEvent *ev)
+{
+    int vk = ev->vk, down = ev->down;
+    if (rebind_kind && (down || ev->rep)) {                       /* redefinir una tecla o un boton */
+        if (!ev->rep) {
+            key_held[vk & 511] = 1;
+            if (vk == VK_ESCAPE) { rebind_kind = 0; menu_status(menu_cur, tr("msg.cancelled")); }
+            else if (vk == VK_DELETE) { if (rebind_kind == 1) kbd_set_bind(rebind_action, 0); else pad_set_bind(rebind_action, 0); rebind_kind = 0; menu_status(menu_cur, tr("msg.unassigned")); }
+            else if (rebind_kind == 1 && vk > 0 && vk < 256 && vk != VK_F11) {
+                kbd_set_bind(rebind_action, vk);
+                char kn[64], t[160];
+                key_name(kbd_norm_vk(vk), kn, sizeof kn);
+                trf(t, sizeof t, "msg.assigned", key_act_label(rebind_action), kn);
+                rebind_kind = 0;
+                menu_status(menu_cur, t);
+            }
+            menu_drawn_sig[0] = 0;
+        }
+        return;
+    }
+    key_held[vk & 511] = (uint8_t)down;               /* una tecla pulsada con el menu abierto no cuenta en el juego hasta soltarla */
+    if (!down) return;
+    if (vk == VK_PRIOR) menu_nav(menu_cur, "tabprev");
+    else if (vk == VK_NEXT) menu_nav(menu_cur, "tabnext");
+    else if (vk == VK_TAB) menu_nav(menu_cur, (GetKeyState(VK_SHIFT) & 0x8000) ? "tabprev" : "tabnext");
+    else if (vk == VK_UP) menu_nav(menu_cur, "up");
+    else if (vk == VK_DOWN) menu_nav(menu_cur, "down");
+    else if (vk == VK_LEFT) menu_nav(menu_cur, "left");
+    else if (vk == VK_RIGHT) menu_nav(menu_cur, "right");
+    else if (vk == VK_RETURN || vk == 0x10D || vk == VK_SPACE || vk == VK_RCONTROL || vk == VK_LCONTROL) menu_activate(menu_cur);
+    else if (vk == VK_ESCAPE || vk == VK_BACK) menu_back();
+    else if (vk == VK_F11) { fullscreen = !fullscreen; video_set_fullscreen(fullscreen); }
+}
+
+/* siguiente piel de graficos: tiles y mapa a la vez (mapa = el de los tiles) */
+static void skin_cycle(void)
+{
+    int n = skin_count(); if (n < 2) { toast(skin_status()[0] ? skin_status() : "Only the Atari graphics are available"); return; }
+    skin_mode = (skin_mode + 1) % n; skin_map = 0;
+    char t[160]; snprintf(t, sizeof t, "%s: %s", tr("menu.skin_tiles"), skin_name(skin_mode)); toast(t); save_options();
+}
+
+static void key_in_game(const VEvent *ev)
+{
+    int vk = ev->vk, down = ev->down;
+    if (key_held[vk & 511]) { if (!down) key_held[vk & 511] = 0; return; }
+    if (down && vk == VK_ESCAPE) { open_menu(); kbd_state = 0; return; }
+    if (down && vk == VK_F11) { fullscreen = !fullscreen; video_set_fullscreen(fullscreen); }
+    if (down && !ev->rep && vk == VK_F6) skin_cycle();
+    if (down && !ev->rep) { int ka = kbd_action(vk); if (ka == KA_WIDE || ka == KA_ZOOMIN || ka == KA_ZOOMOUT) { wide_action(ka == KA_WIDE ? 0 : ka == KA_ZOOMIN ? 1 : 2); return; } }
+    if (down && !ev->rep && vk == VK_F8) { scene_smooth_vert = !scene_smooth_vert; char t[160]; snprintf(t, sizeof t, "%s: %s", tr("menu.smooth_vertical"), scene_smooth_vert ? "ON" : "OFF"); toast(t); save_options(); }
+    if (down && !ev->rep && vk == VK_F5) { int r = do_save(); char t[96]; snprintf(t, sizeof t, "%s %d", tr(r == 0 ? "msg.state_saved" : r == -1 ? "msg.state_notengine" : "msg.state_error"), state_slot + 1); toast(t); }
+    if (down && !ev->rep && vk == VK_F9) {                                /* diagnostico: partida guardada + ultimos pasos del movimiento suave, en la carpeta saves */
+        char pth[900]; snprintf(pth, sizeof pth, "%s/saves", app_dir()); CreateDirectoryA(pth, NULL);
+        snprintf(pth, sizeof pth, "%s/saves/diag.sav", app_dir()); int r = host_state_save(pth) == 0 ? 0 : -1;
+        for (int i = 0; i < 12 && r == 0 && host_state_save_pending(); i++) { machine_set_joy(0); machine_run_frame(); }
+        snprintf(pth, sizeof pth, "%s/saves/diag_scene.txt", app_dir()); scene_dump_ring(pth);
+        toast(r == 0 ? "Diagnostico guardado (saves/diag.sav)" : "Diagnostico: solo durante un nivel");
+    }
+    if (down && !ev->rep && vk == VK_F7) { int r = do_load(); toast(tr(r == 0 ? "msg.state_loaded" : r == -3 ? "msg.state_none" : "msg.state_error")); }
+    int joy_bit = kbd_joy_bit(vk);
+    if (joy_bit) kbd_state = down ? (kbd_state | joy_bit) : (kbd_state & ~joy_bit);
+    int sc = kbd_scancode(vk);
+    if (sc && !ev->rep && !host_rec_key((uint8_t)sc, down)) machine_key((uint8_t)sc, down);          /* la tecla tambien llega al juego (contrasenas, pausa...) */
+}
+
+/* tecla o boton del mando: 0 = activar / desactivar el area ampliada, 1 = acercar, 2 = alejar */
+static void wide_action(int what)
+{
+    char t[160];
+    if (what == 0) { opt_wide = !opt_wide; snprintf(t, sizeof t, "%s: %s", tr("menu.wide"), opt_wide ? "ON" : "OFF"); }
+    else {
+        double z = opt_zoom + (what == 2 ? 0.25 : -0.25); if (z < 1.0) z = 1.0; if (z > 3.0) z = 3.0; opt_zoom = z;
+        snprintf(t, sizeof t, "%s: %.2f", tr("menu.zoom"), opt_zoom);
+    }
+    toast(t); save_options();
+}
+
+static void window_events(void)
+{
+    VEvent ev;
+    while (video_poll(&ev)) {
+        if (ev.type == VE_QUIT) app_running = 0;
+        else if (ev.type == VE_KEY) { if (menu_open_flag) key_in_menu(&ev); else key_in_game(&ev); }
+        else if (ev.type == VE_FOCUS) { if (!ev.down) kbd_state = 0; }
+        else if (ev.type == VE_RESIZE) menu_drawn_sig[0] = 0;
+    }
+}
+
+/* Redefinir un boton del mando: el primero que se pulse (y no estuviera ya pulsado) se asigna */
+static int pad_rebind(const PadRead *pr, int npads)
+{
+    if (menu_open_flag && rebind_kind == 2) {
+        static int prev_raw[2];
+        static const int assignable[] = { XB_A, XB_B, XB_X, XB_Y, XB_LB, XB_RB, PB_LT, PB_RT, XB_BACK, XB_START, XB_L3, XB_R3 };
+        for (int i = 0; i < npads && i < 2 && rebind_kind == 2; i++) {
+            int newly = rebind_prev_ok ? (pr[i].raw & ~prev_raw[i]) : 0;
+            prev_raw[i] = pr[i].raw;
+            for (size_t q = 0; q < sizeof assignable / sizeof *assignable; q++)
+                if (newly & assignable[q]) {
+                    pad_set_bind(rebind_action, assignable[q]);
+                    char bn[32], t[160];
+                    pad_button_name(assignable[q], bn, sizeof bn);
+                    trf(t, sizeof t, "msg.assigned", pad_act_label(rebind_action), bn);
+                    rebind_kind = 0; rebind_wait_release = 1;
+                    menu_status(menu_cur, t);
+                    menu_drawn_sig[0] = 0;
+                    break;
+                }
+        }
+        rebind_prev_ok = 1;
+        return 1;
+    }
+    if (rebind_wait_release) {
+        int any = 0;
+        for (int i = 0; i < npads && i < 2; i++) any |= pr[i].raw;
+        if (any) return 1;
+        rebind_wait_release = 0;
+    }
+    return 0;
+}
+
+/* Con el menu abierto el mando lo recorre: direccion = mover (con repeticion), fuego / A = aceptar, B = volver, LB / RB = pestana */
+static void pad_menu_navigation(const PadRead *pr, int npads, double now)
+{
+    static const struct { int bit; const char *name; } dirs[4] = { { J_UP, "up" }, { J_DOWN, "down" }, { J_LEFT, "left" }, { J_RIGHT, "right" } };
+    static int prev_raw[2];
+    for (int i = 0; i < npads && i < 2; i++) {
+        int cur = pr[i].st & ~J_FIRE;
+        int raw = pr[i].raw;
+        if (raw & XB_A) cur |= 0x100;                              /* A = aceptar tambien */
+        if (pr[i].st & J_FIRE) cur |= J_FIRE;
+        for (int d = 0; d < 4; d++)
+            if (cur & dirs[d].bit) {
+                if (!(menu_prev_dirs[i] & dirs[d].bit)) { menu_nav(menu_cur, dirs[d].name); menu_repeat_at[i] = now + 0.40; }
+                else if (now >= menu_repeat_at[i]) { menu_nav(menu_cur, dirs[d].name); menu_repeat_at[i] = now + 0.09; }
+            }
+        if (((cur & J_FIRE) && !(menu_prev_dirs[i] & J_FIRE)) || ((cur & 0x100) && !(menu_prev_dirs[i] & 0x100))) menu_activate(menu_cur);
+        if ((raw & XB_B) && !(prev_raw[i] & XB_B)) menu_back();
+        if ((raw & XB_LB) && !(prev_raw[i] & XB_LB)) menu_nav(menu_cur, "tabprev");
+        if ((raw & XB_RB) && !(prev_raw[i] & XB_RB)) menu_nav(menu_cur, "tabnext");
+        prev_raw[i] = raw;
+        menu_prev_dirs[i] = cur;
+    }
+}
+
+/* Los eventos de la ventana y los mandos de este fotograma; devuelve 1 si el menu esta abierto y deja en *joy el joystick del puerto 1 */
+static int input_frame(double now, int *joy)
+{
+    window_events();
+    PadRead pr[2];
+    int npads = pads_read(pr);
+    static int was_menu[2];
+    for (int i = 0; i < npads && i < 2; i++) {                    /* boton Start = abrir / cerrar el menu */
+        int mb = !!(pr[i].acts & PA_MENU);
+        if (mb && !was_menu[i]) { if (menu_open_flag) close_menu(); else { open_menu(); kbd_state = 0; } }
+        was_menu[i] = mb;
+    }
+    for (int i = 0; i < npads && i < 2; i++) {                    /* boton Select/Back (ranura "exit") = siguiente piel de graficos */
+        static int was_skin[2]; int sb = !!(pr[i].acts & PA_EXIT);
+        if (sb && !was_skin[i] && !menu_open_flag) skin_cycle();
+        was_skin[i] = sb;
+    }
+    for (int i = 0; i < npads && i < 2; i++) {                    /* grabar / reproducir entradas */
+        static int was_l3[2], was_r3[2]; int l3 = !!(pr[i].raw & XB_L3), r3 = !!(pr[i].raw & XB_R3);
+        if (!menu_open_flag) { if (l3 && !was_l3[i]) rec_toggle(); if (r3 && !was_r3[i]) rec_play(); }
+        was_l3[i] = l3; was_r3[i] = r3;
+    }
+    for (int i = 0; i < npads && i < 2; i++) {                    /* area ampliada y zoom con el mando */
+        static int was_w[2][3]; int now3[3] = { !!(pr[i].acts & PA_WIDE), !!(pr[i].acts & PA_ZOOMIN), !!(pr[i].acts & PA_ZOOMOUT) };
+        if (!menu_open_flag) for (int w = 0; w < 3; w++) if (now3[w] && !was_w[i][w]) wide_action(w);
+        for (int w = 0; w < 3; w++) was_w[i][w] = now3[w];
+    }
+    if (pad_rebind(pr, npads)) npads = 0;
+    if (menu_open_flag) {
+        pad_menu_navigation(pr, npads, now);
+        for (int i = 0; i < 2; i++) pad_fire_blocked[i] = 1;     /* el boton con que se acepto no dispara hasta soltarlo */
+        *joy = 0;
+        return 1;
+    }
+    for (int i = 0; i < npads && i < 2; i++) {
+        if (pad_fire_blocked[i] && (pr[i].st & J_FIRE)) pr[i].st &= ~J_FIRE; else pad_fire_blocked[i] = 0;
+    }
+    *joy = kbd_state | (npads > 0 ? pr[0].st : 0);
+    return 0;
+}
+
+/* ================================================================================================ el bucle de la ventana */
+static uint8_t rgb_img[SCR_W * SCR_H * 3 * MAXS * MAXS];
+static uint32_t scaled_buf[SCR_W * SCR_H * MAXS * MAXS];
+static int wide_was, wide_raw_ok;                           /* la imagen en pantalla viene de la GPU (area ampliada) */
+static int render_S = 1;                                    /* cada pixel del juego se dibuja SxS: el movimiento suave se mueve por fracciones de pixel */
+/* Envia a la pantalla un fotograma ARGB de (320 S) x (200 S) */
+static void upload_argb(const uint32_t *buf, int S)
+{
+    video_set_source(SCR_W * S, SCR_H * S);
+    if (video_upload_bgra(buf)) return;
+    size_t n = (size_t)SCR_W * SCR_H * S * S;
+    for (size_t i = 0; i < n; i++) {
+        uint32_t c = buf[i];
+        rgb_img[3 * i] = (uint8_t)(c >> 16); rgb_img[3 * i + 1] = (uint8_t)(c >> 8); rgb_img[3 * i + 2] = (uint8_t)c;
+    }
+    video_upload(rgb_img);
+}
+/* el fotograma tal como lo pinta el juego (320x200), ampliado a la escala de la imagen en curso */
+static void upload_frame(void)
+{
+    int S = render_S;
+    if (S == 1) { upload_argb(framebuf, 1); return; }
+    for (int y = 0; y < SCR_H * S; y++) {
+        const uint32_t *src = &framebuf[(y / S) * SCR_W];
+        uint32_t *dst = &scaled_buf[(size_t)y * SCR_W * S];
+        for (int x = 0; x < SCR_W * S; x++) dst[x] = src[x / S];
+    }
+    upload_argb(scaled_buf, S);
+}
+
+static void draw_menu_overlay(int menu_open)
+{
+    int rx, ry, rw, rh;
+    video_rect(&rx, &ry, &rw, &rh);
+    if (menu_open) {
+        char sig[600];
+        menu_signature(menu_cur, rw, rh, sig, sizeof sig);
+        if (strcmp(sig, menu_drawn_sig)) {
+            snprintf(menu_drawn_sig, sizeof menu_drawn_sig, "%s", sig);
+            uint8_t *overlay = menu_draw(menu_cur, rw, rh);
+            video_overlay(overlay, rw, rh);
+            free(overlay);
+            overlay_on = 1;
+        }
+    } else if (GetTickCount64() < toast_until) {
+        if (!toast_shown) { uint8_t *o = toast_render(toast_text, rw, rh); video_overlay(o, rw, rh); free(o); toast_shown = 1; overlay_on = 1; }
+    } else if (overlay_on) {
+        overlay_on = 0; toast_shown = 0;
+        menu_drawn_sig[0] = 0;
+        video_overlay(NULL, 0, 0);
+    }
+}
+
+/* --joy / --keys: entrada guionizada para pruebas con ventana (mismo formato que en modo headless) */
+static void script_input(const char *joyscript, const char *keyscript, long f, int *joy)
+{
+    static int cur = -1;                                           /* el mando de la prueba se mantiene hasta la siguiente orden (como sin ventana) */
+    if (joyscript) {
+        const char *p = joyscript;
+        while (*p) {
+            int fr = atoi(p); const char *c = strchr(p, ':');
+            if (!c) break;
+            if (fr == f) cur = (int)strtol(c + 1, NULL, 0);
+            p = strchr(c, ','); if (!p) break; p++;
+        }
+        if (cur >= 0) *joy = cur;
+    }
+    if (keyscript) {
+        const char *p = keyscript;
+        while (*p) {
+            int fr = 0, sc = 0, dn = 0;
+            if (sscanf(p, "%d:%i:%d", &fr, &sc, &dn) == 3 && fr == f) { if (sc >= 0xF8) machine_mouse((uint8_t)(sc & 3) * dn); else machine_key((uint8_t)sc, dn); }
+            p = strchr(p, ','); if (!p) break; p++;
+        }
+    }
+}
+
+int gods_window_run(const char *go1, const char *go2, const char *joyscript, const char *keyscript)
+{
+    (void)go1; (void)go2;
+    snprintf(app_dir_path, sizeof app_dir_path, "%s", app_dir());
+    snprintf(options_path, sizeof options_path, "%s/options.json", app_dir_path);
+    {
+        char langs[800];
+        snprintf(langs, sizeof langs, "%s/data/languages", app_dir_path);
+        if (!dir_exists(langs)) snprintf(langs, sizeof langs, "%s/languages", app_dir_path);
+        lang_init(langs);
+    }
+    load_options();
+    char shaders_dir[700];
+    snprintf(shaders_dir, sizeof shaders_dir, "%s/shaders", app_dir_path);
+    int win_w = 960, win_h = 600; { const char *e = getenv("GODS_WINSIZE"); int a, b; if (e && sscanf(e, "%dx%d", &a, &b) == 2 && a >= 320 && b >= 200) { win_w = a; win_h = b; } }          /* prueba: GODS_WINSIZE=3840x2160 para capturas a resolucion real */
+    int gl_ok = video_open(win_w, win_h, SCR_W, SCR_H, "");
+    if (!gl_ok) { MessageBoxA(NULL, "OpenGL is not available.", "Gods", MB_OK | MB_ICONERROR); return 1; }
+    video_close();
+    gl_ok = video_open(win_w, win_h, SCR_W, SCR_H, shaders_dir);
+    if (!gl_ok) return 1;
+    apply_video_cfg();
+    int test_run = getenv("GODS_TEST") != NULL;
+    if (!getenv("GODS_WINDOWED") && cfg_bool("fullscreen", !test_run)) { fullscreen = 1; video_set_fullscreen(1); }
+    video_title("Gods");
+    if (sound_on) audio_out = audio_open(AUDIO_FS, 80.0);
+    if (!audio_out) sound_on = 0;
+    menu_build(!video_is_software());
+    menu_cur = menu_options;
+    timeBeginPeriod(1);
+    {   /* como el hilo de emulacion del port de Dogs of War: prioridad mayor, sin el ahorro de energia de Windows (EcoQoS, que retrasa el hilo en ventana y da tirones de 30-60 ms) y registrado como tarea de juego */
+        SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+        typedef struct { ULONG Version; ULONG ControlMask; ULONG StateMask; } PWR_THROTTLE;
+        typedef BOOL (WINAPI *PFN_SPI)(HANDLE, int, LPVOID, DWORD);
+        HMODULE k32 = GetModuleHandleA("kernel32.dll"); PFN_SPI spi = k32 ? (PFN_SPI)GetProcAddress(k32, "SetProcessInformation") : NULL;
+        if (spi) { PWR_THROTTLE pt = { 1, 1, 0 }; spi(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &pt, sizeof pt); }
+        HMODULE av = LoadLibraryA("avrt.dll");
+        typedef HANDLE (WINAPI *PFN_AV)(const char *, DWORD *);
+        PFN_AV avset = av ? (PFN_AV)GetProcAddress(av, "AvSetMmThreadCharacteristicsA") : NULL;
+        if (avset) { DWORD ti = 0; avset("Games", &ti); }
+    }
+
+    double t_prev = now_s(), acc = 0, t0 = t_prev, last_title = t_prev;
+    long game_frames = 0; int shown = 0, joy = 0; double vtime = 0;
+    const char *shotdir = getenv("GODS_SHOTS");
+    double seconds = getenv("GODS_SECONDS") ? atof(getenv("GODS_SECONDS")) : 0;
+    while (app_running) {
+        double now = now_s(), dt = now - t_prev;
+        t_prev = now;
+        {   /* reloj de presentacion sincronizado con el refresco real del monitor (con espera de sincronismo vertical cada vuelta dura un refresco, pero el instante medido tiembla 1-2 ms y un tiron del sistema
+             * (guardar/cargar, arrastrar la ventana) se recuperaba corriendo fotogramas de golpe): se estima el periodo del refresco, el tiempo avanza en multiplos exactos de el, se acerca despacio al reloj
+             * de pared y un paron largo se "reancla" en vez de recuperarse. GODS_RAWCLOCK=1 usa el reloj de pared como antes. */
+            static double T, pt, pt_prev; static int init, raw = -1;
+            if (raw < 0) raw = getenv("GODS_RAWCLOCK") != NULL;
+            if (!init) { init = 1; int hz = video_refresh_hz(); T = 1.0 / (hz >= 30 && hz <= 300 ? hz : 60); pt = pt_prev = now - T; }
+            if (!raw && dt >= 0.6 * T) {
+                if (dt < 1.5 * T) T += (dt - T) * 0.02;
+                int n = (int)(dt / T + 0.5); if (n < 1) n = 1;
+                if (n > 6) { pt = now; dt = T; }                                  /* parada larga: reanclar, sin recuperar el tiempo perdido */
+                else { pt += n * T; pt += (now - pt) * 0.05; dt = pt - pt_prev; if (dt < 0.2 * T) dt = 0.2 * T; }
+                pt_prev = pt;
+                pf_Test = T;
+            } else { pt = pt_prev = now; }                                        /* sin sincronismo (vuelta mucho mas corta que el refresco) o reloj de pared */
+        }
+        static int perf_on = -1; static double pf_dtmax, pf_run, pf_pres, pf_draw, pf_last, pf_sub[3]; static int pf_n, pf_late; static double pf_t[4];
+        if (perf_on < 0) perf_on = getenv("GODS_PERF2") != NULL;
+        if (perf_on) { pf_t[0] = now; if (dt > pf_dtmax) pf_dtmax = dt; if (dt > 1.5 / (machine_hz60() ? 60.0 : 50.0)) pf_late++; pf_n++; }
+        { static int opened; if (getenv("GODS_OPENMENU") && !opened && now - t0 > atof(getenv("GODS_OPENMENU"))) { opened = 1; open_menu(); kbd_state = 0; } }
+        int menu_open = input_frame(now, &joy);
+        int ran = 0;
+        { static long wo = -2; if (wo == -2) wo = getenv("GODS_WIDEOFFAT") ? atol(getenv("GODS_WIDEOFFAT")) : -1; if (wo >= 0 && game_frames >= wo) opt_wide = 0; static long won = -2; if (won == -2) won = getenv("GODS_WIDEONAT") ? atol(getenv("GODS_WIDEONAT")) : -1; if (won >= 0 && game_frames >= won) opt_wide = 1; }                    /* prueba: apaga la opcion en ese fotograma de juego */
+        host_wide_req = opt_wide && smooth_video && !video_is_software() && !getenv("GODS_NOWIDE") && widegl_init();                        /* area ampliada pedida (la logica se ensancha segun el estado: host_wide_gate) */
+        if (host_wide_req) { host_vw = (int)lrint(427.0 * opt_zoom); host_vh = (int)lrint(192.0 * opt_zoom); }
+        if (!menu_open) {
+            double rate = machine_hz60() ? 60.0 : 50.0;
+            { static double fh = -2; if (fh == -2) fh = getenv("GODS_FIXEDHZ") ? atof(getenv("GODS_FIXEDHZ")) : -1; if (fh > 0) dt = 1.0 / fh; }          /* prueba: cada vuelta dura exactamente 1 / Hz (independiente del tiempo real: capturas por vuelta deterministas) */
+            acc += dt; if (acc > 0.25) acc = 0.25;
+            scene_frame_dur = 1.0 / rate;
+            while (acc >= 1.0 / rate) {
+                scene_vtime = vtime;
+                int j = joy;
+                { static int hl = -2; if (hl == -2) hl = getenv("GODS_HOSTLOAD") ? atoi(getenv("GODS_HOSTLOAD")) : -1; if (hl >= 0 && game_frames == hl) { int r = do_load(); host_log("prueba: do_load = %d", r); } }          { static int hs = -2, hl2 = -2; if (hs == -2) { hs = getenv("GODS_HOSTSAVE") ? atoi(getenv("GODS_HOSTSAVE")) : -1; hl2 = getenv("GODS_HOSTLOAD2") ? atoi(getenv("GODS_HOSTLOAD2")) : -1; }
+            if (hs >= 0 && game_frames == hs) { int r = do_save(); host_log("prueba: do_save = %d", r); } if (hl2 >= 0 && game_frames == hl2) { int r = do_load(); host_log("prueba: do_load2 = %d", r); } }          /* prueba: cargar la ranura actual en ese fotograma */
+                script_input(joyscript, keyscript, game_frames, &j);
+                { static long rs = -2, re, rp; if (rs == -2) { rs = getenv("GODS_RECSTART") ? atol(getenv("GODS_RECSTART")) : -1; re = getenv("GODS_RECSTOP") ? atol(getenv("GODS_RECSTOP")) : -1; rp = getenv("GODS_REPLAY") ? atol(getenv("GODS_REPLAY")) : -1; }   /* pruebas: grabar, parar y reproducir en esos fotogramas */
+                  if (rs >= 0 && game_frames == rs) rec_toggle(); if (re >= 0 && game_frames == re) rec_toggle(); if (rp >= 0 && game_frames == rp) rec_play(); }
+                if (host_rec_filter(&j)) toast(tr("msg.rec_end"));
+                machine_set_joy((uint8_t)j);
+                { static int lastj; if ((j ^ lastj) & 0x80) machine_mouse((j & 0x80) ? 3 : 0); lastj = j; }
+                machine_run_frame();
+                scene_ticker_push(scene_vtime + 1.0 / rate);
+                audio_frame_ex(master_volume, !sound_on);
+                game_frames++; acc -= 1.0 / rate; ran = 1; vtime += 1.0 / rate;
+            }
+        } else {
+            acc = 0;
+            if (amiga_test_active || atari_test_frames > 0) {                       /* menu de pruebas: se sigue generando audio con la imagen congelada */
+                static double mac; mac += dt; if (mac > 0.25) mac = 0.25;
+                for (;;) {
+                    double per = atari_test_frames > 0 ? 1.0 / (machine_hz60() ? 60.0 : 50.0) : 0.02;         /* un fotograma de la maquina a 60 Hz da 1/60 s de audio: a 50 por segundo se cortaba */
+                    if (mac < per) break;
+                    mac -= per;
+                    if (atari_test_frames > 0) { machine_set_joy(0); machine_run_frame(); audio_frame_ex(master_volume, !sound_on); atari_test_frames--; }
+                    else audio_frame_menu(master_volume, !sound_on);
+                }
+            }
+        }
+        if (perf_on) { pf_t[1] = now_s(); if (pf_t[1] - pf_t[0] > pf_run) pf_run = pf_t[1] - pf_t[0]; }
+        render_S = smooth_video ? smooth_S : 1;
+        /* estado de la pantalla (host_wide_gate en hostfns.c): 0 juego ampliado, 1 el nivel se ve pero el bucle esta parado un rato (puntuacion, guardian): zoom suave hasta 1x y vuelta si se reanuda, 2 no es el nivel
+         * (titulo, menu, intro, tienda): 1x al instante. wz = progreso del zoom (0 ampliado, 1 a 1x); el lienzo que se presenta encoge de host_vw x host_vh a 320 x 192 con aceleracion y deceleracion */
+        static double wz, wz_t; static int wz_mode;
+        { double tn = now_s(), wdt = wz_t ? tn - wz_t : 0; wz_t = tn; if (wdt > 0.1) wdt = 0.1;
+          int mode = host_wide_req ? host_wide_mode : 0;
+          if (mode == 2) wz = 1; else { if (wz_mode == 2) wz = 0; double tg = mode == 1 ? 1.0 : 0.0, st = wdt / 0.5; if (wz < tg) { wz += st; if (wz > tg) wz = tg; } else if (wz > tg) { wz -= st; if (wz < tg) wz = tg; } }
+          { static double lt; if (getenv("GODS_WIDELOG") && tn - lt > 0.5) { lt = tn; fprintf(stderr, "[f%ld] estado ampliado: modo %d, zoom %.2f, logica ampliada %d%c", game_frames, mode, wz, host_wide, 10); } }
+          wz_mode = mode; host_wide_zoomed = wz >= 1.0; }
+        /* al desactivar la opcion el juego tarda un paso o dos en dibujar el fondo con la camara de 1x (la pagina tiene todavia la zona de la camara ampliada): unos fotogramas se mantiene la ultima imagen ampliada en vez de ensenar la zona equivocada */
+        static unsigned last_tx; static int last_tw, last_th, last_pw, last_ph, was_req, hold;
+        if (was_req && !host_wide_req && wide_was && last_tx && host_wide_mode != 2) { hold = 7; if (getenv("GODS_WIDELOG")) fprintf(stderr, "[f%ld] se mantiene la ultima imagen ampliada%c", game_frames, 10); }
+        was_req = host_wide_req;
+        if (menu_open && host_wide_req && wide_was && last_tx) { video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph); shown = 1; ran = 0; goto uploaded; }          /* el menu se dibuja sobre la ultima imagen (el juego esta parado), no sobre la de 1x */
+        if (hold > 0 && !host_wide_req && wide_was && last_tx && !menu_open) { video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph); if (ran) hold--; shown = 1; ran = 0; goto uploaded; }
+        hold = 0;
+        if (host_wide_req && wz < 1.0 && !menu_open) {               /* area ampliada: la imagen se compone en la GPU (widegl.c) y se pasa al dibujo final como textura */
+            static WidePlan wplan; int tw = 0, th = 0; unsigned tx = 0; double rate = machine_hz60() ? 60.0 : 50.0;
+            double ez = wz * wz * (3.0 - 2.0 * wz);
+            host_pvw = (int)lrint(host_vw + (320 - host_vw) * ez); host_pvh = (int)lrint(host_vh + (192 - host_vh) * ez);
+            int Sx = render_S; { int mt = widegl_max_tex(); if (mt > 4096) mt = 4096; while (Sx > 1 && host_vw * Sx > mt - 64) Sx--; }                        /* la textura de la GPU no pasa de ~2700 px de ancho: al alejar se baja la escala */
+            static int nzero; int wr = scene_present_wide(vtime + acc - 3.0 / rate, Sx, &wplan); if (wr) nzero = 0;
+            { static int pl_ = -1; if (pl_ < 0) pl_ = getenv("GODS_PRESWR") != NULL; if (pl_) fprintf(stderr, "[f%ld] presentador: wr=%d modo=%d lgc=%d vw=%d%c", game_frames, wr, host_wide_mode, host_wide, host_vw, 10); }
+            if (wr < 0) {                                                         /* aun no hay escenas con el tamano ampliado actual (recien activada la opcion o cambiado el zoom): se mantiene la imagen que habia */
+                if (wide_was && last_tx) video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph);
+                shown = 1; ran = 0; goto uploaded;
+            }
+            if (wr == 2) {                                                        /* fuera del bucle de nivel pero con el nivel a la vista (fundidos, muerte, fin de area): mapa ampliado y, encima, la imagen del juego */
+                for (int y = 0; y < 192 * Sx; y++) { const uint32_t *src = &framebuf[(y / Sx) * SCR_W]; uint32_t *dst = &scaled_buf[(size_t)y * SCR_W * Sx]; for (int x = 0; x < SCR_W * Sx; x++) dst[x] = src[x / Sx]; }
+                wplan.rawpx = scaled_buf;
+                tx = widegl_render(&wplan, host_pvw, host_pvh, &tw, &th);
+            }
+            else if (wr) tx = widegl_render(&wplan, host_pvw, host_pvh, &tw, &th);
+            else if (host_wide_mode == 0 && wide_was && last_tx && nzero < 6) {          /* el presentador no tiene imagen de nivel solo un instante (efectos de la muerte, cambios de zona): se mantiene la ultima en vez de la imagen del juego de 4:3 con bordes */
+                nzero++; video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph); shown = 1; ran = 0; goto uploaded;
+            }
+            else {
+                if (ran || !shown || !wide_was) { int S = Sx; for (int y = 0; y < SCR_H * S; y++) { const uint32_t *src = &framebuf[(y / S) * SCR_W]; uint32_t *dst = &scaled_buf[(size_t)y * SCR_W * S]; for (int x = 0; x < SCR_W * S; x++) dst[x] = src[x / S]; } wide_raw_ok = 1; }
+                if (wide_raw_ok) tx = widegl_render_raw(scaled_buf, Sx, host_pvw, host_pvh, &tw, &th);
+            }
+            if (tx) { video_set_ext_source(tx, tw, th, host_pvw, host_pvh); last_tx = tx; last_tw = tw; last_th = th; last_pw = host_pvw; last_ph = host_pvh; wide_was = 1; shown = 1; ran = 0; goto uploaded; }
+        }
+        if (wide_was) { video_set_ext_source(0, 0, 0, 320, 192); wide_was = 0; shown = 0; }
+        if (smooth_video && !menu_open) {                            /* movimiento suave: la imagen es la de un instante entre dos pasos de logica, a la frecuencia de la pantalla */
+            static uint8_t sc_idx[SCR_W * SCR_H * MAXS * MAXS]; double rate = machine_hz60() ? 60.0 : 50.0;
+            double tq = now_s();
+            int pres_ok = scene_present(vtime + acc - 3.0 / rate, render_S, sc_idx);
+            if (perf_on) { double t = now_s(); if (t - tq > pf_sub[0]) pf_sub[0] = t - tq; tq = t; }
+            if (pres_ok) {
+                machine_resolve_indexed(sc_idx, render_S, scaled_buf);
+                if (perf_on) { double t = now_s(); if (t - tq > pf_sub[1]) pf_sub[1] = t - tq; tq = t; }
+                upload_argb(scaled_buf, render_S); shown = 1; ran = 0;
+                if (perf_on) { double t = now_s(); if (t - tq > pf_sub[2]) pf_sub[2] = t - tq; tq = t; }
+                if (getenv("GODS_PERF")) { static double sum; static int n; sum += now_s() - tq; if (++n == 300) { fprintf(stderr, "imagen suave: %.2f ms de media (%d imagenes)%c", sum * 1000.0 / n, n, 10); sum = 0; n = 0; } }
+                goto uploaded;
+            }
+        }
+        if (ran || !shown) { upload_frame(); shown = 1; }
+        uploaded:
+        if (perf_on) { pf_t[2] = now_s(); if (pf_t[2] - pf_t[1] > pf_pres) pf_pres = pf_t[2] - pf_t[1]; }
+        draw_menu_overlay(menu_open);
+        if (shotdir && seconds > 0 && now - t0 > seconds - 0.2) { char pth[800]; snprintf(pth, sizeof pth, "%s/gods.png", shotdir); video_screenshot(pth); shotdir = NULL; }
+        { static long lastshot = -1; const char *sf = getenv("GODS_SHOTFRAMES"), *sd = getenv("GODS_SHOTDIR");                    /* prueba: GODS_SHOTFRAMES=f1,f2,.. + GODS_SHOTDIR=dir: una captura de la ventana tras ese fotograma de juego */
+          if (sf && sd) { long last = 0; for (const char *q = sf; q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL) last = atol(q); if (game_frames > last + 2 || (game_frames >= last && lastshot >= last)) app_running = 0; }          /* tras la ultima captura de la lista (o pasado su fotograma aunque se haya saltado) la prueba termina sola: no dejar la ventana abierta */
+          if (sf && sd && game_frames != lastshot) { char key[24]; snprintf(key, sizeof key, ",%ld,", game_frames); char all[1200]; snprintf(all, sizeof all, ",%s,", sf); if (strstr(all, key)) { char pth[900]; snprintf(pth, sizeof pth, "%s/f%ld.png", sd, game_frames); video_screenshot(pth); lastshot = game_frames; } } }
+        { static long it = 0; static const char *sa = NULL; static int sinit; static long a0, a1; if (!sinit) { sinit = 1; sa = getenv("GODS_SHOTITER"); if (sa) sscanf(sa, "%ld:%ld", &a0, &a1); }          /* prueba: GODS_SHOTITER=desde:hasta captura CADA vuelta del bucle de presentacion en GODS_SHOTDIR (con GODS_FIXEDHZ) */
+          it++; if (sa && getenv("GODS_SHOTDIR") && it >= a0 && it <= a1 && game_frames > 0) { char pth[900]; snprintf(pth, sizeof pth, "%s/i%05ld.png", getenv("GODS_SHOTDIR"), it); video_screenshot(pth); } }
+        video_draw();
+        if (perf_on) { double t3 = now_s(); if (t3 - pf_t[2] > pf_draw) pf_draw = t3 - pf_t[2];
+            if (t3 - pf_last > 5.0) { host_log("perf: refresco %.2f Hz, %d iteraciones, %d con dt > 1,5 refrescos (max dt %.1f ms); maximos: maquina+audio %.1f ms, imagen suave+subida %.1f ms (escena %.1f, color %.1f, subida %.1f), dibujo+espera %.1f ms", pf_Test > 0 ? 1.0 / pf_Test : 0.0, pf_n, pf_late, pf_dtmax * 1000, pf_run * 1000, pf_pres * 1000, pf_sub[0] * 1000, pf_sub[1] * 1000, pf_sub[2] * 1000, pf_draw * 1000); pf_sub[0] = pf_sub[1] = pf_sub[2] = 0; pf_last = t3; pf_n = pf_late = 0; pf_dtmax = pf_run = pf_pres = pf_draw = 0; } }
+        const char *ve = video_take_error();
+        if (ve) host_log("%s", ve);
+        if (now - last_title > 1.0) { last_title = now; char t[120]; snprintf(t, sizeof t, "Gods  -  %ld", game_frames); video_title(t); }
+        if (seconds > 0 && now - t0 > seconds) break;
+    }
+    save_options();
+    if (audio_out) audio_close(audio_out);
+    video_close();
+    wav_close();
+    timeEndPeriod(1);
+    return 0;
+}

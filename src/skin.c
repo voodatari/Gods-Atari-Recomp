@@ -1,0 +1,410 @@
+/* skin.c - pieles de tiles del fondo. Una piel es una carpeta data/skins/<nombre>/ con skin.txt (name=...) y, por mundo N (1..4) y parte x (a/b):
+ *   wNx.png  hoja de tiles: 10 columnas x 12 filas de celdas de 32x16 (id de tile = celda + 1, como las cbitsNx.pi1 del juego). PNG con paleta (indices 0..15: siguen la paleta del juego,
+ *            fundidos incluidos) o de 24 bits (color real, plano RGB del presentador); si mide un multiplo de 320x192 se reduce a 32x16 por tile
+ *   mNx.bin  mapa de visualizacion (opcional): los bytes de la rejilla de 128 columnas del mapa del juego (clevNx.map sin su cabecera, de 2 * (w0 + 2) bytes); sin el se dibuja el mapa del Atari
+ * "Atari" es el propio juego (siempre la primera). La de Amiga se extrae al primer inicio de los discos (skin_extract_amiga: hojas cbitsNx.pi1 y mapas clevNx.map de Disk.2 con la paleta
+ * del nivel). Tiles y mapa se eligen por separado (skin_mode, skin_map); la logica del juego usa siempre el mapa del Atari. Una casilla se muestra con el id del mapa de la piel mientras la
+ * de la RAM sea la del mapa del Atari del disco (sin tocar); si el juego la cambio (bloque roto, interruptor) se muestra el tile con el id de la RAM. Los tiles que el juego anima (su
+ * grafico en RAM cambia con el tiempo) y los ids sin imagen se dejan como los dibuja el juego. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <direct.h>
+#include <windows.h>
+#include "cpu.h"
+#include "tos.h"
+#include "depack.h"
+#include "host.h"
+#include "skin.h"
+
+int skin_mode, skin_map, skin_rgb_test;
+static char g_status[200];
+const uint8_t *amiga_disk(int n, size_t *len);
+
+static unsigned be16(const uint8_t *p) { return (p[0] << 8) | p[1]; }
+
+/* ---------------------------------------------------------------------------- discos */
+/* fichero del directorio de un disco (sector 22: 'gods'): (lba, sectores); en Atari la lista de pares lleva un par mas delante */
+static int dir_find(const uint8_t *d, size_t dl, const char *name, unsigned *lba, unsigned *cnt)
+{
+    if (dl < 26 * 512 || memcmp(d + 22 * 512, "gods", 4)) return 0;
+    const uint8_t *dr = d + 22 * 512;
+    unsigned off = be16(dr + 16), q = off; int n = 0, found = -1;
+    while (q < 2048 && dr[q]) { unsigned l = dr[q]; if (l > 1 && strlen(name) == l - 1 && !memcmp(dr + q + 1, name, l - 1)) found = n; n++; q += l + 1; }
+    if (found < 0) return 0;
+    unsigned pairs = off - 4 - 4 * (unsigned)n;
+    if (be16(dr + pairs) != 1) pairs += 4;
+    *lba = be16(dr + pairs + 4 * (unsigned)found); *cnt = be16(dr + pairs + 4 * (unsigned)found + 2);
+    return 1;
+}
+
+static size_t load_file(const uint8_t *d, size_t dl, const char *name, uint8_t *out, size_t max)
+{
+    unsigned lba, cnt;
+    if (!dir_find(d, dl, name, &lba, &cnt) || (size_t)(lba + cnt) * 512 > dl) return 0;
+    return gods_depack(d + (size_t)lba * 512, (size_t)cnt * 512, out, max);
+}
+
+static void decode_cell(const uint8_t *pi1, int id, uint8_t *out)
+{
+    int row = (id - 1) / 10, col = (id - 1) % 10;
+    for (int y = 0; y < 16; y++)
+        for (int g = 0; g < 2; g++) {
+            const uint8_t *p = pi1 + 34 + (size_t)(row * 16 + y) * 160 + (size_t)col * 16 + (size_t)g * 8;
+            unsigned w0 = be16(p), w1 = be16(p + 2), w2 = be16(p + 4), w3 = be16(p + 6);
+            for (int i = 0; i < 16; i++) { int b = 15 - i; out[y * 32 + g * 16 + i] = (uint8_t)(((w0 >> b) & 1) | (((w1 >> b) & 1) << 1) | (((w2 >> b) & 1) << 2) | (((w3 >> b) & 1) << 3)); }
+        }
+}
+
+/* ---------------------------------------------------------------------------- piezas cargadas */
+#define NTILE 256                                                                                              /* ids 1..255: los 120 de la hoja y, en Amiga, los de cxtraNx.pi1 (121..) */
+typedef struct { uint8_t kind[NTILE]; uint8_t idx[NTILE][32 * 16]; uint32_t rgb[NTILE][32 * 16]; } TileSet;      /* kind: 0 sin imagen, 1 indices, 2 color real */
+#define MAPMAX 24000
+static TileSet ts_atari, ts_skin;
+static uint8_t map_atari[MAPMAX], map_skin[MAPMAX];
+static size_t map_atari_n, map_skin_n;
+static int map_skin_ok;
+static int ld_world = -1, ld_part = -1, ld_tiles = -1, ld_map = -1, ld_ok;     /* lo cargado: mundo, parte, piel de tiles, piel de mapa */
+static uint32_t ram_hash[256]; static uint8_t animated[256];                   /* tiles cuyo grafico en RAM cambia: los anima el juego */
+
+/* ---------------------------------------------------------------------------- registro de pieles */
+#define MAXSK 16
+static struct { char name[40], dir[600]; } sk[MAXSK];
+static int nsk;
+int skin_count(void) { skin_scan(); return nsk; }
+const char *skin_name(int i) { return i >= 0 && i < nsk ? sk[i].name : ""; }
+int skin_find(const char *name) { skin_scan(); for (int i = 0; i < nsk; i++) if (!_stricmp(sk[i].name, name)) return i; return 0; }
+const char *skin_status(void) { return g_status; }
+
+static void skins_dir(char *out, size_t n) { snprintf(out, n, "%s/data/skins", app_dir()); }
+
+void skin_scan(void)
+{
+    static int done;
+    uint32_t s32 = 0;
+    if (done) return;
+    if (!tos_disk(1, &s32)) { if (!nsk) { snprintf(sk[0].name, sizeof sk[0].name, "Atari"); sk[0].dir[0] = 0; nsk = 1; } return; }      /* los discos aun no estan cargados */
+    done = 1;
+    snprintf(sk[0].name, sizeof sk[0].name, "Atari"); sk[0].dir[0] = 0; nsk = 1;
+    if (!skin_amiga_present()) skin_extract_amiga();
+    char base[700]; skins_dir(base, sizeof base);
+    WIN32_FIND_DATAA fd; char pat[760]; snprintf(pat, sizeof pat, "%s/*", base);
+    HANDLE h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == '.' || nsk >= MAXSK) continue;
+        char txt[800]; snprintf(txt, sizeof txt, "%s/%s/skin.txt", base, fd.cFileName);
+        FILE *f = fopen(txt, "rb"); if (!f) continue;
+        char line[200], nm[40]; snprintf(nm, sizeof nm, "%s", fd.cFileName);
+        while (fgets(line, sizeof line, f)) if (!strncmp(line, "name=", 5)) { size_t l = strcspn(line + 5, "\r\n"); if (l > 0 && l < sizeof nm) { memcpy(nm, line + 5, l); nm[l] = 0; } }
+        fclose(f);
+        snprintf(sk[nsk].name, sizeof sk[nsk].name, "%s", nm); snprintf(sk[nsk].dir, sizeof sk[nsk].dir, "%s/%s", base, fd.cFileName); nsk++;
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+}
+
+/* Cabecera de un clevNx.map desempaquetado: 2 * (w0 + 2) bytes con w0 = primera palabra (44 en los mundos 1 y 3, 46 en el 2, 10 en el 4 de Atari y 50 en el de Amiga); despues vienen las dos
+ * capas de 128 x 64 casillas (ids de tile y tipos de colision, la segunda identica en Atari y Amiga) */
+static size_t map_header(const uint8_t *d, size_t n)
+{
+    if (n < 4) return 0;
+    size_t h = 2 * ((size_t)be16(d) + 2);
+    return h + 8192 <= n ? h : 0;
+}
+
+/* ---------------------------------------------------------------------------- extraccion de Amiga */
+static void ste_rgb(unsigned w, uint8_t *o)
+{
+    for (int c = 0; c < 3; c++) { unsigned v = (w >> (8 - 4 * c)) & 15; v = ((v & 7) << 1) | (v >> 3); o[c] = (uint8_t)(v * 17); }
+}
+
+int skin_amiga_present(void)
+{
+    char p[800]; snprintf(p, sizeof p, "%s/data/skins/amiga/skin.txt", app_dir());
+    FILE *f = fopen(p, "rb"); if (!f) return 0;
+    char line[200]; int ok = 0; while (fgets(line, sizeof line, f)) if (!strncmp(line, "version=3", 9)) ok = 1;      /* la v1 cortaba los mapas con una cabecera fija de 44 bytes: se vuelve a extraer */
+    fclose(f); return ok;
+}
+
+/* Extrae de las imagenes de disco (Disk.2 de Amiga; GO2 del Atari para la paleta del nivel) la piel "Amiga". Devuelve 1 si lo consigue. */
+int skin_extract_amiga(void)
+{
+    size_t al = 0; uint32_t sl = 0;
+    const uint8_t *ad = amiga_disk(2, &al), *sd = tos_disk(1, &sl);
+    if (!ad || !sd) return 0;
+    char dir[800]; snprintf(dir, sizeof dir, "%s/data", app_dir()); _mkdir(dir);
+    snprintf(dir, sizeof dir, "%s/data/skins", app_dir()); _mkdir(dir);
+    snprintf(dir, sizeof dir, "%s/data/skins/amiga", app_dir()); _mkdir(dir);
+    static uint8_t pi1[40000], pi2[40000], tmp[MAPMAX], img[320 * 400];
+    int sheets = 0;
+    for (int w = 1; w <= 4; w++)
+        for (int p = 0; p < 2; p++) {
+            char nm[40], path[900]; uint8_t plte[768]; memset(plte, 0, sizeof plte);
+            snprintf(nm, sizeof nm, "clevel%d%c.pi1", w, p ? 'b' : 'a');                               /* paleta del nivel (la misma en Atari y Amiga) */
+            if (load_file(sd, sl, nm, pi1, sizeof pi1) >= 34) for (int c = 0; c < 16; c++) ste_rgb(be16(pi1 + 2 + 2 * c), plte + 3 * c);
+            snprintf(nm, sizeof nm, "cbits%d%c.pi1", w, p ? 'b' : 'a');
+            if (load_file(ad, al, nm, pi1, sizeof pi1) < 32034) continue;
+            memset(img, 0, sizeof img);
+            for (int id = 1; id <= 120; id++) {
+                uint8_t t[32 * 16]; decode_cell(pi1, id, t);
+                int row = (id - 1) / 10, col = (id - 1) % 10;
+                for (int y = 0; y < 16; y++) memcpy(img + (size_t)(row * 16 + y) * 320 + (size_t)col * 32, t + y * 32, 32);
+            }
+            /* el codigo de Amiga ($17A6E) tiene tiles de mas por nivel: 110, 126, 133, 118, 124, 110, 118, 123 (mundo 1a, 1b, 2a...); los que pasan de 120 salen de cxtraNx.pi1 (la celda k es el tile 121 + k) */
+            static const int NT[8] = { 110, 126, 133, 118, 124, 110, 118, 123 };
+            int extra = NT[(w - 1) * 2 + p] - 120, hh = 192;
+            snprintf(nm, sizeof nm, "cxtra%d%c.pi1", w, p ? 'b' : 'a');
+            if (extra > 0 && load_file(ad, al, nm, pi2, sizeof pi2) >= 32034) {
+                for (int k = 0; k < extra && k < 120; k++) {
+                    uint8_t t[32 * 16]; decode_cell(pi2, k + 1, t);
+                    int row = (120 + k) / 10, col = (120 + k) % 10;
+                    for (int y = 0; y < 16; y++) memcpy(img + (size_t)(row * 16 + y) * 320 + (size_t)col * 32, t + y * 32, 32);
+                }
+                hh = 16 * ((120 + extra + 9) / 10);
+            }
+            snprintf(path, sizeof path, "%s/w%d%c.png", dir, w, p ? 'b' : 'a');
+            if (png_write_indexed(path, img, 320, hh, plte)) sheets++;
+            snprintf(nm, sizeof nm, "clev%d%c.map", w, p ? 'b' : 'a');
+            size_t n = load_file(ad, al, nm, tmp, sizeof tmp);
+            size_t hd = map_header(tmp, n);
+            if (hd) { snprintf(path, sizeof path, "%s/m%d%c.bin", dir, w, p ? 'b' : 'a'); FILE *f = fopen(path, "wb"); if (f) { fwrite(tmp + hd, 1, n - hd, f); fclose(f); } }
+        }
+    if (!sheets) return 0;
+    char path[900]; snprintf(path, sizeof path, "%s/skin.txt", dir);
+    FILE *f = fopen(path, "wb");
+    if (f) { fputs("name=Amiga\r\nversion=3\r\nsource=Amiga disk image (data/Amiga/Disk.2)\r\n", f); fclose(f); }
+    return 1;
+}
+
+/* ---------------------------------------------------------------------------- carga */
+/* hoja PNG de una piel -> TileSet (reduce si es de mayor resolucion) */
+static int load_png_sheet(const char *path, TileSet *ts)
+{
+    int w = 0, h = 0, rgba = 0;
+    uint8_t *px = png_read_indexed(path, &w, &h);
+    if (!px) { px = png_read_rgba(path, &w, &h); rgba = 1; }
+    if (!px) return 0;
+    int k = w / 320; if (k < 1 || w != 320 * k || h < 192 * k) { free(px); return 0; }
+    int maxid = (h / (16 * k)) * 10; if (maxid > NTILE - 1) maxid = NTILE - 1;          /* la hoja puede ser mas alta que 192: los tiles 121.. van debajo (Amiga) */
+    for (int id = 1; id <= maxid; id++) {
+        int row = (id - 1) / 10, col = (id - 1) % 10, used = 0;
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 32; x++) {
+                size_t sx = (size_t)col * 32 * k, sy = (size_t)row * 16 * k;
+                if (!rgba) {
+                    uint8_t v = px[(sy + (size_t)y * k + (size_t)k / 2) * (size_t)w + sx + (size_t)x * k + (size_t)k / 2] & 15;
+                    ts->idx[id][y * 32 + x] = v; used |= v;
+                } else {
+                    unsigned r = 0, g = 0, b = 0;
+                    for (int dy = 0; dy < k; dy++) for (int dx = 0; dx < k; dx++) { const uint8_t *q = px + ((sy + (size_t)y * k + dy) * (size_t)w + sx + (size_t)x * k + dx) * 4; r += q[0]; g += q[1]; b += q[2]; }
+                    r /= (unsigned)(k * k); g /= (unsigned)(k * k); b /= (unsigned)(k * k);
+                    ts->rgb[id][y * 32 + x] = 0xFF000000u | (r << 16) | (g << 8) | b; used |= (int)(r | g | b);
+                }
+            }
+        ts->kind[id] = used ? (rgba ? 2 : 1) : 0;
+    }
+    free(px);
+    return 1;
+}
+
+static int load_atari_sheets(const uint8_t *sd, size_t sl, int world, int part)
+{
+    static uint8_t pi1[40000]; char nm[32];
+    snprintf(nm, sizeof nm, "cbits%d%c.pi1", world, part ? 'b' : 'a');
+    if (load_file(sd, sl, nm, pi1, sizeof pi1) < 32034) { snprintf(g_status, sizeof g_status, "Atari: %s not found", nm); return 0; }
+    memset(&ts_atari, 0, sizeof ts_atari);
+    for (int id = 1; id <= 120; id++) {
+        decode_cell(pi1, id, ts_atari.idx[id]);
+        for (int k = 0; k < 512; k++) if (ts_atari.idx[id][k]) { ts_atari.kind[id] = 1; break; }
+    }
+    return 1;
+}
+
+static int load_map_file(const uint8_t *d, size_t dl, int world, int part, uint8_t *out, size_t *n_out)
+{
+    static uint8_t tmp[MAPMAX]; char nm[32];
+    snprintf(nm, sizeof nm, "clev%d%c.map", world, part ? 'b' : 'a');
+    size_t n = load_file(d, dl, nm, tmp, sizeof tmp);
+    size_t hd = map_header(tmp, n);
+    if (!hd) { snprintf(g_status, sizeof g_status, "Atari: %s not found", nm); return 0; }
+    *n_out = n - hd; memcpy(out, tmp + hd, *n_out);
+    return 1;
+}
+
+/* parte que esta de verdad en la RAM: la tabla de tiles del juego se compara con las hojas a y b del Atari ($3E4 puede marcar la parte b sin haberla cargado) */
+static int detect_part(const uint8_t *sd, size_t sl, int world)
+{
+    static uint8_t pi1[40000]; int score[2] = { 0, 0 };
+    uint32_t base = rd32(0xF1A);
+    for (int p = 0; p < 2; p++) {
+        char nm[32]; snprintf(nm, sizeof nm, "cbits%d%c.pi1", world, p ? 'b' : 'a');
+        if (load_file(sd, sl, nm, pi1, sizeof pi1) < 32034) continue;
+        for (int id = 1; id <= 60; id++) {
+            uint8_t t[512]; decode_cell(pi1, id, t);
+            int same = 1, any = 0;
+            for (int y = 0; y < 16 && same; y++) for (int g = 0; g < 2 && same; g++) {
+                uint32_t a = base + (uint32_t)id * 0x580 + (uint32_t)y * 16 + (uint32_t)g * 8;
+                unsigned w0 = rd16(a), w1 = rd16(a + 2), w2 = rd16(a + 4), w3 = rd16(a + 6);
+                for (int i = 0; i < 16; i++) { int b = 15 - i; int v = (int)(((w0 >> b) & 1) | (((w1 >> b) & 1) << 1) | (((w2 >> b) & 1) << 2) | (((w3 >> b) & 1) << 3)); if (v != t[y * 32 + g * 16 + i]) { same = 0; break; } if (v) any = 1; }
+            }
+            if (same && any) score[p]++;
+        }
+    }
+    return score[1] > score[0];
+}
+
+/* Correspondencia entre la numeracion de tiles del Atari y la de una piel: para cada id del Atari, el id de la piel que mas veces ocupa su casilla en los dos mapas (a2s) y a la inversa (s2a);
+ * sin el mapa de la piel (o sin votos) queda la identidad. Sirve para las casillas que el juego cambia en marcha (puertas, bloques rotos...) y para mezclar tiles de una piel con el mapa de otra. */
+static uint8_t a2t[256], m2a[256];
+static int a_votes[256];                                                                         /* casillas del mapa del Atari que llevan cada id (0 = el mapa no lo usa) */
+static void build_xlat(int skin, int world, int part, uint8_t *a2s, uint8_t *s2a)
+{
+    for (int i = 0; i < 256; i++) a2s[i] = s2a[i] = (uint8_t)i;
+    if (skin <= 0) return;
+    static uint8_t m[MAPMAX]; char path[900];
+    snprintf(path, sizeof path, "%s/m%d%c.bin", sk[skin].dir, world, part ? 'b' : 'a');
+    FILE *f = fopen(path, "rb"); if (!f) return;
+    size_t n = fread(m, 1, MAPMAX, f); fclose(f);
+    if (n > map_atari_n) n = map_atari_n;
+    static uint16_t cnt[256][256], cnt2[256][256]; memset(cnt, 0, sizeof cnt); memset(cnt2, 0, sizeof cnt2);
+    for (size_t i = 0; i < n && i < 8192; i++) { if (cnt[map_atari[i]][m[i]] < 65535) cnt[map_atari[i]][m[i]]++; if (cnt2[m[i]][map_atari[i]] < 65535) cnt2[m[i]][map_atari[i]]++; }
+    for (int i = 0; i < 256; i++) {
+        int b = -1, bn = 0, b2 = -1, bn2 = 0;
+        a_votes[i] = 0; for (int j = 0; j < 256; j++) a_votes[i] += cnt[i][j];
+        for (int j = 0; j < 256; j++) { if (cnt[i][j] > bn) { bn = cnt[i][j]; b = j; } if (cnt2[i][j] > bn2) { bn2 = cnt2[i][j]; b2 = j; } }
+        if (b >= 0) a2s[i] = (uint8_t)b;
+        if (b2 >= 0) s2a[i] = (uint8_t)b2;
+    }
+}
+
+static int load_all(int world, int part, int tiles_src, int map_src)
+{
+    ld_world = world; ld_part = part; ld_tiles = tiles_src; ld_map = map_src; ld_ok = 0; g_status[0] = 0;
+    memset(animated, 0, sizeof animated); memset(ram_hash, 0, sizeof ram_hash);
+    uint32_t s32 = 0; const uint8_t *sd = tos_disk(1, &s32);
+    if (!sd) { snprintf(g_status, sizeof g_status, "Atari disk not available"); return 0; }
+    if (!load_atari_sheets(sd, s32, world, part) || !load_map_file(sd, s32, world, part, map_atari, &map_atari_n)) return 0;
+    char path[900];
+    if (tiles_src > 0) {
+        memset(&ts_skin, 0, sizeof ts_skin);
+        snprintf(path, sizeof path, "%s/w%d%c.png", sk[tiles_src].dir, world, part ? 'b' : 'a');
+        if (!load_png_sheet(path, &ts_skin)) { snprintf(g_status, sizeof g_status, "%s: %s not found", sk[tiles_src].name, path); return 0; }
+    }
+    map_skin_ok = 0;
+    if (map_src > 0) {
+        snprintf(path, sizeof path, "%s/m%d%c.bin", sk[map_src].dir, world, part ? 'b' : 'a');
+        FILE *f = fopen(path, "rb");
+        if (f) { map_skin_n = fread(map_skin, 1, MAPMAX, f); fclose(f); map_skin_ok = map_skin_n > 0; }
+    }
+    build_xlat(tiles_src, world, part, a2t, m2a);                                               /* a2t: Atari -> tiles de la piel */
+    if (tiles_src > 0)                                                                          /* ids que el mapa no usa (puertas que se abren...): se buscan por el dibujo, hasta un 15 % de pixeles distintos */
+        for (int i = 1; i <= 120; i++) {
+            if (a_votes[i] || ts_atari.kind[i] != 1) continue;
+            int bj = 0, bd = 1 << 30;
+            for (int j = 1; j < NTILE; j++) {
+                if (ts_skin.kind[j] != 1) continue;
+                int d = 0; for (int k = 0; k < 512 && d < bd; k++) d += ts_atari.idx[i][k] != ts_skin.idx[j][k];
+                if (d < bd) { bd = d; bj = j; }
+            }
+            if (bj && bd * 100 <= 15 * 512) { a2t[i] = (uint8_t)bj; if (getenv("GODS_SKINLOG")) fprintf(stderr, "skin: id %d sin votos -> %d por el dibujo (%d pixeles distintos)%c", i, bj, bd, 10); }
+            else if (getenv("GODS_SKINLOG")) fprintf(stderr, "skin: id %d sin votos, sin parecido (mejor %d: %d pixeles)%c", i, bj, bd, 10);
+        }
+    { static uint8_t tmp_a[256], mm2a[256]; build_xlat(map_src, world, part, tmp_a, mm2a); memcpy(m2a, mm2a, 256); }     /* m2a: piel del mapa -> Atari */
+    ld_ok = 1;
+    return 1;
+}
+
+/* ---------------------------------------------------------------------------- dibujo */
+static void animated_scan(int cx, int cy, int ncols, int nrows)
+{
+    uint32_t base = rd32(0xF1A), mb = rd32(0xE30);
+    int c0 = cx >> 5, r0 = cy >> 4;
+    for (int r = 0; r < nrows; r++) for (int c = 0; c < ncols; c++) {
+        int col = c0 + c, row = r0 + r; if (col < 0 || col >= 128 || row < 0 || row >= 128) continue;
+        int id = rd8(mb + (uint32_t)(row * 128 + col));
+        if (id < 1 || id > 120 || base + (uint32_t)id * 0x580 + 256 >= 0x70000u || animated[id]) continue;
+        uint32_t h = 2166136261u; for (uint32_t k = 0; k < 256; k++) h = (h ^ rd8(base + (uint32_t)id * 0x580 + k)) * 16777619u;
+        if (ram_hash[id] && ram_hash[id] != h) animated[id] = 1;
+        ram_hash[id] = h ? h : 1;
+    }
+}
+
+/* tile con que se dibuja la casilla (col, row) del mapa: 0 = el que ya dibujo el juego, 1 = tile de indices de ts, 2 = de color real; *oid = su id en ts */
+static int cell_resolve(const TileSet *ts, int tiles_src, int map_src, uint32_t mb, int col, int row, int *oid)
+{
+    if (col < 0 || col >= 128 || row < 0 || row >= 128) return 0;
+    size_t pos = (size_t)row * 128 + (size_t)col;
+    int rm = rd8(mb + (uint32_t)pos), id;
+    if (map_src && map_skin_ok && pos < map_atari_n && pos < map_skin_n && rm == map_atari[pos]) {            /* casilla sin tocar: el id del mapa de la piel (en su numeracion) */
+        int mid = map_skin[pos];
+        id = map_src == tiles_src ? mid : (tiles_src ? a2t[m2a[mid]] : m2a[mid]);
+    } else id = tiles_src ? a2t[rm] : rm;                                                                    /* casilla que cambio el juego o mapa del Atari: se traduce a la numeracion de los tiles */
+    if (map_src && map_skin_ok && pos < map_atari_n && pos < map_skin_n && rm != map_atari[pos] && getenv("GODS_SKINLOG")) fprintf(stderr, "skin: casilla %d,%d cambiada: RAM %d, mapa Atari %d, mapa piel %d -> id %d%c", col, row, rm, map_atari[pos], map_skin[pos], id, 10);
+    if (id < 1 || id >= NTILE || !ts->kind[id]) { id = rm; if (id < 1 || id > 120 || !ts->kind[id]) return 0; }
+    if (animated[rm] || animated[id]) return 0;                                                // lo anima el juego: se deja como lo dibuja
+    if (!tiles_src && id == rm) return 0;                                                      // el tile del Atari que ya dibujo el juego
+    *oid = id;
+    return ts->kind[id] == 2 ? 2 : 1;
+}
+
+/* carga lo que haga falta y vigila los tiles animados de la ventana (ncols x nrows casillas desde la camara cx, cy); 0 si no hay piel que aplicar */
+static unsigned load_gen;
+static int skin_head(int cx, int cy, int ncols, int nrows, const TileSet **pts, int *ptiles, int *pmap)
+{
+    int tiles_src = skin_mode, map_src = skin_map == 0 ? skin_mode : skin_map - 1;
+    skin_scan();
+    if (tiles_src < 0 || tiles_src >= nsk) tiles_src = 0;
+    if (map_src < 0 || map_src >= nsk) map_src = 0;
+    if (!tiles_src && !map_src) return 0;
+    int world = rd16(0x352);
+    if (world < 1 || world > 4) return 0;
+    uint32_t s32 = 0; const uint8_t *sd = tos_disk(1, &s32);
+    static int dp_world = -1, dp_flag = -1, dp_part, dp_n;                                  /* la deteccion se repite al cambiar de nivel/parte y de vez en cuando */
+    int flag = rd16(0x3E4) ? 1 : 0;
+    if (world != dp_world || flag != dp_flag || (++dp_n & 63) == 0) { dp_part = sd ? detect_part(sd, s32, world) : 0; dp_world = world; dp_flag = flag; }
+    int part = dp_part;
+    if (world != ld_world || part != ld_part || tiles_src != ld_tiles || map_src != ld_map) { load_all(world, part, tiles_src, map_src); load_gen++; }
+    if (!ld_ok) return 0;
+    animated_scan(cx, cy, ncols, nrows);
+    *pts = tiles_src ? &ts_skin : &ts_atari; *ptiles = tiles_src; *pmap = map_src;
+    return 1;
+}
+
+int skin_bg(uint8_t *bg, uint32_t *rgb, int cx, int cy)
+{
+    const TileSet *ts; int tiles_src, map_src, any = 0;
+    if (!skin_head(cx, cy, 11, 13, &ts, &tiles_src, &map_src)) return 0;
+    uint32_t mb = rd32(0xE30);
+    int c0 = cx >> 5, r0 = cy >> 4, sx = -(cx & 31), sy = -(cy & 15);
+    for (int r = 0; r < 13; r++)
+        for (int c = 0; c < 11; c++) {
+            int id, kd = cell_resolve(ts, tiles_src, map_src, mb, c0 + c, r0 + r, &id);
+            if (!kd) continue;
+            int rgbtile = kd == 2;
+            for (int y = 0; y < 16; y++) {
+                int yy = sy + r * 16 + y; if (yy < 0 || yy >= 192) continue;
+                for (int x = 0; x < 32; x++) {
+                    int xx = sx + c * 32 + x; if (xx < 0 || xx >= 320) continue;
+                    if (rgbtile) { if (rgb) { rgb[yy * 320 + xx] = ts->rgb[id][y * 32 + x]; any = 1; } }
+                    else {
+                        unsigned v = ts->idx[id][y * 32 + x];
+                        bg[yy * 320 + xx] = (uint8_t)v;
+                        if (skin_rgb_test && rgb) { rgb[yy * 320 + xx] = 0xFF000000u | ((v * 17u) << 16) | ((v * 13u) << 8) | (v * 9u); any = 1; }          /* prueba del plano de 24 bits */
+                    }
+                }
+            }
+        }
+    return any;
+}
+
+/* area ampliada (GPU): la piel por casillas en vez de pintar un fondo de 320 x 192 */
+static const TileSet *w_ts; static int w_tiles, w_map; static uint32_t w_mb;
+int skin_wide_begin(int cx, int cy, int ncols, int nrows, unsigned *gen)
+{
+    if (!skin_head(cx, cy, ncols, nrows, &w_ts, &w_tiles, &w_map)) return 0;
+    w_mb = rd32(0xE30); *gen = load_gen * 2 + (w_ts == &ts_skin);
+    return 1;
+}
+int skin_wide_cell(int col, int row, int *tile) { return cell_resolve(w_ts, w_tiles, w_map, w_mb, col, row, tile); }
+const uint8_t *skin_wide_idx(int id) { return w_ts->idx[id]; }
+const uint32_t *skin_wide_rgb(int id) { return w_ts->rgb[id]; }

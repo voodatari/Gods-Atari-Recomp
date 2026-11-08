@@ -1,0 +1,906 @@
+/* hostfns.c - lo que el juego recompilado necesita del anfitrion: TOS minimo (XBIOS/BIOS/GEMDOS), controlador de disquete,
+ * salto de la proteccion y seleccion del programa activo (arranque -> etapa 2 -> introduccion -> motor). */
+#include "cpu.h"
+#include "native.h"
+#include "machine.h"
+#include "scene.h"
+#include "tos.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+extern int boot_dispatch(uint32_t), s2_dispatch(uint32_t), fe_dispatch(uint32_t), e_dispatch(uint32_t), ei_dispatch(uint32_t), ei_resume(uint32_t);
+extern int boot_resume(uint32_t), s2_resume(uint32_t), fe_resume(uint32_t), e_resume(uint32_t);
+extern int l_dispatch(uint32_t), l_resume(uint32_t);
+enum { P_BOOT, P_FE, P_ENG };
+static int cur_prog = P_BOOT;
+static const char *pname[] = { "arranque", "introduccion", "motor" };
+
+/* RTE en $AC: la etapa 2 escribe ahi un RTE y apunta a el los vectores que no usa */
+static void rte_stub(void) { rte_return(); }
+
+/* ------------------------------------------------------------------------------------------------
+ * Piloto de sonido: vector $134 (Timer A del MFP), rutina en $B3C0.
+ * La rutina se AUTOMODIFICA: cada fotograma el juego reescribe los desplazamientos de sus tres
+ * ADDA.W ($B3E8, $B3EC, $B3F0), asi que no se puede recompilar con valores fijos. Se ejecuta aqui
+ * leyendo esos desplazamientos de la RAM tal como los deja el juego en cada momento.
+ *
+ *   4e61        move  a1,usp          (unico uso de USP: se guarda y se recupera a1)
+ *   7e00 7c00   moveq #0,d7 / d6
+ *   1e16 1c15   move.b (a6),d7 ; move.b (a5),d6
+ *   de46 1c14   add.w d6,d7   ; move.b (a4),d6
+ *   de46 1c13   add.w d6,d7   ; move.b (a3),d6
+ *   de46        add.w d6,d7
+ *   e747        asl.w #3,d7
+ *   43f88800    lea   $8800.w,a1
+ *   2c3b701c    move.l $b3f8(pc,d7.w),d6
+ *   0dc90000    movep.l d6,$0(a1)
+ *   22bb7018    move.l $b3fc(pc,d7.w),(a1)
+ *   d8ea ....   adda.w d16(a2),a4      <- d16 automodificado (se suma la palabra de a2+d16)
+ *   daea ....   adda.w d16(a2),a5      <- d16 automodificado
+ *   dcea ....   adda.w d16(a2),a6      <- d16 automodificado
+ *   d6da        adda.w (a2)+,a3
+ *   4e69        move  usp,a1
+ *   4e73        rte
+ * ---------------------------------------------------------------------------------------------- */
+#define SOUNDA_ADDR 0xB3C0u
+void amiga_intro_tick(void);
+void amiga_leave_intro(void);
+static void timer_a_driver(void)
+{
+    cpu_budget -= 226;                                        /* ciclos de la rutina original */
+    if (cur_prog == P_FE) amiga_intro_tick();                 /* modo Amiga: la melodia de la intro la toca libopenmpt */
+    { static long tl = -2, tf; if (tl == -2) { const char *e = getenv("GODS_HOOKREGS"); tl = e ? atol(strchr(e, ':') + 1) : -1; const char *f = getenv("GODS_HOOKFROM"); tf = f ? atol(f) : 0; }
+      if (tl > 0 && (long)frame_count >= tf) { tl--; printf("%06X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X%c", 0xB3C0, d0, d1, d2, d3, d4, d5, d6, d7, a0, a1, a2, a3, a4, a5, a6, rd32(a7), 10); } }
+    uint32_t usp = a1;                                        /* move a1,usp */
+    uint32_t i = (rd8(a6) + rd8(a5) + rd8(a4) + rd8(a3)) & 0xFFFF;
+    i = (i << 3) & 0xFFFF;                                    /* asl.w #3,d7 */
+    uint32_t v = rd32(0xB3F8u + i);
+    for (int k = 0; k < 4; k++)                               /* movep.l d6,$0(a1) */
+        io_write(0xFFFF8800u + (uint32_t)(2 * k), 1, (v >> (24 - 8 * k)) & 0xFF);
+    io_write(0xFFFF8800u, 4, rd32(0xB3FCu + i));              /* move.l (pc,d7.w),(a1) */
+    a4 += SX16(rd16(a2 + SX16(rd16(0xB3E8u))));               /* adda.w d16(a2),a4 : suma la palabra que hay en a2+d16 (d16 automodificado) */
+    a5 += SX16(rd16(a2 + SX16(rd16(0xB3ECu))));
+    a6 += SX16(rd16(a2 + SX16(rd16(0xB3F0u))));
+    a3 += SX16(rd16(a2)); a2 += 2;                            /* adda.w (a2)+,a3 */
+    a1 = usp;                                                 /* move usp,a1 */
+    rte_return();                                             /* rte */
+}
+
+int prog_dispatch(uint32_t pc)
+{
+    if (pc == 0xAC) { rte_stub(); return 1; }
+    if (pc == SOUNDA_ADDR) { timer_a_driver(); return 1; }
+    switch (cur_prog) {
+    case P_BOOT:                                     /* sector de arranque -> etapa 2 (+ su desempaquetador en $76000) */
+        if (boot_dispatch(pc) || s2_dispatch(pc) || boot_resume(pc) || s2_resume(pc)) return 1;
+        break;
+    case P_FE:                                       /* introduccion + su cargador (copiado a $76000) */
+        if (fe_dispatch(pc) || l_dispatch(pc) || fe_resume(pc) || l_resume(pc)) return 1;
+        break;
+    case P_ENG:
+        if (ei_dispatch(pc) || e_dispatch(pc) || ei_resume(pc) || e_resume(pc) || l_dispatch(pc) || l_resume(pc)) return 1;
+        break;
+    }
+    return 0;
+}
+
+/* durante el arranque (sector de arranque y etapa 2) el juego carga datos en la pantalla visible: se muestra negro, como un monitor que aun no tiene senal */
+/* Al arrancar, la imagen de carga se desempaqueta en la pantalla visible mientras el cargador sigue leyendo: ruido durante ~1 s hasta que la
+ * introduccion pone su propia paleta. Se muestra negro desde el reinicio hasta ese primer cambio de paleta de la introduccion. */
+static int video_blank = 1;
+int host_blank_video(uint32_t base) { (void)base; return video_blank; }
+void host_palette_written(void) { if (cur_prog == P_FE || cur_prog == P_ENG) video_blank = 0; }
+int host_in_engine(void) { return cur_prog == P_ENG; }
+void host_prog_eng(void) { video_blank = 0; amiga_leave_intro(); cur_prog = P_ENG; prog_epoch++; native_set_dispatch(prog_dispatch); machine_set_video_hz(machine_video_force); }   /* arranque desde instantanea: el motor */
+
+static void select_prog(int p)
+{
+    if (p == cur_prog) return;
+    if (getenv("GODS_PROGLOG")) fprintf(stderr, "[f%llu] programa: %s%c", (unsigned long long)frame_count, pname[p], 10);
+    if (p == P_ENG) amiga_leave_intro();
+    cur_prog = p; prog_epoch++;
+    if (p == P_ENG) machine_set_video_hz(machine_video_force);
+}
+
+/* El cargador de la intro se COPIA a si mismo (0x3C4..0x93A) a 0x76000 y salta alli (0x3BE).
+ * 0x76000 es tambien el destino del cargador de la etapa 2 (0x2F8D4), pero el codigo es distinto:
+ * se distinguen por la firma que acaba de copiar la intro (movea.l #$78000,a7). Cuando esta
+ * presente, se ejecuta el codigo recompilado en su direccion original 0x3C4. */
+uint32_t host_loader2(void)
+{
+    if (rd16(0x76000) == 0x2E7C && rd32(0x76002) == 0x00078000) cpu_jump(0x3C4);
+    return 0;
+}
+
+/* El desempaquetador se llama una vez por programa: la direccion del flujo comprimido (a2) dice cual */
+uint32_t host_depack_hook(void)
+{
+    if (a2 == 0x2FD3A) select_prog(P_FE);
+    return 0;
+}
+
+uint32_t host_select_eng(void)                       /* el cargador (L) termino de leer el motor: lo desempaqueta y salta a el */
+{
+    select_prog(P_ENG);
+    return 0;
+}
+
+/* ---------------------------------------------------------------------------- disquete */
+static int cur_disk(void) { return rd16(0x1ed84) == 0x6432 ? 1 : 0; }
+
+void host_flop_driver(void)
+{
+    uint32_t lba = d1 & 0xFFFF, n = d2 & 0xFFFF;
+    int dn = cur_disk();
+    if (getenv("GODS_DISKLOG")) fprintf(stderr, "[f%llu] DISCO %d lba %u x%u -> %06X%c", (unsigned long long)frame_count, dn + 1, lba, n, a0, 10);
+    uint32_t rc = tos_read_sectors(dn, lba, n, a0) ? 1 : 0;
+    d0 = rc; fn = 0; fz = !rc; fv = 0; fc = 0;
+}
+
+/* Cambio de pagina del motor ($1ECB0). En el ST el programa principal tarda casi los 3 fotogramas del ciclo, asi que el cambio llega hacia la linea 285 del
+ * ultimo fotograma y la pagina nueva se ve en el siguiente. Con la CPU rapida el trabajo acaba mucho antes: se espera a esa linea para que la relacion entre
+ * el cambio, las interrupciones del VBL y el haz de video sea la original (si no, el rotulo inferior se mueve a saltos). Si el trabajo tardase mas, no se espera. */
+int in_game_ctx(void);
+int machine_cur_line(void);
+int machine_cur_lines(void);
+/* Peticion de efecto del Atari desde el menu de pruebas: se ejecuta en el siguiente cambio de pagina del motor (con los registros del juego a salvo) */
+/* Pantalla para escribir el nombre ($6ADE): su ritmo depende de lo que tarda la CPU del ST en dibujar, asi que se ejecuta a la velocidad original */
+int host_slow;
+uint32_t host_slow_on(void) { host_slow = 1; return 0; }
+uint32_t host_slow_off(void) { host_slow = 0; return 0; }
+/* Tabla de records ($6890): antes se cargan las fuentes ($3632) en la zona donde esta el fondo (backscr.pi1, con su paleta) y la rutina que prepara el fondo ($6AAE)
+ * da el fondo por cargado ($3F4 = 1), asi que la pantalla quedaba negra: se fuerza a cargarlo de nuevo */
+uint32_t host_topten_pic(void) { wr16(0x3F4, 0); return 0; }
+/* Seleccion de nivel: al empezar la partida desde el menu ($64FE, justo antes de $296E) se cambian el mundo ($352, 1..4) y la parte ($3E4: 0 = a, 1 = b) */
+int host_start_world, host_start_part, host_start_weapons = 1;
+static uint64_t start_b_at, start_weap_at; static int shop_req, shop_state; static uint32_t shop_money_saved;                      /* la parte b se alcanza como en el juego: se empieza la a y a los pocos segundos se entra por el mismo camino que usa el portal ($13B96) */
+static int cheated;                                       /* ver mas abajo (trampas) */
+uint32_t host_start_level(void)
+{
+    cheated = 0;
+    static int env = -2; static int ew, ep;
+    if (env == -2) { env = getenv("GODS_STARTLEVEL") != NULL; if (env) sscanf(getenv("GODS_STARTLEVEL"), "%d:%d", &ew, &ep); }
+    int w = env ? ew : host_start_world, p = env ? ep : host_start_part;
+    if (w >= 1 && w <= 4) { wr16(0x352, (uint16_t)w); wr16(0x3E4, 0); start_b_at = p ? frame_count + 240 : 0; shop_req = host_start_weapons && !getenv("GODS_NOSHOP") && !(w == 1 && !p); start_weap_at = frame_count + (p ? 700 : 0) + (getenv("GODS_SHOPDELAY") ? (uint64_t)atoi(getenv("GODS_SHOPDELAY")) : 0); shop_state = 0; }
+    return 0;
+}
+/* Ficha de proteccion anticopia. El disco Atari original (STX) tiene a 0 un largo que el juego prueba en varios sitios (operando de instrucciones que el propio
+ * juego automodifica); la imagen HAGA y el disco de Amiga lo traen con otros valores y el juego se vuelve mucho mas duro: grupos de enemigos con velocidad maxima 10
+ * y picado ($8DA4/$9EAC, ficha en $FEC8), el guardian de cada mundo con ~121 millones de puntos de vida en vez de 1500 ($B4EC), danos del heroe ($D862), vidas
+ * extra que no suben ($10FFC) y $400/$402 = ficha (nivel de dificultad). Por defecto se pone lo que tiene el disco original (copia legal, igual que WHDLoad y la Mega Drive); con la opcion 'castigo anticopia' activada, lo de la imagen HAGA. */
+int host_copy_punish;
+/* Trampas (opciones del menu): energia del heroe $F40 (maximo 24), vidas $3A2 (se mantienen en 2 como minimo: al morir se resta 1 y con 0 acabaria la partida) y dinero $37A (la puntuacion). Se aplican
+ * mientras el bucle de nivel esta corriendo (host_loop_tick) o en la tienda ($508). Si se aplicaron en una partida, al acabar ($134D2, fin de partida; es el unico camino a la tabla de records) la
+ * puntuacion se pone a 0 para que no entre en la tabla. */
+int host_cheat_lives, host_cheat_energy, host_cheat_money;
+static uint64_t last_loop_frame, cam_set_frame;                    /* cam_set_frame: ultima colocacion de la camara en otro sitio (puerta, nivel) */
+int host_track_reset;                                    /* la carga de una partida y los huecos largos del bucle de nivel (nivel nuevo, tienda) lo ponen a 1: reinicia el seguimiento de reapariciones */
+void host_apply_cheats(void)
+{
+    { static int ev = -2; if (ev == -2) { const char *e = getenv("GODS_CHEAT"); ev = 0; if (e) { host_cheat_lives = strchr(e, 'l') != NULL; host_cheat_energy = strchr(e, 'e') != NULL; host_cheat_money = strchr(e, 'm') != NULL; } } }          /* prueba sin ventana: GODS_CHEAT=lem */
+    if (!(host_cheat_lives || host_cheat_energy || host_cheat_money)) return;
+    if (!host_in_engine() || !(frame_count < last_loop_frame + 3 || rd16(0x508))) return;
+    cheated = 1;
+    if (host_cheat_energy && (int16_t)rd16(0xF40) > 0 && rd16(0xF40) < 24) wr16(0xF40, 24);
+    if (host_cheat_lives && (int16_t)rd16(0x3A2) < 2) wr16(0x3A2, 2);
+    if (host_cheat_money && rd32(0x37A) < 99999u) wr32(0x37A, 99999u);
+}
+/* Area de juego ampliada (opcion "16:9"): la ventana logica del juego pasa de 320 x 192 a host_vw x host_vh. Los umbrales que el motor compara con la posicion en pantalla (rutinas de enemigos,
+ * objetos, proyectiles y particulas: descartan lo que queda fuera de la ventana) son inmediatos del codigo; gen/wide_patch.py hace que el C lea esos inmediatos de la RAM (src/wide_sites.h) y aqui se
+ * escriben con el ancho y el alto de turno (cada VBL: la RAM se recarga con los saves y los mundos). Ejes: 0 borde derecho (+DX), 1 borde inferior (+DY), 2 tope de camara x (-DX), 3 tope de camara y (-DY), 4 y 5 centro (+DX/2, +DY/2).
+ * La camara del juego (zona muerta y topes) no se toca: ver "Camara original oculta" mas abajo; sus sitios son de eje 8 (se quedan en su valor original). */
+#include "wide_sites.h"
+int host_wide, host_vw = 427, host_vh = 192, host_pvw = 427, host_pvh = 192;
+int host_force_raster, host_after_score;                 /* host_after_score: acaba de terminar la pantalla de puntuacion y el juego aun no ha vuelto al bucle (el presentador mantiene la ultima imagen) */                                  /* opcion: raster de colores siempre activo en los mapas que lo tienen ($36A > 0), sin esperar a la casilla "raster si" */
+int host_wide_req, host_wide_mode, host_wide_zoomed, host_score_screen;
+int host_hit_ox, host_hit_oy;                          /* desplazamiento de las coordenadas de la rejilla de impactos (ver gen/wide_patch.py) */
+/* Rejilla de impactos ($526: ver gen/wide_patch.py). Con el area ampliada es mas grande (ancho de fila hg_s, margen hg_off, limites hg_uba y hg_ubb: 48, 100, 1500 y 1505 con la ventana original) y vive en la RAM libre
+ * (HG_BIG); el puntero $526 apunta a ella mientras la logica va ensanchada. La tabla de desplazamientos de casillas de $952A ($B34E, 48 palabras: fila * 48 + columna) se reescribe con el ancho de turno. */
+#define HG_BIG 0x300000u
+int hg_s = 48, hg_off = 100, hg_uba = 1500, hg_ubb = 1505;
+static int hg_sz = 1600;
+uint32_t hg_rowadd(uint32_t d) { int y = (int)(int16_t)(d & 0xFFFF) / 4; return (uint32_t)((y / 8) * hg_s - 2 * y); }          /* el juego suma 2 * y y 4 * y (6 * y = y / 8 * 48): aqui la segunda suma deja el total en y / 8 * ancho de fila */
+/* $5FE2 con el area ampliada: lo mismo que hace el juego (llena de 0, o de $FE si $40E >= 0 y entonces pone $38E a 0) y deja los registros como los deja el (d0-d7 y a1-a6 con el valor de relleno, a0 al principio) */
+void host_grid_clear_wide(void)
+{
+    uint32_t base = rd32(0x526); int fe = (int16_t)rd16(0x40E) >= 0; uint32_t v = fe ? 0xFEFEFEFEu : 0;
+    if (fe) wr16(0x38E, 0);
+    if (base && base + (uint32_t)hg_sz <= RAMSZ) memset(ram + base, fe ? 0xFE : 0, (size_t)hg_sz);
+    d0 = d1 = d2 = d3 = d4 = d5 = d6 = d7 = v; a1 = a2 = a3 = a4 = a5 = a6 = v; a0 = base;
+}
+static void host_apply_grid(void)
+{
+    static int16_t tb[48]; static int tb_have;
+    if (host_wide) { hg_s = (host_vw + 64 + 7) / 8; hg_sz = hg_s * ((host_vh + 64 + 7) / 8 + 1) + 16; hg_off = 2 * hg_s + 4; hg_uba = hg_sz - hg_off; hg_ubb = hg_sz - 2 * hg_s + 1; }
+    else { hg_s = 48; hg_sz = 1600; hg_off = 100; hg_uba = 1500; hg_ubb = 1505; }
+    uint32_t g = rd32(0x526), e04 = rd32(0xE04);
+    if (host_wide && e04 && g == e04) wr32(0x526, HG_BIG); else if (!host_wide && g == HG_BIG && e04) wr32(0x526, e04);
+    if (!tb_have && rd16(0xB34E) == (uint16_t)-49 && rd16(0xB350) == (uint16_t)-48 && rd16(0xB352) == (uint16_t)-47) { for (int i = 0; i < 48; i++) tb[i] = (int16_t)rd16(0xB34E + 2 * i); tb_have = 1; }
+    if (tb_have) {
+        int on = rd16(0xB34E) == (uint16_t)tb[0] || 1; (void)on;
+        for (int i = 0; i < 48; i++) {
+            int row = (tb[i] + 24 + 480) / 48 - 10, col = tb[i] - 48 * row, want = host_wide ? row * hg_s + col : tb[i];
+            uint32_t a = 0xB34Eu + 2u * (uint32_t)i;
+            uint16_t cur = rd16(a);
+            if (cur == (uint16_t)tb[i] || cur == (uint16_t)(int16_t)(row * hg_s + col)) { if (cur != (uint16_t)(int16_t)want) wr16(a, (uint16_t)want); }
+        }
+    }
+}
+/* El raster de colores ($3DA = 1) lo conectan y desconectan celdas del plano de eventos del mapa ($E30 + $2000, un byte por casilla, > 2 = celda especial: $F68 + (byte - 3) * 4 da el tipo y, en $F60 + indice * 24,
+ * la ficha del evento en $10: 11 = raster si ($1A094), 12 = raster no ($1A0A0)) que toca el heroe ($12E2E: la casilla de sus pies y las 2 de debajo, y las de la izquierda si esta en la mitad izquierda de la casilla).
+ * Con el area ampliada se ve mas mapa por debajo del heroe (dy / 2 mas) y el raster, que es del fondo de la pantalla, debe empezar cuando su zona entra en la ventana y no cuando la pisa el heroe: los manejadores
+ * del juego no escriben $3DA (gen/wide_patch.py) y aqui se hace la misma prueba con la y del heroe + dy / 2. */
+static void host_wide_raster(int dy)
+{
+    static int ev = -2; if (ev == -2) ev = getenv("GODS_RASTERPROBE") != NULL;          /* prueba: sin area ampliada, la misma prueba que el juego (debe dar lo mismo) */
+    if (!(host_wide || ev) || !host_in_engine() || !(frame_count < last_loop_frame + 3) || rd16(0x508) || rd16(0x3AE)) return;
+    uint32_t mb = rd32(0xE30), types = rd32(0xF68), recs = rd32(0xF60);
+    if (!mb || !types || !recs) return;
+    int hx = (int16_t)rd16(0x35E), hy0 = (int16_t)rd16(0x360), v = -1;
+    for (int pass = 0; pass < 2 && v < 0; pass++) {                    /* primero la casilla de la zona que entra en la ventana ampliada (y + dy / 2), si no hay, la de los pies del heroe, que es la que mira el juego (el arranque del nivel y las zonas que no se ven venir) */
+        int hy = hy0 + (pass == 0 ? dy / 2 : 0);
+        if (hy < 0 || (pass == 0 && !dy)) continue;
+        int col = ((hx + 16) & 0xFFE0) >> 5, row = (hy & 0xFFF0) >> 4;
+        for (int side = 0; side < 2 && v < 0; side++) {
+            if (side && (hx & 0x1F) < 0x10) break;
+            for (int r = 0; r < 3 && v < 0; r++) {
+                int c = col - side, y = row + r; if (c < 0 || c >= 128 || y >= 64) continue;
+                int b = rd8(mb + 0x2000 + (uint32_t)(y * 128 + c));
+                if (b <= 2) continue;
+                uint32_t t = types + (uint32_t)(b - 3) * 4;
+                if (rd16(t) != 3) continue;
+                int e = rd16(recs + (uint32_t)rd16(t + 2) * 24 + 0x10) & 0x7FFF;
+                if (e == 11 || e == 12) v = e == 11;
+            }
+        }
+    }
+    if (v >= 0 && rd16(0x3DA) != (uint16_t)v) { if (getenv("GODS_RASTERLOG")) fprintf(stderr, "[f%llu] raster por prueba propia: %d (heroe %d,%d + %d)%c", (unsigned long long)frame_count, v, hx, hy0, dy / 2, 10); wr16(0x3DA, (uint16_t)v); }
+}
+/* Estados de la pantalla con el area ampliada. host_wide_req: la opcion esta activa (la pone el anfitrion, o GODS_WIDE). host_wide: la logica va ensanchada ahora (si no, es la original de 320 x 192).
+ * Modo 0: juego (el bucle de nivel da pasos) y los tramos cortos sin bucle con el nivel a la vista (fundido de entrada, muerte): ampliado. Modo 2: lo que no es el nivel (titulo, menu, intro, tienda, cargas): 1x y sin ensanchar.
+ * Modo 1: el bucle lleva parado un rato y se sigue viendo el nivel (pantalla de puntuacion, combate con el guardian): el anfitrion hace un zoom suave hasta 1x (host_wide_zoomed = 1 al llegar: ahi la logica vuelve a la original)
+ * y, si el bucle se reanuda, otro hacia atras. Un tramo sin bucle es "de juego" si el nivel se ve sin interrupcion desde el ultimo paso; el fundido de entrada de un nivel nuevo no lo es (otro umbral). */
+static unsigned run_ticks; static uint64_t load_frame;                                           /* pasos del bucle de nivel seguidos; al cargar una partida se da por jugando (no hay fundido de entrada que confundir con la puntuacion) */
+static void host_wide_gate(void)
+{
+    static uint64_t llstart, seen_tick; static int prev_ll;
+    if (last_loop_frame != seen_tick) { seen_tick = last_loop_frame; run_ticks++; }                  /* pasos del bucle de nivel seguidos sin salir del nivel */
+    if (!host_wide_req) { host_wide = 0; host_wide_mode = 0; host_wide_zoomed = 0; return; }
+    int mode;
+    if (frame_count < last_loop_frame + 4) { mode = 0; llstart = frame_count; prev_ll = 1; }
+    else if (!scene_page_is_level() && !scene_page_unchanged() && !(frame_count < last_loop_frame + 40 && run_ticks >= 40 && rd16(0x508) == 0 && rd16(0x3AE) == 0)) { mode = 2; prev_ll = 0; run_ticks = frame_count < load_frame + 90 ? 40 : 0; }
+    else {
+        if (!prev_ll) llstart = frame_count;
+        prev_ll = 1;
+        uint64_t from = last_loop_frame > llstart ? last_loop_frame : llstart, dur = frame_count - from;
+        int from_play = llstart <= last_loop_frame + 8 && run_ticks >= 40, dying = (int16_t)rd16(0xF40) <= 0;
+        mode = from_play && dur > 24u && !dying && frame_count > cam_set_frame + 90 ? 1 : 0;                                 /* solo si venia del juego: el fundido de entrada de un nivel, una carga o el combate con el guardian tras cargar se quedan ampliados */
+    }
+    { static int fa = -2, fl; if (fa == -2) { const char *e = getenv("GODS_WIDEFORCE"); fa = e ? atoi(e) : -1; fl = e && strchr(e, ':') ? atoi(strchr(e, ':') + 1) : 0; }   /* prueba: GODS_WIDEFORCE=fotograma:duracion simula un tramo sin bucle */
+      if (fa >= 0 && (long)frame_count >= fa && (long)frame_count < fa + fl && mode == 0) mode = 1; }
+    { static int gl = -1; if (gl < 0) gl = getenv("GODS_GATELOG") != NULL; if (gl) fprintf(stderr, "[f%llu] puerta: modo %d (ultimo paso de bucle f%llu) $508=%d $352=%d $F40=%d $3AE=%d heroe %d,%d%c", (unsigned long long)frame_count, mode, (unsigned long long)last_loop_frame, rd16(0x508), rd16(0x352), (int16_t)rd16(0xF40), rd16(0x3AE), (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10); }
+    if (rd16(0x3AE) == 0 && frame_count < last_loop_frame + 4) scene_snapshot_page();
+    host_score_screen = mode != 2 && rd16(0x3AE) != 0 && frame_count >= last_loop_frame + 2;            /* $3AE != 0: el heroe ha salido del nivel; el bucle parado ensena la pantalla de puntuacion: sin zoom, se queda en el modo en que este y el presentador dibuja solo su texto e iconos a tamano 1x (widegl.c) */
+    if (host_score_screen) mode = 0;
+    { static uint64_t sc_last; if (rd16(0x3AE)) sc_last = frame_count;          /* justo despues de la pantalla de puntuacion el juego borra y redibuja: sin zoom ni paso a 1x (salian imagenes encogidas y en 4:3) */
+      if (mode && sc_last && frame_count < sc_last + 30 && rd16(0x508) == 0) mode = 0;
+      host_after_score = sc_last && !rd16(0x3AE) && frame_count < sc_last + 60; }
+    host_wide_mode = mode;
+    host_wide = !(mode == 2 || (mode == 1 && host_wide_zoomed));
+}
+/* Camara original oculta. El juego mueve la camara con una zona muerta y unos topes que dependen del tamano de la ventana (320 x 192); con la ventana ampliada el codigo de camara ($12CD6..$12D56 y $12D64..$12DFA,
+ * ver gen/wide_patch.py, CAM) sigue trabajando con las constantes originales, pero sobre una camara oculta en la RAM (CAMO_X/CAMO_Y: la que habria con la ventana original, con su historia incluida) y al terminar
+ * (host_cam_leave) deja en $4D6/$4D8 la que ve el resto del juego: la oculta menos la mitad de lo ensanchado (el heroe queda en el centro de la ventana ampliada), acotada a lo que hay de mapa. Asi cada cosa que el juego
+ * hace respecto a la camara original (puntos de salida y caminos de los voladores) es identica a cualquier tamano. CAMO_DX/CAMO_DY guardan con que ensanchado se calculo la ultima camara visible: si $4D6/$4D8 no es lo que
+ * saldria de la oculta con ese ensanchado, alguien mas la escribio (cargar un punto de control, volver de un edificio...) y la oculta se deduce de la visible y de la posicion del heroe. host_att_dx/dy = oculta - visible. */
+#define CAMO_X 0x3FFF20u
+#define CAMO_Y 0x3FFF22u
+#define CAMO_DX 0x3FFF24u
+#define CAMO_DY 0x3FFF26u
+int host_att_dx, host_att_dy;
+static int cam_vis(int o, int d, int max) { if (!d) return o; int w = o - d / 2, m = max - d; if (w > m) w = m; if (w < 0) w = 0; return w; }
+static int cam_deduce(int w, int d, int max, int hero, int mid)
+{
+    if (d == 0 || (w > 0 && w < max - d)) return w + d / 2;
+    int lo = w <= 0 ? 0 : max - d / 2, hi = w <= 0 ? d / 2 : max, o = hero - mid;
+    return o < lo ? lo : o > hi ? hi : o;
+}
+static void cam_sync(void)
+{
+    int wx = (int16_t)rd16(0x4D6), wy = (int16_t)rd16(0x4D8), ox = (int16_t)rd16(CAMO_X), oy = (int16_t)rd16(CAMO_Y), px = (int16_t)rd16(CAMO_DX), py = (int16_t)rd16(CAMO_DY);
+    static int lg = -1; if (lg < 0) lg = getenv("GODS_CAMLOG") != NULL;
+    if (wx != cam_vis(ox, px, 0xEC0)) { int h = (int16_t)rd16(0x35E), v = cam_deduce(wx, px, 0xEC0, h, 0x90); if (lg) fprintf(stderr, "[f%llu] camara x ajena: visible %d (oculta %d con ensanchado %d daria %d) -> oculta %d%c", (unsigned long long)frame_count, wx, ox, px, cam_vis(ox, px, 0xEC0), v, 10); wr16(CAMO_X, (uint16_t)v); }
+    if (wy != cam_vis(oy, py, 0x340)) { int h = (int16_t)rd16(0x360), v = cam_deduce(wy, py, 0x340, h, 0x48); if (lg) fprintf(stderr, "[f%llu] camara y ajena: visible %d (oculta %d con ensanchado %d daria %d) -> oculta %d%c", (unsigned long long)frame_count, wy, oy, py, cam_vis(oy, py, 0x340), v, 10); wr16(CAMO_Y, (uint16_t)v); }
+}
+static void cam_commit(int dx, int dy)
+{
+    int ox = (int16_t)rd16(CAMO_X), oy = (int16_t)rd16(CAMO_Y), wx = cam_vis(ox, dx, 0xEC0), wy = cam_vis(oy, dy, 0x340);
+    wr16(0x4D6, (uint16_t)wx); wr16(0x4D8, (uint16_t)wy); wr16(CAMO_DX, (uint16_t)dx); wr16(CAMO_DY, (uint16_t)dy);
+    host_att_dx = ox - wx; host_att_dy = oy - wy;
+    { static int lg = -1, lx, ly; if (lg < 0) lg = getenv("GODS_CAMLOG2") ? atoi(getenv("GODS_CAMLOG2")) : 0; if (lg && (ox != lx || oy != ly || lg == 2)) { lx = ox; ly = oy; fprintf(stderr, "[f%llu] camara oculta %d,%d visible %d,%d heroe %d,%d%c", (unsigned long long)frame_count, ox, oy, wx, wy, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10); } }
+}
+static int cam_dx, cam_dy, cam_in_sec;                             /* ensanchado vigente (lo pone host_apply_wide); cam_in_sec: dentro del codigo de camara (la oculta esta a medias) */
+void host_cam_enter(void) { cam_in_sec = 1; cam_sync(); }
+void host_cam_leave(void) { cam_in_sec = 0; cam_commit(cam_dx, cam_dy); }
+void host_cam_set(int axis, uint32_t v)                            /* colocacion inicial de la camara ($3CBA, $3CBE, $3EB0, $3EB4): v es la camara original */
+{
+    wr16(axis ? CAMO_Y : CAMO_X, (uint16_t)v); wr16(axis ? CAMO_DY : CAMO_DX, (uint16_t)(axis ? cam_dy : cam_dx));
+    wr16(axis ? 0x4D8 : 0x4D6, (uint16_t)cam_vis((int16_t)v, axis ? cam_dy : cam_dx, axis ? 0x340 : 0xEC0));
+    cam_set_frame = frame_count;
+    if (axis && (cam_dx || cam_dy)) wr16(0x428, (uint16_t)((int16_t)rd16(0x4D8) + 32));          /* camara colocada en otro sitio (puerta, nivel): recorrido de activacion de objetos en el siguiente paso, con la ventana ampliada */
+    int ox = (int16_t)rd16(CAMO_X), oy = (int16_t)rd16(CAMO_Y); host_att_dx = ox - (int16_t)rd16(0x4D6); host_att_dy = oy - (int16_t)rd16(0x4D8);
+}
+void host_cam_snap_get(uint8_t *o)                                                /* oculta x, y, ensanchado x, y, copias ocultas de $418, $41A, $41C, $41E y la marca */
+{
+    for (int i = 0; i < 8; i++) { uint16_t v = rd16(i < 4 ? CAMO_X + 2u * (unsigned)i : 0x3FFF30u + 2u * (unsigned)(i - 4)); o[2 * i] = (uint8_t)(v >> 8); o[2 * i + 1] = (uint8_t)v; }
+    o[16] = 'H'; o[17] = 'C'; o[18] = 'A'; o[19] = '2';
+}
+void host_cam_snap_set(const uint8_t *i, int n)
+{
+    run_ticks = 40; load_frame = frame_count;
+    int full = n == 20 && i[16] == 'H' && i[17] == 'C' && i[18] == 'A' && i[19] == '2', part = n >= 12 && i[8] == 'H' && i[9] == 'C' && i[10] == 'A' && i[11] == 'M';          /* HCA2: oculta y copias; HCAM (version anterior): solo la oculta */
+    for (int k = 0; k < 8; k++) {
+        uint32_t a = k < 4 ? CAMO_X + 2u * (unsigned)k : 0x3FFF30u + 2u * (unsigned)(k - 4);
+        if (k < 4 ? (full || part) : full) wr16(a, (uint16_t)((i[2 * k] << 8) | i[2 * k + 1]));
+        else if (k < 4) wr16(a, 0);
+        else wr16(a, rd16(0x418u + 2u * (unsigned)(k - 4)));                      /* partida sin copias ocultas: valen lo que las visibles (como a 1x) */
+    }
+    if (full || part) return;
+    /* partida sin camara oculta (hecha con el area ampliada antigua o sin ella): la camara guardada puede ser la ampliada, que deja al heroe fuera de la zona muerta de la original; se coloca la original mas cercana
+     * (la que el juego alcanzaria despues de unos pasos de scroll) en vez de dejar que viaje hasta ella con la imagen ya ampliada */
+    if (rd16(0x4FA)) return;
+    int hx = (int16_t)rd16(0x35E), hy = (int16_t)rd16(0x360), cx = (int16_t)rd16(0x4D6), cy = (int16_t)rd16(0x4D8);
+    int nx = cx < hx - 208 ? hx - 208 : cx > hx - 80 ? hx - 80 : cx, ny = cy < hy - 112 ? hy - 112 : cy > hy - 32 ? hy - 32 : cy;
+    nx = nx < 0 ? 0 : nx > 0xEC0 ? 0xEC0 : nx; ny = ny < 0 ? 0 : ny > 0x340 ? 0x340 : ny;
+    if (nx == cx && ny == cy) return;
+    wr16(CAMO_X, (uint16_t)nx); wr16(CAMO_Y, (uint16_t)ny); wr16(0x4D6, (uint16_t)nx); wr16(0x4D8, (uint16_t)ny);
+    wr16(0x418, (uint16_t)nx); wr16(0x41C, (uint16_t)nx); wr16(0x41A, (uint16_t)ny); wr16(0x41E, (uint16_t)ny);
+    wr16(0x3FFF30, (uint16_t)nx); wr16(0x3FFF34, (uint16_t)nx); wr16(0x3FFF32, (uint16_t)ny); wr16(0x3FFF36, (uint16_t)ny);
+}
+/* Al cambiar el ensanchado las copias guardadas de la camara ($418/$41A, $41C/$41E: el juego dibuja el fondo con la del paso anterior) se pasan al tamano nuevo, si eran coherentes con el anterior (con su pareja oculta): si no, el primer paso tras el cambio dibujaba el fondo con la camara ensanchada y se veia la zona equivocada unos fotogramas */
+static void cam_convert_saved(int odx, int ody, int dx, int dy)
+{
+    static const struct { uint32_t vis, hid; int y; } cp[] = { { 0x418, 0x3FFF30, 0 }, { 0x41A, 0x3FFF32, 1 }, { 0x41C, 0x3FFF34, 0 }, { 0x41E, 0x3FFF36, 1 } };
+    for (int i = 0; i < 4; i++) {
+        int o = (int16_t)rd16(cp[i].hid), od = cp[i].y ? ody : odx, nd = cp[i].y ? dy : dx, mx = cp[i].y ? 0x340 : 0xEC0;
+        if ((int16_t)rd16(cp[i].vis) == cam_vis(o, od, mx)) wr16(cp[i].vis, (uint16_t)cam_vis(o, nd, mx));
+    }
+}
+static void host_apply_att(int dx, int dy)
+{
+    if (cam_in_sec) { cam_dx = dx; cam_dy = dy; return; }
+    cam_sync();
+    int odx = cam_dx, ody = cam_dy;
+    cam_dx = dx; cam_dy = dy;
+    if (odx != dx || ody != dy) cam_convert_saved(odx, ody, dx, dy);
+    cam_commit(dx, dy);
+}
+/* Animacion de aparicion de los voladores que salen a la vista (en la ventana original salian por fuera de la pantalla): host_att_new marca el enemigo como recien creado, host_att_act (al empezar a actuar, tras su
+ * retardo) decide si se ve nada mas salir en la ventana ampliada y no se veia en la original, y scene_sprite_hook pregunta por su fotograma (0..7: sprites $6B..$64, los del efecto de aparicion de los grupos de $B2D8). */
+unsigned scene_tick_no(void);
+static uint8_t att_fresh[64], att_poof[64]; static unsigned att_t0[64];
+static int att_index(uint32_t a5) { uint32_t b = rd32(0xFA4); if (!b || a5 < b || a5 >= b + 0x14u * 48u || (a5 - b) % 0x14u) return -1; return (int)((a5 - b) / 0x14u); }                 /* $F36 (numero de enemigos) se pone al acabar de crear la oleada: no sirve para acotar */
+void host_att_new(uint32_t a5) { int k = att_index(a5); if (k >= 0) { att_fresh[k] = 1; att_poof[k] = 0; static int lg = -1; if (lg < 0) lg = getenv("GODS_ATTLOG") != NULL; if (lg) fprintf(stderr, "[f%llu] volador %d creado en %d,%d (camara %d,%d desfase %d,%d) heroe %d,%d%c", (unsigned long long)frame_count, k, (int16_t)rd16(a5), (int16_t)rd16(a5 + 2), (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), host_att_dx, host_att_dy, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10); } }
+void host_att_act(uint32_t a5)
+{
+    int k = att_index(a5);
+    if (k < 0 || !att_fresh[k]) return;
+    att_fresh[k] = 0;
+    int x = (int16_t)rd16(a5), y = (int16_t)rd16(a5 + 2), cx = (int16_t)rd16(0x4D6), cy = (int16_t)rd16(0x4D8);
+    int sx = x - cx, sy = y - cy, ox = x - (int16_t)rd16(CAMO_X), oy = y - (int16_t)rd16(CAMO_Y);
+    int seen_wide = sx > -32 && sx < host_vw && sy > -32 && sy < host_vh, seen_orig = ox > -36 && ox < 324 && oy > -40 && oy < 196;
+    if (host_wide && seen_wide && !seen_orig) { att_poof[k] = 1; att_t0[k] = scene_tick_no(); }
+    { static int lg = -1; if (lg < 0) lg = getenv("GODS_ATTLOG") != NULL; if (lg) fprintf(stderr, "[f%llu] volador %d sale en el mundo %d,%d: pantalla ampliada %d,%d, pantalla original %d,%d (camara %d,%d desfase %d,%d) heroe %d,%d %s%c", (unsigned long long)frame_count, k, x, y, sx, sy, ox, oy, cx, cy, host_att_dx, host_att_dy, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), att_poof[k] ? "con animacion" : "sin animacion", 10); }
+}
+int host_att_poof_frame(uint32_t a5)
+{
+    int k = att_index(a5);
+    if (k < 0 || !att_poof[k]) return -1;
+    int age = (int)(scene_tick_no() - att_t0[k]);
+    if (age < 0 || age >= 8) { att_poof[k] = 0; return -1; }
+    return age;
+}
+static uint32_t cg_a0;
+static void call_game(uint32_t addr, uint32_t rd0, uint32_t rd1, uint32_t rd2);
+void host_apply_wide(void)
+{
+    { static int ev = -2; if (ev == -2) { const char *e = getenv("GODS_WIDE"); ev = 0; if (e) { host_wide_req = 1; if (atoi(e) >= 320) host_vw = atoi(e); const char *c = strchr(e, ':'); if (c && atoi(c + 1) >= 192) host_vh = atoi(c + 1); } } }
+    { static long wo = -2; if (wo == -2) wo = getenv("GODS_WIDEOFF") ? atol(getenv("GODS_WIDEOFF")) : -1; if (wo >= 0 && (long)frame_count >= wo) host_wide_req = 0; }          /* prueba: apaga la opcion en ese fotograma (como hacerlo en el menu) */
+    { static long ko = -2; if (ko == -2) ko = getenv("GODS_KILL") ? atol(getenv("GODS_KILL")) : -1; if (ko >= 0 && (long)frame_count >= ko && host_in_engine() && rd16(0x508) == 0) { ko = -1; wr16(0xF40, 0); } }          /* prueba: el heroe muere en ese fotograma */
+    host_wide_gate();
+    if (!host_in_engine()) return;
+    { static int fe = -1; if (fe < 0) fe = getenv("GODS_FORCERASTER") != NULL; if (fe) host_force_raster = 1; }          /* prueba sin ventana */
+    static uint64_t fr_prev, fr_last; if (last_loop_frame != fr_last) { fr_prev = fr_last; fr_last = last_loop_frame; }          /* solo con el bucle en marcha seguida: un paso suelto en medio de un fundido (puerta) no debe encender el raster (destello) */
+    if (host_force_raster && !rd16(0x508) && frame_count < last_loop_frame + 3 && fr_last - fr_prev <= 6 && rd16(0x36A) > 0 && rd16(0x36C) > 0 && rd16(0x3DA) != 1) wr16(0x3DA, 1);          /* en los mapas sin raster ($36A = 0) no hace nada; en los que siempre lo tienen ya vale 1 */
+    { static int ll = -1; if (ll < 0) ll = getenv("GODS_LOOPLOG") != NULL; if (ll && last_loop_frame && frame_count >= last_loop_frame + 30 && (frame_count - last_loop_frame) % 30 == 0) { fprintf(stderr, "[f%llu] sin bucle de nivel desde hace %llu VBL: $508=%d $352=%d rutinas:", (unsigned long long)frame_count, (unsigned long long)(frame_count - last_loop_frame), rd16(0x508), rd16(0x352)); for (int i = 1; i <= 8; i++) fprintf(stderr, " %06X", fn_ring[(fn_ri - i) & 63]); fprintf(stderr, "%c", 10); } }
+    int dx = host_wide ? host_vw - 320 : 0, dy = host_wide ? host_vh - 192 : 0;
+    static int cur_dx, cur_dy = 0;
+    for (unsigned i = 0; i < sizeof wide_sites / sizeof *wide_sites; i++) {
+        uint32_t pc = wide_sites[i].pc; int base = wide_sites[i].base, ax = wide_sites[i].axis;
+        int want = base + (ax == 0 ? dx : ax == 1 ? dy : ax == 2 ? -dx : ax == 3 ? -dy : ax == 4 ? dx / 2 : ax == 5 ? dy / 2 : ax == 6 ? (dx + 31) / 32 : ax == 8 ? 0 : (dy + 15) / 16), have = rd16(pc + 2);
+        if (rd16(pc) != wide_sites[i].op || rd16(pc + 4) != wide_sites[i].op2 || have == want) continue;          /* el codigo (esta instruccion y la siguiente) confirma que es el sitio, valga lo que valga su inmediato (una partida guardada con otro tamano lo trae cambiado) */
+        wr16(pc + 2, (uint16_t)want);
+    }
+    cur_dx = dx; cur_dy = dy;
+    { static int pdx = 0, pdy = 0;                                  /* los objetos animados del mapa (interruptores, pinchos moviles: lista $1AF62) se activan por ventana ($43E6) solo cuando la camara pasa de casilla: si el nivel empieza con la ventana original (carga, titulo) los de la zona ampliada no se activaban hasta reaparecer. Al cambiar el tamano se fuerza un nuevo recorrido ($428 = ultima y del recorrido: |y - $428| con el bit 5 lo repite) */
+      if ((dx != pdx || dy != pdy) && host_in_engine() && rd16(0x508) == 0) { wr16(0x428, (uint16_t)((int16_t)rd16(0x4D8) + 32)); }
+      pdx = dx; pdy = dy; }
+    static uint64_t act_llf; int act_resume = last_loop_frame != act_llf && last_loop_frame > act_llf + 3; act_llf = last_loop_frame;         /* el bucle vuelve tras una parada (puerta, carga, reaparicion): recorrido de activacion ya, no dentro de hasta 9 fotogramas */
+    if ((dx || dy) && !rd16(0x508) && frame_count < last_loop_frame + 3 && (act_resume || (frame_count % 9) == 0) && !getenv("GODS_NOACTPOKE"))          /* los objetos animados y los objetos que se recogen ($1AF62) solo se activan por ventana ($43B2: cuando la camara se mueve 32 px en y o pasa de casilla en x): con la ventana ampliada y tras reaparecer (la lista se vacia y la camara salta) los de la zona nueva no aparecian hasta mover la camara. $428 = y de la ultima activacion: |y - $428| con el bit 5 repite el recorrido en el siguiente paso */
+        wr16(0x428, (uint16_t)((int16_t)rd16(0x4D8) + 32));
+    { static int ol = -1; if (ol < 0) ol = getenv("GODS_OBJLOG") != NULL;
+      if (ol && host_in_engine() && !rd16(0x508) && (frame_count % 6) == 0) {                      /* prueba: objetos ($1AF62) a la vista que no estan activos */
+        int cx = (int16_t)rd16(0x4D6), cy = (int16_t)rd16(0x4D8), miss = 0, act = 0, tot = 0; char lst[200] = "";
+        for (int i = 0; i < 200; i++) { uint32_t a = 0x1AF62u + 8u * (unsigned)i; if (rd16(a + 4) & 0x8000) continue; int x = (int16_t)rd16(a), y = (int16_t)rd16(a + 2); tot++;
+            if (rd8(a + 7) & 1) act++;
+            if (x >= cx && x < cx + 320 + dx && y >= cy && y < cy + 192 + dy && !(rd8(a + 7) & 1)) { miss++; if (strlen(lst) < 150) sprintf(lst + strlen(lst), " (%d,%d)", x, y); } }
+        if (getenv("GODS_OBJLOG")[0] == 'v') { for (int i = 0; i < 200; i++) { uint32_t a = 0x1AF62u + 8u * (unsigned)i; if ((int16_t)rd16(a) == 424 && (int16_t)rd16(a + 2) == 592) fprintf(stderr, "   [4404=%04X 4408=%04X op4402=%04X op4406=%04X] obj424,592: tipo/palabra4=%04X +6=%02X +7=%02X $428=%d $DCE=%d%c", rd16(0x4404), rd16(0x4408), rd16(0x4402), rd16(0x4406), rd16(a + 4), rd8(a + 6), rd8(a + 7), (int16_t)rd16(0x428), rd16(0xDCE), 10); } }
+        fprintf(stderr, "[f%llu] objetos: camara %d,%d heroe %d,%d total %d activos %d a la vista sin activar %d:%s%c", (unsigned long long)frame_count, cx, cy, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), tot, act, miss, lst, 10); } }
+    host_apply_grid();
+    host_apply_att(dx, dy);
+    { static long fw_f = -2, fw_i; if (fw_f == -2) { const char *e = getenv("GODS_FORCEWAVE"); fw_f = e ? atol(e) : -1; fw_i = e && strchr(e, ':') ? atol(strchr(e, ':') + 1) : 0; }                 /* prueba: GODS_FORCEWAVE=fotograma:indice lanza una oleada de voladores como si el heroe pisara su casilla ($19D68) */
+      if (fw_f >= 0 && (long)frame_count == fw_f && host_in_engine()) { wr16(0x3FFF00, 0); wr16(0x3FFF02, (uint16_t)fw_i); cg_a0 = 0x3FFF00; call_game(0x19D68, 0, 0, 0); cg_a0 = 0; } }
+    (void)host_wide_raster;                                           /* el raster lo conectan y desconectan los eventos del propio juego, como a 1x */
+}
+
+/* Disparo sin esperas (opcion del menu). Cada arma tiene como mucho 3 salvas en vuelo (huecos de 3 proyectiles: tablas `$95E`, `$9F0` y `$A82`, grupos de `$18` bytes desde la tabla + 2; el numero
+ * de grupos es el campo `$A` de la ficha `$14F18 + tipo * $50`; el hueco esta libre cuando las tres palabras `(a6)`, `$8(a6)` y `$10(a6)` son 0, `$10728`) y una salva solo libera su hueco al salir de la
+ * pantalla o chocar: mirando hacia el lado con mas pantalla vive ~17 pasos y se dispara en tandas con pausas. Con la opcion, si se esta disparando (fuego en los ultimos 8 VBL) y todos los huecos de un arma
+ * estan ocupados, se libera el de la salva mas antigua para que el juego pueda disparar la siguiente. */
+int host_rapid_fire; uint64_t host_fire_frame;
+void host_apply_rapid_fire(void)
+{
+    { static int ev = -2; if (ev == -2) { ev = getenv("GODS_RAPID") != NULL; if (ev) host_rapid_fire = 1; } }          /* prueba sin ventana */
+    if (!host_rapid_fire || !host_in_engine() || !(frame_count < last_loop_frame + 3) || frame_count > host_fire_frame + 8) return;
+    static const uint32_t T[3] = { 0x95E, 0x9F0, 0xA82 };
+    static uint16_t age[3][3];
+    for (int t = 0; t < 3; t++) {
+        int type = (int16_t)rd16(T[t]), n = 0, free_g = 0, old = -1;
+        if (type < 0 || type > 10) { memset(age[t], 0, sizeof age[t]); continue; }
+        n = (int16_t)rd16(0x14F18 + (uint32_t)type * 0x50 + 0xA); if (n < 1 || n > 3) { memset(age[t], 0, sizeof age[t]); continue; }
+        for (int g = 0; g < 3; g++) {
+            uint32_t a = T[t] + 2 + 0x18u * (uint32_t)g;
+            int busy = g < n && (rd16(a) || rd16(a + 8) || rd16(a + 0x10));
+            if (!busy) { age[t][g] = 0; if (g < n) free_g = 1; continue; }
+            if (age[t][g] < 0xFFFF) age[t][g]++;
+            if (old < 0 || age[t][g] > age[t][old]) old = g;
+        }
+        if (!free_g && old >= 0) { uint32_t a = T[t] + 2 + 0x18u * (uint32_t)old; wr16(a, 0); wr16(a + 8, 0); wr16(a + 0x10, 0); age[t][old] = 0; }
+    }
+}
+void host_apply_enemy_mode(void)
+{
+    static const struct { uint32_t imm, op_addr; uint16_t op; uint32_t orig, haga; } T[4] = {
+        { 0xB4EE, 0xB4EC, 0x21FC, 0x5DC, 0x873B4F2Fu }, { 0xD864, 0xD862, 0x2A3C, 0, 0x873B4953u },
+        { 0xFEC8, 0xFEC6, 0x21FC, 0, 0x873B4953u }, { 0x10FFE, 0x10FFC, 0x263C, 0, 0x873B4953u } };
+    for (int i = 0; i < 4; i++) if (rd16(T[i].op_addr) != T[i].op) return;      /* el codigo del juego aun no esta cargado */
+    static int env = -2; if (env == -2) env = getenv("GODS_ENEMYORIG") ? atoi(getenv("GODS_ENEMYORIG")) : -1;          /* prueba sin ventana */
+    int orig = env >= 0 ? env : !host_copy_punish, changed = 0;
+    for (int i = 0; i < 4; i++) { uint32_t v = orig ? T[i].orig : T[i].haga; if (rd32(T[i].imm) != v) { wr32(T[i].imm, v); changed = 1; } }
+    uint32_t tok = orig ? 0u : 0x873B4953u;                           /* $400 = ficha, $402 = su palabra baja = dificultad (1 en el mundo 4) */
+    if (changed || (orig && rd32(0x400) == 0x873B4953u)) { wr32(0x400, tok); if (rd16(0x352) == 4) wr16(0x402, 1); }
+}
+static int atari_req_id = -1, atari_req_prio, atari_bypass;
+void host_atari_sfx_request(int id, int prio) { atari_req_id = id; atari_req_prio = prio; }
+int host_atari_sfx_pending(void) { return atari_req_id >= 0; }
+static uint32_t cg_a0;                           /* a0 de la llamada (0 = no se toca) */
+static void call_game(uint32_t addr, uint32_t rd0, uint32_t rd1, uint32_t rd2)
+{
+    uint32_t sd[8], sa[8]; uint8_t sx = fx, sn = fn, sz = fz, sv = fv, sc = fc; uint32_t sret = ret_addr, sres = resume_pc;
+    sd[0] = d0; sd[1] = d1; sd[2] = d2; sd[3] = d3; sd[4] = d4; sd[5] = d5; sd[6] = d6; sd[7] = d7;
+    sa[0] = a0; sa[1] = a1; sa[2] = a2; sa[3] = a3; sa[4] = a4; sa[5] = a5; sa[6] = a6; sa[7] = a7;
+    resume_pc = 0; d0 = rd0; d1 = rd1; d2 = rd2; if (cg_a0) a0 = cg_a0;
+    a7 -= 4; wr32(a7, 0xDEAD00u);
+    call_dynamic(addr);
+    d0 = sd[0]; d1 = sd[1]; d2 = sd[2]; d3 = sd[3]; d4 = sd[4]; d5 = sd[5]; d6 = sd[6]; d7 = sd[7];
+    a0 = sa[0]; a1 = sa[1]; a2 = sa[2]; a3 = sa[3]; a4 = sa[4]; a5 = sa[5]; a6 = sa[6]; a7 = sa[7];
+    fx = sx; fn = sn; fz = sz; fv = sv; fc = sc; ret_addr = sret; resume_pc = sres;
+}
+static void run_atari_request(void)
+{
+    int id = atari_req_id, prio = atari_req_prio; atari_req_id = -1;
+    atari_bypass = 1; call_game(0x2006C, (uint32_t)id, (uint32_t)prio, d2); atari_bypass = 0;      /* el efecto del Atari de verdad, sin desviarlo al motor de Amiga */
+}
+/* Guardar partida: se pide desde el menu y se hace en el siguiente cambio de pagina del motor (ver machine_save_state) */
+static char st_path[800]; static int st_req, st_result;
+uint64_t host_state_save_frame;                                       /* fotograma en que se tomo la ultima instantanea */
+int host_state_save(const char *path) { if (!host_in_engine()) return -1; snprintf(st_path, sizeof st_path, "%s", path); st_req = 1; st_result = 1; return 0; }
+int host_state_save_pending(void) { return st_req; }
+int host_state_save_result(void) { return st_result; }
+
+/* Grabacion y reproduccion de entradas (L3 / R3 del mando, GODS_RECSTART / GODS_RECSTOP / GODS_REPLAY en las pruebas): grabar guarda la partida en la ranura 6 y apunta el mando (y las teclas) de cada fotograma emulado desde
+ * el fotograma de la instantanea; reproducir carga la ranura 6 y da al juego esas entradas en vez de las reales. Asi se repite exactamente la misma situacion con cualquier tamano de ventana (area ampliada o no).
+ * Fichero (junto a la ranura): "GINP1", numero de fotogramas, numero de teclas, un byte de mando por fotograma y por cada tecla (fotograma, codigo, 1 = pulsada). */
+static int rec_mode;                                                  /* 0 nada, 1 grabando, 2 reproduciendo */
+static uint8_t *rec_j, *rep_j; static size_t rec_n, rec_cap, rep_n, rep_i;
+typedef struct { uint32_t f; uint8_t sc, dn; } RecKey;
+static RecKey *rec_k, *rep_k; static size_t rec_kn, rec_kcap, rep_kn, rep_ki;
+static uint64_t rec_fc0; static int rec_waitsave; static char rec_inp[800];
+int host_rec_mode(void) { return rec_mode; }
+int host_rec_have(void) { return rep_n > 0; }
+int host_rec_frames(void) { return (int)(rec_mode == 1 ? rec_n : rep_n); }
+int host_rec_start(const char *sav, const char *inp)
+{
+    if (!host_in_engine() || host_state_save(sav)) return -1;
+    snprintf(rec_inp, sizeof rec_inp, "%s", inp);
+    rec_n = rec_kn = 0; rec_fc0 = frame_count; rec_mode = 1; rec_waitsave = 1;
+    return 0;
+}
+int host_rec_stop(void)                                               /* 0 = grabacion guardada, < 0 = no se pudo */
+{
+    if (rec_mode != 1) return -1;
+    rec_mode = 0;
+    if (host_state_save_pending() || host_state_save_result() != 0 || host_state_save_frame < rec_fc0) return -2;           /* la instantanea no llego a tomarse */
+    size_t off = (size_t)(host_state_save_frame - rec_fc0); if (off > rec_n) off = rec_n;
+    free(rep_j); free(rep_k);
+    rep_n = rec_n - off; rep_j = (uint8_t *)malloc(rep_n + 1); memcpy(rep_j, rec_j + off, rep_n);
+    rep_kn = 0; rep_k = (RecKey *)malloc((rec_kn + 1) * sizeof *rep_k);
+    for (size_t i = 0; i < rec_kn; i++) if (rec_k[i].f >= off) { rep_k[rep_kn] = rec_k[i]; rep_k[rep_kn++].f -= (uint32_t)off; }
+    FILE *f = fopen(rec_inp, "wb");
+    if (f) { uint32_t h[2] = { (uint32_t)rep_n, (uint32_t)rep_kn }; fwrite("GINP1", 1, 5, f); fwrite(h, 4, 2, f); fwrite(rep_j, 1, rep_n, f); fwrite(rep_k, sizeof(RecKey), rep_kn, f); fclose(f); }
+    return 0;
+}
+int host_rec_load(const char *inp)                                    /* lee el fichero si no hay nada en memoria */
+{
+    if (rep_n) return 0;
+    FILE *f = fopen(inp, "rb"); if (!f) return -1;
+    char m[5]; uint32_t h[2];
+    if (fread(m, 1, 5, f) != 5 || memcmp(m, "GINP1", 5) || fread(h, 4, 2, f) != 2 || h[0] > 50000000u || h[1] > 1000000u) { fclose(f); return -2; }
+    rep_j = (uint8_t *)malloc(h[0] + 1); rep_k = (RecKey *)malloc((h[1] + 1) * sizeof *rep_k);
+    if (fread(rep_j, 1, h[0], f) != h[0] || fread(rep_k, sizeof(RecKey), h[1], f) != h[1]) { fclose(f); free(rep_j); free(rep_k); rep_j = NULL; rep_k = NULL; return -2; }
+    rep_n = h[0]; rep_kn = h[1]; fclose(f);
+    return 0;
+}
+void host_rep_begin(void)                                             /* tras cargar la ranura 6 */
+{
+    rep_i = 0; rep_ki = 0; rec_mode = rep_n ? 2 : 0;
+    { const char *e = getenv("GODS_REPSHIFT"); if (e) rep_i = (size_t)atoi(e); }
+}
+void host_rec_abort(void) { if (rec_mode) rec_mode = 0; }
+/* el mando que se da al juego en este fotograma emulado: grabando, el real (y se apunta); reproduciendo, el grabado. Devuelve 1 si la reproduccion acaba con este fotograma */
+int host_rec_filter(int *joy)
+{
+    if (rec_mode == 1) {
+        if (rec_n == rec_cap) { rec_cap = rec_cap ? rec_cap * 2 : 4096; rec_j = (uint8_t *)realloc(rec_j, rec_cap); }
+        rec_j[rec_n++] = (uint8_t)*joy;
+        return 0;
+    }
+    if (rec_mode == 2) {
+        if (rep_i >= rep_n) { rec_mode = 0; return 1; }
+        *joy = rep_j[rep_i];
+        while (rep_ki < rep_kn && rep_k[rep_ki].f <= rep_i) { machine_key(rep_k[rep_ki].sc, rep_k[rep_ki].dn); rep_ki++; }
+        rep_i++;
+    }
+    return 0;
+}
+int host_rec_key(uint8_t sc, int down)                                /* 1 = la tecla no llega al juego (se esta reproduciendo) */
+{
+    if (rec_mode == 1) {
+        if (rec_kn == rec_kcap) { rec_kcap = rec_kcap ? rec_kcap * 2 : 256; rec_k = (RecKey *)realloc(rec_k, rec_kcap * sizeof *rec_k); }
+        rec_k[rec_kn].f = (uint32_t)(frame_count - rec_fc0); rec_k[rec_kn].sc = sc; rec_k[rec_kn++].dn = (uint8_t)down;
+    }
+    return rec_mode == 2;
+}
+/* Tienda al elegir un nivel que no es el 1.1: pasado un rato de empezar el nivel (el heroe ya se maneja) se salta a la tienda del juego ($13CF2, la que se abre al llegar a la salida
+ * y que al terminar vuelve al bucle del nivel con `jmp $30F0`) desde el bucle principal ($3130, hook host_loop_tick). El dinero de la tienda es la puntuacion ($37A, largo): se pone
+ * en 99.999.999 y al salir ($508, que la tienda pone a 1, vuelve a 0) se devuelve la que habia. El nivel ya esta cargado, asi que las armas que se compren quedan en las ranuras del heroe. */
+/* La tienda es la del final de nivel: el juego llega a ella desde el bucle del nivel con su secuencia de salida ($3780: escribe "LOADING", para los sonidos, carga y desempaqueta el
+ * fichero "shop" con sus sprites sobre los de los enemigos del nivel ($1F7E4, $174CE), pone $410 = $1C0 y $3D8 = 1; luego el heroe entra por la puerta y se abre la tienda en $13CF2).
+ * Aqui se desvia el bucle a $3780 al empezar el nivel elegido, un paso despues se salta a la tienda sin esperar a que el heroe cruce la puerta y, como en el juego tras la tienda acaba el nivel y se carga otro mientras aqui el nivel sigue, se guardan antes las zonas
+ * que la secuencia y la tienda pisan y se devuelven al salir: graficos y catalogo ($37000-$70200), tabla de objetos de la tienda ($D56-$E20, pisa unos JMP), paleta ($1340-$1390) y las
+ * variables de la secuencia. Lo que se compra (puntuacion, armas, vidas...) esta fuera de esas zonas. */
+static const uint16_t SHOP_VARS[] = { 0x3BA, 0x3D8, 0x406, 0x408, 0x40A, 0x40C, 0x40E, 0x410, 0x412, 0x3926, 0x1086, 0x1088, 0x3C6, 0x3EA };      /* palabras (el $1087 es el byte bajo del $1086) */
+#define SHOP_GFX_LO 0x37000u
+#define SHOP_GFX_HI 0x70200u
+static uint8_t shop_gfx[SHOP_GFX_HI - SHOP_GFX_LO], shop_tab[0xE20 - 0xD56], shop_pal[0x1390 - 0x1340], shop_msg[0x1ED40 - 0x1E900];      /* $1E900-$1ED40: rutinas y variables del rotulo inferior */
+static uint16_t shop_vars[sizeof SHOP_VARS / sizeof *SHOP_VARS]; static uint64_t shop_t0; static uint16_t shop_tick_vars[6]; static uint64_t shop_strip_fix;            /* estado del rotulo inferior al pedir la tienda */
+static void shop_end(void)
+{
+    if (shop_state >= 2) {
+        wr32(0x37A, shop_money_saved);
+        for (unsigned i = 0; i < sizeof SHOP_VARS / sizeof *SHOP_VARS; i++) wr16(SHOP_VARS[i], shop_vars[i]);
+        memcpy(ram + SHOP_GFX_LO, shop_gfx, sizeof shop_gfx); memcpy(ram + 0xD56, shop_tab, sizeof shop_tab); memcpy(ram + 0x1340, shop_pal, sizeof shop_pal); memcpy(ram + 0x1E900, shop_msg, sizeof shop_msg);
+        { static const uint16_t TK[6] = { 0x472, 0x476, 0xDD4, 0xDD6, 0xDE2, 0x3E2 }; for (int k = 0; k < 6; k++) wr16(TK[k], shop_tick_vars[k]); }          /* rotulo inferior como estaba al pedir la tienda (el nombre del nivel aun no habia empezado): sigue su secuencia normal en las dos paginas */
+        shop_strip_fix = frame_count + 8;
+    }
+    shop_state = 0;
+}
+static uint32_t shop_tick(void)
+{
+    if (shop_state == 3 || (shop_state == 2 && frame_count > shop_t0 + 1500)) shop_end();      /* en estado 3 la tienda corre dentro de la llamada que la abrio: si el bucle vuelve a pasar por aqui, ya salio */
+    if (shop_state == 2 && rd16(0x3D8) == 1 && frame_count > shop_t0 + 2) {              /* la secuencia de salida ya cargo la tienda: sin esperar a que el heroe cruce la puerta ($39FC, $3A04) */
+        shop_state = 3; wr16(0x3926, 0x4E75);
+        return 0x13CF2;
+    }
+    if (shop_req && in_game_ctx() && frame_count >= start_weap_at ) {
+        shop_req = 0; shop_money_saved = rd32(0x37A); wr32(0x37A, 99999u); shop_state = 2; shop_t0 = frame_count;
+        for (unsigned i = 0; i < sizeof SHOP_VARS / sizeof *SHOP_VARS; i++) shop_vars[i] = rd16(SHOP_VARS[i]);
+        { static const uint16_t TK[6] = { 0x472, 0x476, 0xDD4, 0xDD6, 0xDE2, 0x3E2 }; for (int k = 0; k < 6; k++) shop_tick_vars[k] = rd16(TK[k]); }
+        memcpy(shop_gfx, ram + SHOP_GFX_LO, sizeof shop_gfx); memcpy(shop_tab, ram + 0xD56, sizeof shop_tab); memcpy(shop_pal, ram + 0x1340, sizeof shop_pal); memcpy(shop_msg, ram + 0x1E900, sizeof shop_msg);
+        return 0x3780;
+    }
+    return 0;
+}
+/* Salir al menu principal (pantalla de titulo, $6368): el juego llega a ella con "jmp $6368" tras la tabla de records, asi que se salta alli con la pila de base del motor ($2E24, la que
+ * guarda al empezar) y los sonidos parados. Se hace en el siguiente cambio de pagina del motor. */
+/* Menu principal ($6368, hook): el fundido de entrada del titulo suma a la paleta actual y, si no parte del negro, los canales dan la vuelta (colores raros un momento): pasa al volver de
+ * la tabla de records con la paleta de un nivel. Se deja la paleta en negro al entrar. */
+uint32_t host_menu_enter(void)
+{
+    for (uint32_t k = 0; k < 32; k += 2) { wr16(0x10BA + k, 0); wr16(0xFF8240 + k, 0); }
+    return 0;
+}
+static int exit_req;
+int host_exit_to_title(void) { if (!host_in_engine()) return -1; exit_req = 1; return 0; }
+static void exit_to_title(void)
+{
+    exit_req = 0; shop_req = 0; start_b_at = 0; host_slow = 0; shop_end(); wr16(0x508, 0);
+    call_game(0x2006C, 0, 0, d2);
+    uint32_t base = rd32(0x2E24);
+    if (base >= 0x1000 && base < 0x80000) a7 = base;
+    cpu_jump(0x6368);
+}
+void amsnd_set_world(int w, int stage);
+uint32_t host_flip_hook(void)
+{
+    amsnd_set_world(rd16(0x352), rd16(0x3D8));
+    if (in_game_ctx() && !rd16(0x508) && !getenv("GODS_NORASTERFIX")) {                  /* raster de colores de las ventanas: lo activa/desactiva el heroe al pasar por casillas de aviso ($1A094 pone $3DA = 1, $1A0A0 lo pone a 0; al caer por el pozo se apaga) y el juego no lo restaura al reaparecer en el punto de control: quedaba apagado hasta recargar. Se guarda su valor al fijarse el punto de control ($420/$422) y se devuelve al reaparecer (salto grande del heroe) */
+        static uint16_t lcx, lcy; static int cp_flag = -1, have_h; static int lhx, lhy;
+        { static uint16_t sig = 0xFFFF; uint16_t ns = (uint16_t)(rd16(0x352) * 16 + rd16(0x3E4)); if (ns != sig) { sig = ns; host_track_reset = 1; } }          /* otro mundo o parte */
+        if (host_track_reset) { if (getenv("GODS_RASTERLOG")) fprintf(stderr, "[f%llu] seguimiento de reapariciones reiniciado%c", (unsigned long long)frame_count, 10); host_track_reset = 0; cp_flag = -1; have_h = 0; }                 /* partida cargada o nivel nuevo: la posicion del heroe salta, pero no es una reaparicion */
+        uint16_t cx = rd16(0x420), cy = rd16(0x422);
+        int hx = (int16_t)rd16(0x35E), hy = (int16_t)rd16(0x360), resp = have_h && (abs(hx - lhx) > 96 || abs(hy - lhy) > 96);
+        if (resp && cp_flag >= 0 && rd16(0x3DA) != (uint16_t)cp_flag) { if (getenv("GODS_RASTERLOG")) fprintf(stderr, "[f%llu] reaparicion: raster %d -> %d%c", (unsigned long long)frame_count, rd16(0x3DA), cp_flag, 10); wr16(0x3DA, (uint16_t)cp_flag); }
+        else if (!resp && (cx != lcx || cy != lcy || cp_flag < 0)) cp_flag = rd16(0x3DA);                 /* el punto de reaparicion cambio: el estado del raster aqui es el que toca al volver */
+        lcx = cx; lcy = cy; lhx = hx; lhy = hy; have_h = 1;
+    }
+    { static int es = -2; if (es == -2) es = getenv("GODS_SHOP") ? atoi(getenv("GODS_SHOP")) : -1; if (es >= 0 && (int)frame_count >= es && in_game_ctx()) { es = -1; shop_req = 1; start_weap_at = 0; } }          /* prueba sin ventana */
+    { static int et = -2; if (et == -2) et = getenv("GODS_TOTITLE") ? atoi(getenv("GODS_TOTITLE")) : -1; if (et >= 0 && (int)frame_count >= et) { et = -1; exit_req = 1; } }          /* prueba sin ventana */
+    if (start_b_at && frame_count >= start_b_at && in_game_ctx()) { start_b_at = 0; call_game(0x13B96, 0, 0, d2); }
+    if (st_req && in_game_ctx()) { host_state_save_frame = frame_count; st_result = machine_save_state(st_path); st_req = 0; }
+    if (atari_req_id >= 0 && in_game_ctx()) run_atari_request();
+    if (getenv("GODS_DBGCALL") && in_game_ctx()) { unsigned fr = 0, ad = 0, v = 0; static int done; if (!done && sscanf(getenv("GODS_DBGCALL"), "%u:%x:%u", &fr, &ad, &v) == 3 && frame_count >= fr) { done = 1; fprintf(stderr, "[f%llu] DBGCALL %x%c", (unsigned long long)frame_count, ad, 10); call_game(ad, 0, 0, v); fprintf(stderr, "[f%llu] DBGCALL fin%c", (unsigned long long)frame_count, 10); } }
+    if (cpu_speed > 1 && in_game_ctx()) { int target = machine_cur_lines() - 28; while (machine_cur_line() < target) yield_to_host(RC_BUDGET); }
+    if (shop_strip_fix && frame_count >= shop_strip_fix && in_game_ctx()) {              /* tras la tienda una de las dos paginas conserva en las lineas 192-199 (rotulo inferior) lo de la pantalla de la tienda y el rotulo parpadeaba: se deja en las dos la que no tiene nada (menor suma de bytes) */
+        uint32_t pg[2] = { rd32(0x110A), rd32(0x110E) }; unsigned long sm[2] = { 0, 0 }; shop_strip_fix = 0;
+        if (pg[0] != pg[1] && pg[0] + 200 * 160 <= RAMSZ && pg[1] + 200 * 160 <= RAMSZ) {
+            for (int k = 0; k < 2; k++) for (int i = 192 * 160; i < 200 * 160; i++) sm[k] += ram[pg[k] + i];
+            int c = sm[0] <= sm[1] ? 0 : 1; memcpy(ram + pg[1 - c] + 192 * 160, ram + pg[c] + 192 * 160, 8 * 160);
+        }
+    }
+    if (in_game_ctx() && rd16(0xDD6) && rd16(0xDD6) <= 0xA && rd16(0x476)) {              /* nombre del nivel en el rotulo inferior (con el nivel 1 no sale): el juego lo escribe en una pagina y unos 10 pasos despues en la otra, y mientras tanto parpadea al alternar las paginas: se copia a la otra la pagina que ya lo tiene (la de mayor suma de bytes en las lineas 192-199) */
+        uint32_t pg[2] = { rd32(0x110A), rd32(0x110E) }; unsigned long sm[2] = { 0, 0 };
+        if (pg[0] != pg[1] && pg[0] + 200 * 160 <= RAMSZ && pg[1] + 200 * 160 <= RAMSZ) {
+            for (int k = 0; k < 2; k++) for (int i = 192 * 160; i < 200 * 160; i++) sm[k] += ram[pg[k] + i];
+            if (sm[0] != sm[1]) { int c = sm[0] > sm[1] ? 0 : 1; memcpy(ram + pg[1 - c] + 192 * 160, ram + pg[c] + 192 * 160, 8 * 160); }
+        }
+    }
+    scene_flip();                                                         /* despues de la espera: asi el instante del paso es el del cambio de pagina real */
+    if (exit_req && in_game_ctx()) exit_to_title();
+    return 0;
+}
+
+/* Peticion de efecto de sonido del juego (jsr $2006C, d0 = id, d1 = prioridad). Con el sonido de Amiga se traduce al id de Amiga y se pide al motor de
+ * sonido de Amiga (amsnd.c); el efecto del Atari no se ejecuta (el hook devuelve 1 = RTS). */
+#include "sfxmap.inc"
+extern int sound_set;
+void amsnd_trigger(int id, int prio);
+int amsnd_ready(void);
+/* Puntos del codigo del Atari cuyo equivalente de Amiga pide otro efecto que el que da la tabla por (id, prioridad): direccion de retorno del jsr $2006C -> efecto y prioridad de Amiga.
+ * Se obtienen alineando todo el codigo de las dos versiones y comparando cada llamada con su pareja ($C2D4 <-> $BEC0: el Atari reutiliza el 37, Amiga pide el 63 con prioridad 75). */
+static const struct { uint32_t ret; int id, prio; } SFXSITE[] = { {0xC2DA, 63, 75} };
+static int sfx_lookup(uint32_t id, uint32_t prio)
+{
+    for (unsigned i = 0; i < sizeof SFXMAP2 / sizeof *SFXMAP2; i++) if (SFXMAP2[i].id == id && SFXMAP2[i].prio == prio) return SFXMAP2[i].to;
+    return id < 64 ? SFXMAP[id] : -1;
+}
+uint32_t host_sfx_hook(void)
+{
+    if (atari_bypass || sound_set != 1 || !amsnd_ready()) return 0;          /* sin el motor de Amiga (faltan los discos) suena el efecto del Atari */
+    uint32_t id = d0 & 0xFFFF;
+    /* "Parar todos los sonidos" del Atari que en Amiga no existen: la salida del nivel ($3798; Amiga $32D8 llama a $134E6, que solo para los efectos en bucle 19, 23, 52, 58, 60 y 66) y el final de la
+     * etapa de carga ($36C8; en Amiga no hay nada). Asi el jingle de salida suena entero mientras "carga" (el disco de Amiga tardaba; aqui la carga es instantanea). */
+    if (id == 0 && (rd32(a7) == 0x379E || rd32(a7) == 0x36CE)) {
+        if (rd32(a7) == 0x379E) { static const int LOOPS[] = { 19, 23, 52, 58, 60, 66 }; for (unsigned i = 0; i < sizeof LOOPS / sizeof *LOOPS; i++) amsnd_trigger(LOOPS[i], -1); }
+        if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] sfx atari 0: parar todo omitido en Amiga (desde %X)%c", (unsigned long long)frame_count, rd32(a7), 10);
+        return 1;
+    }
+    if (id == 0 && (rd32(a7) == 0x13BB8 || rd32(a7) == 0x364E || rd32(a7) == 0x357E)) {          /* "parar todo" antes de cargar el nivel / el guardian: sin cortar los jingles largos */
+        if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] sfx atari 0: parar todo menos jingles (desde %X)%c", (unsigned long long)frame_count, rd32(a7), 10);
+        amsnd_trigger(0, -2);
+        return 1;
+    }
+    int to = sfx_lookup(id, d1 & 0xFF), prio = (int)(d1 & 0xFF);
+    for (unsigned i = 0; i < sizeof SFXSITE / sizeof *SFXSITE; i++) if (SFXSITE[i].ret == rd32(a7)) { to = SFXSITE[i].id; prio = SFXSITE[i].prio; }
+    if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] sfx atari %u prio %u -> amiga %d (desde %X)%c", (unsigned long long)frame_count, id, (unsigned)(d1 & 0xFF), to, rd32(a7), 10);
+    if (to >= 0) amsnd_trigger(to, prio);
+    return 1;
+}
+
+
+/* Sonidos que solo tiene la version de Amiga del juego (el codigo es el mismo; ver tools/sfxextra.py): en los puntos equivalentes del codigo del Atari se pide el efecto
+ * de Amiga cuando se usa el sonido de Amiga. 23 = en el aire, 40 = escalera, 42 = fin de la partida, 43 = interruptor al apagarse, 22 = el panel de huecos acaba de abrirse,
+ * 41 = la barra de energia empieza a bajar */
+static uint32_t xfx(int id, int prio)
+{
+    if (atari_bypass || sound_set != 1 || !amsnd_ready()) return 0;
+    if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] sfx extra amiga %d prio %d%c", (unsigned long long)frame_count, id, prio, 10);
+    amsnd_trigger(id, prio);
+    return 1;
+}
+uint32_t host_xfx_113fc(void) { xfx(23, 1); return 0; }
+uint32_t host_xfx_11570(void) { xfx(23, 1); return 0; }
+uint32_t host_xfx_116c4(void) { xfx(23, 1); return 0; }
+uint32_t host_xfx_11848(void) { xfx(23, 1); return 0; }
+uint32_t host_xfx_126c4(void) { xfx(40, 2); return 0; }
+uint32_t host_xfx_126da(void) { xfx(40, 2); return 0; }
+uint32_t host_xfx_12812(void) { xfx(40, 2); return 0; }
+uint32_t host_xfx_12abc(void) { xfx(40, 2); return 0; }
+uint32_t host_xfx_134d2(void)          /* fin de la partida: los bucles de Amiga (maquinas, pinchos, inmunidad) que sonaran se paran antes, el Atari no los tiene */
+{
+    if (cheated) { wr32(0x37A, 0); cheated = 0; }                         /* con trampas no se graba la puntuacion */
+    if (!atari_bypass && sound_set == 1 && amsnd_ready()) amsnd_trigger(0, 0);
+    xfx(42, 100);
+    return 0;
+}
+uint32_t host_xfx_1a8b8(void) { xfx(43, 5); return 0; }
+uint32_t host_xfx_panel(void) { if ((int16_t)rd16(0x43C) >= 0 && rd16(0x43E) == 0xB) xfx(22, 2); return 0; }          /* el panel de huecos termina de abrirse ($564E; Amiga $55A6) */
+uint32_t host_xfx_energy(void) { if (rd16(0x45E) == 0) xfx(41, 14); return 0; }          /* la barra de energia empieza a bajar ($5E16; Amiga $5E2C): suena una vez por descenso ($45E = $2E0 de Amiga) */
+uint32_t host_xfx_sw(void) { return xfx(43, 5); }          /* el interruptor al apagarse: en el Atari suena el mismo efecto que al encenderse; aqui se sustituye (devuelve 1 = RTS, sin el sonido del Atari) */
+
+/* Pinchos: en Amiga el juego pide el efecto 19 (bucle) cada fotograma mientras haya pinchos a la vista y lo para si no; el Atari no tiene la llamada. Variables del Atari = las de Amiga
+ * + $17E ($2B8 -> $436 pinchos a la vista, $38A -> $508) y la rutina $3436 de Amiga es la $3926 (su primera palabra pasa a RTS) */
+uint32_t host_xfx_spike(void)
+{
+    if (atari_bypass || sound_set != 1 || !amsnd_ready()) return 0;
+    int on = rd16(0x436) && rd16(0x3926) == 0x4E75 && !rd16(0x508);
+    static int last = -1;
+    static unsigned long long lf; if (getenv("GODS_SPIKELOG") && frame_count >= lf) { lf = frame_count + 25; fprintf(stderr, "[f%llu] pinchos? %04X %04X %04X%c", (unsigned long long)frame_count, rd16(0x436), rd16(0x3926), rd16(0x508), 10); }
+    if (on != last && getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] pinchos %d (%04X %04X %04X)%c", (unsigned long long)frame_count, on, rd16(0x436), rd16(0x3926), rd16(0x508), 10);
+    last = on;
+    amsnd_trigger(19, on ? 1 : -1);
+    return 0;
+}
+
+/* Fin de la inmunidad ($1922E: se desactiva o ya no hay brillo): el efecto 52 de Amiga (bucle) se para entonces; el 58 se para al empezar el 59 ($7BE6) */
+static uint32_t xstop(int id) { if (!atari_bypass && sound_set == 1 && amsnd_ready()) { if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] stop amiga %d%c", (unsigned long long)frame_count, id, 10); amsnd_trigger(id, -1); } return 0; }
+uint32_t host_xfx_stop52(void) { return xstop(52); }
+uint32_t host_xfx_stop58(void) { return xstop(58); }
+/* Inmunidad ($D50 en el Atari = $AA8 en Amiga): el efecto 60 suena mientras dura ($170EC: se acabo el contador) y, al empezar o reanudar el nivel ($30EC), se pone o quita segun este
+ * activa; en el mundo 3 empieza ademas el ambiente (66) */
+uint32_t host_xfx_stop60(void) { return xstop(60); }
+uint32_t host_xfx_level(void)
+{
+    if (atari_bypass || sound_set != 1 || !amsnd_ready()) return 0;
+    if (rd16(0xD50)) { if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] nivel: inmunidad activa%c", (unsigned long long)frame_count, 10); amsnd_trigger(60, 2); } else xstop(60);
+    if (rd16(0x352) == 3) amsnd_trigger(66, 1);
+    return 0;
+}
+
+/* Motor de sonido del Atari ($2032C, desde el VBL en $17272): a 60 Hz se salta 1 de cada 6 VBL para que efectos y jingles sigan a la velocidad PAL (50 por segundo) */
+uint32_t host_snd_tick(void)
+{
+    static unsigned n;
+    if (getenv("GODS_SNDLOG") && n % 100 == 0) fprintf(stderr, "[f%llu] snd_tick n=%u hz60=%d%c", (unsigned long long)frame_count, n, machine_hz60(), 10);
+    if (machine_hz60() && ++n % 6 == 0) return 0x17278;
+    n += machine_hz60() ? 0 : 1;
+    return 0;
+}
+
+/* ---- Registro de sprites (base del motor de interpolacion): las tres primitivas de dibujo del juego ($176D0 sprite de 32 px con mascara, $19634 bloque opaco de 32 px, $17B7A sprite de 16 px)
+ * anotan sus parametros (d0 = x, d1 = y, d2 = indice en la tabla $10E6) y quien las llamo; con GODS_SKIPSPR no pintan (para ver el fondo solo) */
+static FILE *spr_log; static int spr_log_init, spr_skip = -1;
+static uint32_t spr_hook(int kind)
+{
+    if (!spr_log_init) { spr_log_init = 1; if (getenv("GODS_SPRLOG")) spr_log = fopen(getenv("GODS_SPRLOG"), "w"); }
+    if (spr_skip < 0) spr_skip = getenv("GODS_SKIPSPR") ? atoi(getenv("GODS_SKIPSPR")) : 0;
+    if (spr_log) fprintf(spr_log, "%llu %d %d %d %d %06X %06X %06X%c", (unsigned long long)frame_count, kind, (int16_t)d0, (int16_t)d1, (int16_t)d2, rd32(a7) & 0xFFFFFF, a5 & 0xFFFFFF, a6 & 0xFFFFFF, 10);
+    if (scene_sprite_hook(kind)) return 1u;
+    return (spr_skip & (1 << kind)) ? 1u : 0u;
+}
+extern uint64_t host_joy_block_until; void machine_set_joy(uint8_t bits); void scene_pin_cam(void);
+uint32_t host_loop_tick(void)
+{
+    if (frame_count > last_loop_frame + 400) host_track_reset = 1;                   /* hueco muy largo (del titulo al nivel); la muerte y reaparicion dura ~70 VBL y no cuenta */
+    /* primer paso del bucle de nivel tras un hueco largo (marcador de fin de nivel, reaparicion, tienda): sin esto el heroe (si el mando sigue pulsado) y la camara daban un paso de 4 px nada mas
+     * desaparecer el marcador. Se anula el mando durante ese paso y la camara se queda donde estaba (scene_pin_cam, solo si el nuevo valor esta a menos de 8 px) */
+    if (last_loop_frame && frame_count > last_loop_frame + 60 && !getenv("GODS_NOJOYBLOCK")) { host_joy_block_until = frame_count + 4; machine_set_joy(0); wr8(0x3A4, 0); wr8(0x1E5CF, 0); scene_pin_cam(); }
+    { static int tl = -1; if (tl < 0) tl = getenv("GODS_TICKLOG") != NULL; if (tl) fprintf(stderr, "[f%llu] paso del bucle (anterior f%llu) heroe %d,%d%c", (unsigned long long)frame_count, (unsigned long long)last_loop_frame, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10); }
+    last_loop_frame = frame_count; scene_loop_tick(); return shop_tick();
+}
+/* marcas de orden en el registro de sprites (rutinas del marcador y del fondo) */
+void scene_mark(uint32_t addr);
+uint32_t host_mk_5824(void) { scene_mark(0x5824); return 0; }
+uint32_t host_mk_5dac(void) { scene_mark(0x5dac); return 0; }
+uint32_t host_mk_55ae(void) { scene_mark(0x55ae); return 0; }
+uint32_t host_mk_5d10(void) { scene_mark(0x5d10); return 0; }
+uint32_t host_mk_3cc6(void) { scene_mark(0x3cc6); return 0; }
+uint32_t host_mk_584e(void) { scene_mark(0x584e); scene_hud_start(); return 0; }
+uint32_t host_mk_4120(void) { scene_mark(0x4120); return 0; }
+uint32_t host_mk_17406(void) { scene_mark(0x17406); return 0; }
+uint32_t host_mk_174f6(void) { scene_mark(0x174f6); return 0; }
+uint32_t host_mk_174ce(void) { scene_mark(0x174ce); return 0; }
+uint32_t host_mk_18036(void) { scene_mark(0x18036); return 0; }
+
+uint32_t host_spr_176d0(void) { return spr_hook(0); }
+uint32_t host_spr_19634(void) { return spr_hook(1); }
+uint32_t host_spr_17b7a(void) { return spr_hook(2); }
+uint32_t host_spr_dot(void) { return spr_hook(3); }                                       /* $C9F0: punto de 2x2 (particulas del guardian), d0 = x, d1 = y de pantalla; a0 = su ficha en la tabla $10EE */
+
+/* RUNME salta la proteccion: el cargador de ficheros "vuelve" al codigo cargado en $44FF4 -> se sigue en $6368 */
+uint32_t host_prot_skip(void)
+{
+    if (rd32(a7) == 0x44ff4) { if (getenv("GODS_PROGLOG")) fprintf(stderr, "proteccion omitida%c", 10); return 0x6368; }
+    return 0;
+}
+
+/* ---------------------------------------------------------------------------- TOS */
+extern int tos_log_reads;
+void tos_wr8(uint32_t a, uint8_t v) { if (a < RAMSZ) ram[a] = v; }
+
+#define TOS_MAGIC 0xE00000u
+int host_trap(int n, uint32_t ret)
+{
+    uint32_t vec = rd32(0x80 + 4 * (uint32_t)n);
+    if (getenv("GODS_TRAPLOG")) fprintf(stderr, "[f%llu] TRAP %d fn=%u a7=%06X ret=%06X vec=%06X%c",
+        (unsigned long long)frame_count, n, rd16(a7), a7, ret, vec, 10);
+    if ((vec & 0xFFFF00u) != TOS_MAGIC) {            /* el juego instalo su propio gestor: excepcion normal */
+        uint32_t sr = get_sr();
+        if (!(sr & 0x2000)) { uint32_t t = a7; a7 = other_sp; other_sp = t; }
+        sr_sys = (sr | 0x2000) & 0xFF00 & ~0x8000u;
+        a7 -= 6; wr16(a7, sr); wr32(a7 + 2, ret);
+        call_dynamic(vec);
+        return ret_addr != ret;                      /* el gestor no hizo RTE a la instruccion siguiente: se abandona esta rutina */
+    }
+    uint32_t a = a7, fnum = rd16(a);
+    if (n == 14) {
+        switch (fnum) {
+        case 5:  { uint32_t phys = rd32(a + 6); int rez = (int16_t)rd16(a + 10);
+                   if (phys != 0xFFFFFFFFu) { wr8(0xFF8201, phys >> 16); wr8(0xFF8203, phys >> 8); wr8(0xFF820D, phys); }
+                   if (rez >= 0) wr8(0xFF8260, rez & 3);
+                   break; }
+        case 8:  { uint32_t buf = rd32(a + 2); int sec = rd16(a + 12), trk = rd16(a + 14), side = rd16(a + 16), cnt = rd16(a + 18);
+                   uint32_t lba = ((uint32_t)trk * 2 + side) * 10 + (sec - 1);
+                   if (getenv("GODS_DISKLOG")) fprintf(stderr, "[f%llu] FLOPRD lba %u x%d -> %06X%c", (unsigned long long)frame_count, lba, cnt, buf, 10);
+                   d0 = tos_read_sectors(cur_disk(), lba, cnt, buf) ? (uint32_t)-1 : 0;
+                   break; }
+        case 2: case 3: d0 = (rd8(0xFF8201) << 16) | (rd8(0xFF8203) << 8) | rd8(0xFF820D); break;
+        case 4:  d0 = 0; break;
+        case 6:  { uint32_t p = rd32(a + 2); for (int i = 0; i < 16; i++) wr16(0xFF8240 + 2 * i, rd16(p + 2 * i) & 0x0FFF); break; }
+        case 37: { uint64_t f = frame_count; while (frame_count == f) yield_to_host(RC_BUDGET); break; }      /* Vsync */
+        default: fprintf(stderr, "XBIOS %u sin implementar%c", fnum, 10); break;
+        }
+    } else if (n == 13) {
+        switch (fnum) {
+        case 5:  { uint32_t ad = (rd16(a + 2) & 0xFFFF) * 4, nv = rd32(a + 4); d0 = rd32(ad); if (nv != 0xFFFFFFFFu && ad < 0x400) wr32(ad, nv); break; }
+        case 11: d0 = 0; break;
+        default: fprintf(stderr, "BIOS %u sin implementar%c", fnum, 10); break;
+        }
+    } else {
+        switch (fnum) {
+        case 0x20: d0 = 0; break;
+        default: fprintf(stderr, "GEMDOS %u sin implementar (ret=%06X a7=%06X)%c", fnum, ret, a7, 10); rt_dump_ring(); break;
+        }
+    }
+    return 0;
+}
+
+/* ---------------------------------------------------------------------------- arranque desde el disquete */
+int machine_boot_native(const char *go1, const char *go2)
+{
+    int rc = tos_load_disks(go1, go2);
+    if (rc) return rc;
+    memset(ram, 0, RAMSZ);
+    machine_hw_reset();
+    uint32_t n;
+    memcpy(ram + 0x8000, tos_disk(0, &n), 512);
+    wr32(0x42e, 0x400000); wr16(0x4a6, 2);
+    wr32(0x84, TOS_MAGIC + 1); wr32(0xB4, TOS_MAGIC + 13); wr32(0xB8, TOS_MAGIC + 14);
+    d0 = d1 = d2 = d3 = d4 = d5 = d6 = d7 = a0 = a1 = a2 = a3 = a4 = a5 = a6 = 0;
+    a7 = 0x7000; other_sp = 0; sr_sys = 0x2700; set_ccr(0);
+    native_set_dispatch(prog_dispatch);
+    native_start(0x8000);
+    return 0;
+}
+

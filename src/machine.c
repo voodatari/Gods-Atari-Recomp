@@ -1,0 +1,1034 @@
+﻿/* Gods STe - port nativo: maquina Atari STE
+ *   CPU: Musashi (68000).  Memoria: 4 MB de RAM + E/S del STE ($FF8000-$FFFFFF).
+ *   E/S emuladas: MFP 68901 (timers A-D, interrupciones), ACIA de teclado con IKBD (teclas y joystick),
+ *   registros de video (base, sincronia, paleta) con renderizado por linea (los efectos de Timer B funcionan),
+ *   YM2149 (solo registros, para el audio). */
+#include "machine.h"
+#ifdef NATIVE
+#include "cpu.h"
+#include "native.h"
+#define M68K_INT_ACK_AUTOVECTOR 0xffffffff
+#else
+#include "../m68k/m68k.h"
+#endif
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+uint8_t  ram[RAMSIZE];
+uint32_t framebuf[SCR_W * SCR_H];
+uint64_t frame_count;
+
+/* ------------------------------------------------------------------------------------------ */
+/* ganchos por PC (solo en el nucleo Musashi)                                                  */
+/* ------------------------------------------------------------------------------------------ */
+#define MAXHOOKS 128
+static struct { uint32_t pc; pc_hook_fn fn; } hooks[MAXHOOKS];
+static int nhooks;
+static uint8_t hookbits[RAMSIZE / 16];
+
+void machine_add_pc_hook(uint32_t pc, pc_hook_fn fn)
+{
+    if (nhooks < MAXHOOKS && pc < RAMSIZE) {
+        hooks[nhooks].pc = pc; hooks[nhooks].fn = fn; nhooks++;
+        hookbits[pc >> 4] |= 1u << ((pc >> 1) & 7);
+    }
+}
+
+static uint32_t pc_ring[32]; static int pc_ri; static int pc_stop_at = -1, pc_stop_n = -1, pc_stop_cnt;
+#ifndef NATIVE
+static FILE *itf; static long itn, itmax = -1;
+static void itrace_m(unsigned int pc)
+{
+    if (itmax < 0) {
+        const char *p = getenv("GODS_ITRACE"), *m = getenv("GODS_ITMAX");
+        itmax = (p && m) ? atol(m) : 0;
+        if (p) itf = fopen(p, "wb");
+        if (!itf) itmax = 0;
+    }
+    if (itn >= itmax) { if (itf && itn == itmax) { fclose(itf); itf = NULL; itn++; puts("traza completa"); exit(0); } return; }
+    uint32_t r[17] = { pc };
+    for (int i = 0; i < 8; i++) r[1 + i] = m68k_get_reg(NULL, M68K_REG_D0 + i);
+    for (int i = 0; i < 8; i++) r[9 + i] = m68k_get_reg(NULL, M68K_REG_A0 + i);
+    fwrite(r, 4, 17, itf); itn++;
+}
+
+#endif
+#ifndef NATIVE
+#define EDGE_N (1u << 20)
+static uint64_t edges[EDGE_N]; static uint32_t prev_pc = 0xFFFFFFFFu;
+static void edge_add(uint32_t from, uint32_t to)
+{
+    uint64_t k = ((uint64_t)from << 32) | to | (1ull << 63);
+    uint32_t h = (uint32_t)((k * 0x9E3779B97F4A7C15ull) >> 44) & (EDGE_N - 1);
+    while (edges[h] && edges[h] != k) h = (h + 1) & (EDGE_N - 1);
+    edges[h] = k;
+}
+static uint8_t covbits[RAMSIZE / 16]; static int cov_on = -1;
+static void cov_dump(void)
+{
+    const char *p = getenv("GODS_COV");
+    FILE *f = p ? fopen(p, "a") : NULL;
+    const char *ep = getenv("GODS_EDGES");
+    if (ep) { FILE *ef = fopen(ep, "a"); if (ef) { for (uint32_t i = 0; i < EDGE_N; i++) if (edges[i]) fprintf(ef, "%x %x%c", (uint32_t)((edges[i] >> 32) & 0x7FFFFFFFu), (uint32_t)edges[i], 10); fclose(ef); } }
+    if (!f) return;
+    for (uint32_t a = 0; a < RAMSIZE; a += 2) if (covbits[a >> 4] & (1u << ((a >> 1) & 7))) fprintf(f, "%x%c", a, 10);
+    fclose(f);
+}
+#endif
+#ifndef NATIVE
+void machine_cov_reset(void) { memset(covbits, 0, sizeof covbits); }
+#endif
+void host_instruction_hook(unsigned int pc)
+{
+#ifndef NATIVE
+    itrace_m(pc);
+    if (cov_on < 0) { cov_on = getenv("GODS_COV") != NULL; if (cov_on) atexit(cov_dump); }
+    if (cov_on && pc < RAMSIZE) {
+        covbits[pc >> 4] |= 1u << ((pc >> 1) & 7);
+        if (prev_pc != 0xFFFFFFFFu && (pc < prev_pc + 2 || pc > prev_pc + 10)) edge_add(prev_pc, pc);
+        prev_pc = pc;
+    }
+#endif
+    pc_ring[pc_ri++ & 31] = pc;
+#ifndef NATIVE
+    if ((int)pc == pc_stop_at && (pc_stop_n < 0 || ++pc_stop_cnt == pc_stop_n)) { printf("[f%llu] trampa en %06X; ultimos PC:", (unsigned long long)frame_count, pc); for (int i = 31; i >= 0; i--) printf(" %06X", pc_ring[(pc_ri - 1 - i) & 31]); printf("\n"); pc_stop_at = -1;
+        for (int r = 0; r < 8; r++) printf("D%d=%08X A%d=%08X ", r, (unsigned)m68k_get_reg(NULL, M68K_REG_D0 + r), r, (unsigned)m68k_get_reg(NULL, M68K_REG_A0 + r));
+        printf("SR=%04X USP=%08X ISP=%08X%c", (unsigned)m68k_get_reg(NULL, M68K_REG_SR), (unsigned)m68k_get_reg(NULL, M68K_REG_USP), (unsigned)m68k_get_reg(NULL, M68K_REG_ISP), 10);
+        { const char *dp = getenv("GODS_DUMP"); if (dp) { FILE *df = fopen(dp, "wb"); if (df) { fwrite(ram, 1, RAMSIZE, df); fclose(df); } } } }
+#endif
+    if (pc < RAMSIZE && (hookbits[pc >> 4] & (1u << ((pc >> 1) & 7)))) {
+        for (int i = 0; i < nhooks; i++)
+            if (hooks[i].pc == pc) hooks[i].fn(pc);
+    }
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* video                                                                                       */
+/* ------------------------------------------------------------------------------------------ */
+static struct {
+    uint8_t  base_hi, base_mid, base_lo, sync, res, linewid, hscroll;
+    uint16_t pal[16];
+    uint32_t latched;          /* direccion del fotograma en curso */
+} vid = { .sync = 0xFC };
+
+static uint32_t vid_base(void) { return ((uint32_t)vid.base_hi << 16) | ((uint32_t)vid.base_mid << 8) | vid.base_lo; }
+int machine_hz60(void) { return !(vid.sync & 2); }
+/* Frecuencia de video forzada (0 = la que pida el juego, 50 = PAL, 60 = NTSC): a 60 Hz el paso de logica (3 VBL) son 20 por segundo exactos, sin el juder de 50/3 */
+int machine_video_force = 0;
+#ifdef NATIVE
+int host_in_engine(void);
+#else
+static int host_in_engine(void) { return 1; }
+#endif
+/* La frecuencia forzada solo vale para el motor del juego: la introduccion (musica y animaciones sincronizadas a 50 Hz) siempre va a la del juego */
+static uint8_t sync_apply(uint8_t v)
+{
+    if (!host_in_engine()) return v;
+    if (machine_video_force == 60) return v & (uint8_t)~2;
+    if (machine_video_force == 50) return v | 2;
+    return v;
+}
+void machine_set_video_hz(int hz) { machine_video_force = hz == 60 ? 60 : hz == 50 ? 50 : 0; vid.sync = sync_apply(vid.sync); }
+
+static uint32_t pal_rgb(uint16_t w)
+{
+    uint32_t r = ((w >> 7) & 0xE) | ((w >> 11) & 1);
+    uint32_t g = ((w >> 3) & 0xE) | ((w >> 7) & 1);
+    uint32_t b = ((w << 1) & 0xE) | ((w >> 3) & 1);
+    return 0xFF000000u | ((r * 17) << 16) | ((g * 17) << 8) | (b * 17);
+}
+
+#ifdef NATIVE
+int host_blank_video(uint32_t base);
+void host_palette_written(void);
+#else
+static int host_blank_video(uint32_t base) { (void)base; return 0; }
+static void host_palette_written(void) { }
+#endif
+/* El fotograma se guarda como indices de color de 4 bits + la paleta de cada linea, y se convierte a RGB al final (machine_resolve_frame): asi se
+ * puede cambiar la profundidad de los degradados de fondo, que el juego hace cambiando la paleta linea a linea con el Timer B. */
+static uint8_t line_idx[SCR_H][SCR_W];
+static uint16_t line_pal[SCR_H][16];
+static uint8_t line_blank[SCR_H];
+int machine_palette_mode = 0;                                /* 0 = 4096 colores (STE / Amiga, como el original), 1 = 512 (ST), 2 = 24 bits (degradados suaves) */
+
+/* diagnostico: cambios de paleta entre lineas consecutivas del ultimo fotograma (el raster de colores) */
+int machine_pal_transitions(void);
+static void render_line(int d)
+{
+    uint32_t src = vid.latched + (uint32_t)d * (160 + vid.linewid * 2);
+    memcpy(line_pal[d], vid.pal, sizeof line_pal[d]);
+    if (src + 160 > RAMSIZE || host_blank_video(vid.latched)) { line_blank[d] = 1; return; }
+    line_blank[d] = 0;
+    uint8_t *out = line_idx[d];
+    for (int g = 0; g < 20; g++) {
+        const uint8_t *p = &ram[src + g * 8];
+        uint32_t w0 = (p[0] << 8) | p[1], w1 = (p[2] << 8) | p[3], w2 = (p[4] << 8) | p[5], w3 = (p[6] << 8) | p[7];
+        for (int i = 0; i < 16; i++) {
+            int s = 15 - i;
+            out[g * 16 + i] = (uint8_t)(((w0 >> s) & 1) | (((w1 >> s) & 1) << 1) | (((w2 >> s) & 1) << 2) | (((w3 >> s) & 1) << 3));
+        }
+    }
+}
+
+/* paleta del ST: 3 bits por componente (los bits bajos de cada nibble no existen) */
+static uint32_t pal_rgb_st(uint16_t w)
+{
+    uint32_t r = (w >> 8) & 7, g = (w >> 4) & 7, b = w & 7;
+    return 0xFF000000u | (((r * 255 + 3) / 7) << 16) | (((g * 255 + 3) / 7) << 8) | ((b * 255 + 3) / 7);
+}
+
+const uint32_t *machine_rgb_plane;
+const uint16_t (*machine_pal_override)[16];                  /* paleta por linea de otro instante (el presentador ensena el juego con 3 VBL de retraso y el raster de colores debe ir con la imagen); NULL = la del ultimo fotograma */
+void machine_get_line_pal(uint16_t (*dst)[16]) { memcpy(dst, line_pal, sizeof line_pal); }
+static void resolve(const uint8_t *src_idx, int S, uint32_t *dst)
+{
+    static uint32_t col[SCR_H][16];
+    const uint16_t (*line_pal_)[16] = machine_pal_override ? machine_pal_override : line_pal;
+    { static int init; if (!init) { init = 1; if (getenv("GODS_PALMODE")) machine_palette_mode = atoi(getenv("GODS_PALMODE")); } }
+    for (int y = 0; y < SCR_H; y++)
+        for (int c = 0; c < 16; c++) col[y][c] = machine_palette_mode == 1 ? pal_rgb_st(line_pal_[y][c]) : pal_rgb(line_pal_[y][c]);
+    if (machine_palette_mode == 2) {
+        /* degradados: un color que cambia varias veces en el fotograma con saltos pequenos se interpola linealmente entre cada cambio (24 bits) */
+        for (int c = 0; c < 16; c++) {
+            int ys[SCR_H + 1], n = 0, big = 0;
+            for (int y = 0; y < SCR_H; y++) if (y == 0 || line_pal_[y][c] != line_pal_[y - 1][c]) ys[n++] = y;
+            if (n < 4) continue;
+            for (int k = 1; k < n; k++) {
+                uint32_t a = col[ys[k - 1]][c], b = col[ys[k]][c];
+                for (int sh = 0; sh < 24; sh += 8) { int d = (int)((a >> sh) & 255) - (int)((b >> sh) & 255); if (d < 0) d = -d; if (d > 0x44) big++; }
+            }
+            if (big * 4 > n) continue;                              /* saltos grandes: no es un degradado (cambios de paleta de la pantalla, no del fondo) */
+            ys[n] = SCR_H;
+            for (int k = 0; k < n; k++) {
+                uint32_t a = col[ys[k]][c];
+                uint32_t b = (k + 1 < n) ? col[ys[k + 1]][c] : a;
+                int len = ys[k + 1] - ys[k];
+                if (k + 1 >= n || len > 30) continue;
+                for (int y = ys[k]; y < ys[k + 1]; y++) {
+                    int t = y - ys[k], u = 0;
+                    for (int sh = 16; sh >= 0; sh -= 8) { int va = (int)((a >> sh) & 255), vb = (int)((b >> sh) & 255); u = (u << 8) | (va + (vb - va) * t / len); }
+                    col[y][c] = 0xFF000000u | (uint32_t)u;
+                }
+            }
+        }
+    }
+    for (int Y = 0; Y < SCR_H * S; Y++) {
+        int y = Y / S;
+        uint32_t *out = &dst[(size_t)Y * SCR_W * S];
+        if (line_blank[y]) { for (int x = 0; x < SCR_W * S; x++) out[x] = 0xFF000000u; continue; }
+        const uint32_t *pc = col[y];
+        const uint8_t *in = src_idx ? &src_idx[(size_t)Y * SCR_W * S] : line_idx[y];
+        if (src_idx) {
+            const uint32_t *rp = machine_rgb_plane ? machine_rgb_plane + (size_t)Y * SCR_W * S : NULL;
+            for (int x = 0; x < SCR_W * S; x++) out[x] = (in[x] == 0xFE && rp) ? rp[x] : pc[in[x] & 15];
+        }
+        else for (int x = 0; x < SCR_W; x++) { uint32_t c = pc[in[x]]; for (int k = 0; k < S; k++) out[x * S + k] = c; }
+    }
+}
+void machine_resolve_frame(void) { resolve(NULL, 1, framebuf); }
+/* indices de una linea del ultimo fotograma (para el rotulo inferior, que el juego mueve en cada VBL) */
+const uint8_t *machine_line_indices(int y) { return line_idx[y]; }
+/* convierte una imagen de indices (200 x 320) con las paletas por linea del ultimo fotograma */
+void machine_resolve_indexed(const uint8_t *idx, int S, uint32_t *out) { resolve(idx, S, out); }
+
+/* diagnostico: estado del video y del ultimo fotograma (GODS_VIDLOG) */
+void machine_dump_video(void)
+{
+    int nz = 0;
+    for (int i = 0; i < SCR_W * SCR_H; i++) if (framebuf[i] & 0xFFFFFFu) nz++;
+    printf("video: base=%06X res=%d hscroll=%d linewid=%d sync=%02X pal=%03X %03X %03X %03X pixeles=%d\n",
+           vid_base(), vid.res, vid.hscroll, vid.linewid, vid.sync, vid.pal[0], vid.pal[1], vid.pal[2], vid.pal[15], nz);
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* MFP 68901                                                                                   */
+/* ------------------------------------------------------------------------------------------ */
+static struct {
+    uint8_t  gpip, aer, ddr, iera, ierb, ipra, iprb, isra, isrb, imra, imrb, vr;
+    uint8_t  tcr_a, tcr_b, tcr_cd;
+    uint8_t  tdr[4], tcur[4];
+    uint32_t tacc[4];          /* ticks del MFP acumulados (x65536) */
+} mfp = { .gpip = 0xFF, .vr = 0x40 };
+
+static int mfp_irq, vbl_pending;
+static const int prescale[8] = { 0, 4, 10, 16, 50, 64, 100, 200 };
+static const int timer_irq[4] = { 13, 8, 5, 4 };
+
+#ifdef NATIVE
+static int irq_level;
+static void update_cpu_irq(void) { irq_level = mfp_irq ? 6 : (vbl_pending ? 4 : 0); }
+#else
+static void update_cpu_irq(void) { m68k_set_irq(mfp_irq ? 6 : (vbl_pending ? 4 : 0)); }
+#endif
+
+static uint16_t mfp_ipr(void) { return ((uint16_t)mfp.ipra << 8) | mfp.iprb; }
+static uint16_t mfp_isr(void) { return ((uint16_t)mfp.isra << 8) | mfp.isrb; }
+static uint16_t mfp_imr(void) { return ((uint16_t)mfp.imra << 8) | mfp.imrb; }
+
+static int mfp_best(void)
+{
+    uint16_t pend = mfp_ipr() & mfp_imr(), isr = mfp_isr();
+    int blocked = -1;
+    for (int n = 15; n >= 0; n--) if (isr & (1u << n)) { blocked = n; break; }
+    for (int n = 15; n > blocked; n--) if (pend & (1u << n)) return n;
+    return -1;
+}
+
+static void mfp_update(void) { mfp_irq = mfp_best() >= 0; update_cpu_irq(); }
+
+static void mfp_pend(int n)
+{
+    uint16_t ier = ((uint16_t)mfp.iera << 8) | mfp.ierb;
+    if (!(ier & (1u << n))) return;
+    if (n >= 8) mfp.ipra |= 1u << (n - 8); else mfp.iprb |= 1u << n;
+    mfp_update();
+}
+
+static int mfp_ack(void)
+{
+    int n = mfp_best();
+    if (n < 0) return 24;                           /* espuria */
+    if (n >= 8) mfp.ipra &= ~(1u << (n - 8)); else mfp.iprb &= ~(1u << n);
+    if (mfp.vr & 8) { if (n >= 8) mfp.isra |= 1u << (n - 8); else mfp.isrb |= 1u << n; }
+    mfp_update();
+    return (mfp.vr & 0xF0) | n;
+}
+
+#ifndef NATIVE
+static FILE *irqlog; static int irqlog_init;
+static void log_irq(int level, int vec)
+{
+    if (!irqlog_init) { irqlog_init = 1; const char *p = getenv("GODS_IRQLOG"); if (p) irqlog = fopen(p, "w"); }
+    if (irqlog && itn < itmax) { fprintf(irqlog, "%ld %d %u\n", itn, level, (ram[vec * 4] << 24) | (ram[vec * 4 + 1] << 16) | (ram[vec * 4 + 2] << 8) | ram[vec * 4 + 3]); fflush(irqlog); }
+}
+#endif
+int host_int_ack(int level)
+{
+    int vec;
+    if (level == 6) vec = mfp_ack();
+    else { if (level == 4) { vbl_pending = 0; update_cpu_irq(); } vec = 24 + level; }
+    { static int tr = -1; if (tr < 0) tr = getenv("GODS_IRQTRACE") != NULL;
+      if (tr) fprintf(stderr, "[f%llu] int_ack nivel %d vector %d%c", (unsigned long long)frame_count, level, vec, 10); }
+#ifndef NATIVE
+    log_irq(level, vec);
+#endif
+    return level == 6 ? vec : (int)M68K_INT_ACK_AUTOVECTOR;
+}
+
+int machine_cur_line(void);
+static int timer_mode(int t)
+{
+    switch (t) {
+    case 0:  return mfp.tcr_a & 15;
+    case 1:  return mfp.tcr_b & 15;
+    case 2:  return (mfp.tcr_cd >> 4) & 7;
+    default: return mfp.tcr_cd & 7;
+    }
+}
+
+static void timer_underflow(int t)
+{
+    if (t == 1 && getenv("GODS_MFPLOG") && (long)frame_count >= atol(getenv("GODS_MFPLOG"))) fprintf(stderr, "mfp f%llu l%d timer B desborda%c", (unsigned long long)frame_count, machine_cur_line(), 10);
+    mfp.tcur[t] = mfp.tdr[t];
+    mfp_pend(timer_irq[t]);
+}
+
+static void timer_b_pulse(void)                     /* un pulso HBL de linea visible */
+{
+    if (mfp.tcr_b == 8 && --mfp.tcur[1] == 0) timer_underflow(1);
+}
+
+static void mfp_advance(int cpu_cycles)             /* timers en modo retardo (A, C, D; B si no es de eventos) */
+{
+    uint32_t add = (uint32_t)((uint64_t)cpu_cycles * 2457600 * 65536 / 8000000);
+    for (int t = 0; t < 4; t++) {
+        int m = timer_mode(t);
+        if (m < 1 || m > 7) continue;               /* parado o modo no emulado */
+        mfp.tacc[t] += add;
+        uint32_t step = (uint32_t)prescale[m] << 16;
+        while (mfp.tacc[t] >= step) {
+            mfp.tacc[t] -= step;
+            if (--mfp.tcur[t] == 0) timer_underflow(t);
+        }
+    }
+}
+
+static uint8_t mfp_read(int r)
+{
+    switch (r) {
+    case 0x01: return mfp.gpip;
+    case 0x03: return mfp.aer;
+    case 0x05: return mfp.ddr;
+    case 0x07: return mfp.iera;
+    case 0x09: return mfp.ierb;
+    case 0x0B: return mfp.ipra;
+    case 0x0D: return mfp.iprb;
+    case 0x0F: return mfp.isra;
+    case 0x11: return mfp.isrb;
+    case 0x13: return mfp.imra;
+    case 0x15: return mfp.imrb;
+    case 0x17: return mfp.vr;
+    case 0x19: return mfp.tcr_a;
+    case 0x1B: return mfp.tcr_b;
+    case 0x1D: return mfp.tcr_cd;
+    case 0x1F: return mfp.tcur[0];
+    case 0x21: return mfp.tcur[1];
+    case 0x23: return mfp.tcur[2];
+    case 0x25: return mfp.tcur[3];
+    case 0x2B: return 0x80;                         /* RSR / TSR / UDR: sin RS232 */
+    case 0x2D: return 0x80;
+    default:   return 0;
+    }
+}
+
+static void timer_ctl_write(int t, int old_mode)
+{
+    if (old_mode == 0 && timer_mode(t) != 0) { mfp.tcur[t] = mfp.tdr[t]; mfp.tacc[t] = 0; }
+}
+
+static void mfp_write(int r, uint8_t v)
+{
+    int om;
+    { static long lo = -2, hi; if (lo == -2) { lo = -1; const char *e = getenv("GODS_MFPLOG"); if (e) sscanf(e, "%ld-%ld", &lo, &hi); }
+      if (lo >= 0 && (long)frame_count >= lo && (long)frame_count <= hi && (r == 0x1B || r == 0x21 || r == 0x07 || r == 0x09 || r == 0x13 || r == 0x15 || r == 0x0B || r == 0x0D)) fprintf(stderr, "mfp f%llu l%d reg %02X = %02X (tcr_b=%02X tdr_b=%02X tcur_b=%02X)%c", (unsigned long long)frame_count, machine_cur_line(), r, v, mfp.tcr_b, mfp.tdr[1], mfp.tcur[1], 10); }
+    switch (r) {
+    case 0x01: break;
+    case 0x03: mfp.aer = v; break;
+    case 0x05: mfp.ddr = v; break;
+    case 0x07: mfp.iera = v; mfp.ipra &= v; mfp_update(); break;
+    case 0x09: mfp.ierb = v; mfp.iprb &= v; mfp_update(); break;
+    case 0x0B: mfp.ipra &= v; mfp_update(); break;
+    case 0x0D: mfp.iprb &= v; mfp_update(); break;
+    case 0x0F: mfp.isra &= v; mfp_update(); break;
+    case 0x11: mfp.isrb &= v; mfp_update(); break;
+    case 0x13: mfp.imra = v; mfp_update(); break;
+    case 0x15: mfp.imrb = v; mfp_update(); break;
+    case 0x17: mfp.vr = v; break;
+    case 0x19: om = timer_mode(0); mfp.tcr_a = v & 0x1F; timer_ctl_write(0, om); break;
+    case 0x1B: om = timer_mode(1); mfp.tcr_b = v & 0x1F; timer_ctl_write(1, om); break;
+    case 0x1D:
+        om = timer_mode(2); { int od = timer_mode(3); mfp.tcr_cd = v & 0x77; timer_ctl_write(2, om); timer_ctl_write(3, od); }
+        break;
+    case 0x1F: mfp.tdr[0] = v; if (!timer_mode(0)) mfp.tcur[0] = v; break;
+    case 0x21: mfp.tdr[1] = v; if (!timer_mode(1)) mfp.tcur[1] = v; break;
+    case 0x23: mfp.tdr[2] = v; if (!timer_mode(2)) mfp.tcur[2] = v; break;
+    case 0x25: mfp.tdr[3] = v; if (!timer_mode(3)) mfp.tcur[3] = v; break;
+    default: break;
+    }
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* ACIA del teclado + IKBD                                                                     */
+/* ------------------------------------------------------------------------------------------ */
+static struct {
+    uint8_t rx[64]; int head, count;
+    uint8_t ctrl;
+    int line;                                       /* 1 = ACIA pide interrupcion (linea baja) */
+    int cmd, need, got; uint8_t par[8];
+    int joy_report;
+    uint8_t joy;
+} kb = { .joy_report = 1 };
+
+static void kb_update_line(void)
+{
+    int want = (kb.ctrl & 0x80) && kb.count > 0;
+    if (want && !kb.line) { mfp.gpip &= ~0x10; kb.line = 1; mfp_pend(6); }   /* flanco de bajada */
+    if (!want && kb.line) { mfp.gpip |= 0x10; kb.line = 0; }
+}
+
+static void kb_push(uint8_t b)
+{
+    if (kb.count < 64) { kb.rx[(kb.head + kb.count) & 63] = b; kb.count++; }
+    kb_update_line();
+}
+
+static uint8_t kb_pop(void)
+{
+    uint8_t b = 0;
+    if (kb.count) { b = kb.rx[kb.head]; kb.head = (kb.head + 1) & 63; kb.count--; }
+    kb_update_line();
+    return b;
+}
+
+static int ikbd_params(uint8_t c)
+{
+    switch (c) {
+    case 0x80: return 1;
+    case 0x07: case 0x17: return 1;
+    case 0x09: return 4;
+    case 0x0A: case 0x0B: case 0x0C: case 0x21: case 0x22: return 2;
+    case 0x0E: return 5;
+    case 0x19: case 0x1B: return 6;
+    case 0x20: return 3;
+    default: return 0;
+    }
+}
+
+static void ikbd_exec(void)
+{
+    switch (kb.cmd) {
+    case 0x80: kb.joy_report = 1; kb_push(0xF1); break;     /* reset: autotest correcto */
+    case 0x14: kb.joy_report = 1; break;
+    case 0x1A: kb.joy_report = 0; break;
+    case 0x16: kb_push(0xFD); kb_push(0); kb_push(kb.joy); break;
+    default: break;
+    }
+}
+
+static void ikbd_write(uint8_t b)
+{
+    if (getenv("GODS_IKBDLOG")) fprintf(stderr, "IKBD<- %02X%c", b, 10);
+    if (kb.need == 0 && kb.cmd == 0) {
+        kb.cmd = b; kb.need = ikbd_params(b); kb.got = 0;
+        if (kb.need == 0) { ikbd_exec(); kb.cmd = 0; }
+    } else {
+        if (kb.got < 8) kb.par[kb.got] = b;
+        kb.got++;
+        if (kb.got >= kb.need) { ikbd_exec(); kb.cmd = 0; kb.need = 0; }
+    }
+}
+
+uint64_t host_joy_block_until;                                      /* el anfitrion anula el mando unos fotogramas (primer paso del nivel tras un hueco largo) */
+void machine_set_joy(uint8_t bits)
+{
+    if (frame_count < host_joy_block_until) bits = 0;
+    { extern uint64_t host_fire_frame; if (bits & 0x80) host_fire_frame = frame_count; }
+    if (bits == kb.joy) return;
+    kb.joy = bits;
+    if (kb.joy_report) { kb_push(0xFF); kb_push(bits); }
+}
+
+void machine_hw_reset(void)                          /* estado del hardware tras el TOS: ACIA del teclado activa, MFP en reposo */
+{
+    memset(&mfp, 0, sizeof mfp); mfp.gpip = 0xFF; mfp.vr = 0x40;
+    memset(&kb, 0, sizeof kb); kb.joy_report = 1; kb.ctrl = 0x96;
+    memset(&vid, 0, sizeof vid); vid.sync = sync_apply(0xFE); vid.base_hi = 0x3F; vid.base_mid = 0x80; vid.latched = 0x3F8000;     /* el TOS deja la pantalla en la cima de la RAM, borrada */
+    vbl_pending = mfp_irq = 0;
+}
+
+void machine_mouse(uint8_t buttons)
+{
+    if (getenv("GODS_KBLOG")) fprintf(stderr, "mouse %u: ctrl=%02X count=%d line=%d ierb=%02X imrb=%02X iprb=%02X isrb=%02X gpip=%02X%c", buttons, kb.ctrl, kb.count, kb.line, mfp.ierb, mfp.imrb, mfp.iprb, mfp.isrb, mfp.gpip, 10);
+    kb_push(0xF8 | (buttons & 3)); kb_push(0); kb_push(0);
+}
+
+void machine_key(uint8_t scancode, int down)
+{
+    kb_push(down ? (scancode & 0x7F) : (scancode | 0x80));
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* YM2149 (registros)                                                                          */
+/* ------------------------------------------------------------------------------------------ */
+uint8_t ym_regs[16];
+#define YM_EV_MAX 16384
+static struct { double ph; uint8_t reg, val; } ym_ev[YM_EV_MAX];
+static int ym_nev, ym_in_line, cur_line, cur_lines = 263;
+int machine_cur_line(void) { return cur_line; }
+int machine_cur_lines(void) { return cur_lines; }
+int machine_ym_take(void *out, int max)             /* eventos de escritura al YM del ultimo fotograma (YmEvent) */
+{
+    int n = ym_nev < max ? ym_nev : max;
+    memcpy(out, ym_ev, (size_t)n * sizeof ym_ev[0]);
+    ym_nev = 0;
+    return n;
+}
+static uint8_t ym_sel;
+/* Instante de una escritura dentro de la linea de video (0..1): ciclos ya gastados de los de la linea (el YM se emula al ciclo, como en Hatari) */
+static int line_b0 = 1;
+static double ym_line_frac(void)
+{
+#ifdef NATIVE
+    double f = (double)(line_b0 - cpu_budget) / (double)line_b0;
+    return f < 0 ? 0 : f > 0.999 ? 0.999 : f;
+#else
+    return (ym_in_line++ % 8) / 8.0;
+#endif
+}
+void (*ym_write_hook)(int reg, uint8_t val);
+
+/* ------------------------------------------------------------------------------------------ */
+/* bus                                                                                         */
+/* ------------------------------------------------------------------------------------------ */
+static uint8_t io_read8(uint32_t a)
+{
+    a &= 0xFFFF;
+    if (a >= 0xFA00 && a < 0xFA40) return mfp_read(a - 0xFA00);
+    if (a == 0xFC00) return (kb.count ? 1 : 0) | 2 | (kb.line ? 0x80 : 0);
+    if (a == 0xFC02) return kb_pop();
+    if (a == 0xFC04) return 2;                      /* ACIA MIDI: nada */
+    if (a >= 0xFC06 && a < 0xFC08) return 0;
+    if (a == 0x8001) return 0x0A;                   /* configuracion de memoria: 2+2 MB */
+    if (a == 0x8201) return vid.base_hi;
+    if (a == 0x8203) return vid.base_mid;
+    if (a == 0x820D) return vid.base_lo;
+    if (a == 0x8205) return (vid.latched >> 16) & 0xFF;
+    if (a == 0x8207) return (vid.latched >> 8) & 0xFF;
+    if (a == 0x8209) return vid.latched & 0xFF;
+    if (a == 0x820A) return vid.sync;
+    if (a == 0x820F) return vid.linewid;
+    if (a == 0x8260) return vid.res;
+    if (a == 0x8265) return vid.hscroll;
+    if (a >= 0x8240 && a < 0x8260) { uint16_t w = vid.pal[(a - 0x8240) >> 1]; return (a & 1) ? (w & 0xFF) : (w >> 8); }
+    if ((a & 0xFF00) == 0x8800) { if (!(a & 2)) return ym_regs[ym_sel & 15]; return 0; }
+    return 0;
+}
+
+static void io_write8(uint32_t a, uint8_t v)
+{
+    a &= 0xFFFF;
+    { static int vl = -1; if (vl < 0) vl = getenv("GODS_VIDW") != NULL; if (vl && a >= 0x8200 && a < 0x8240 && frame_count >= (uint64_t)atoll(getenv("GODS_VIDW"))) fprintf(stderr, "[f%llu l%d] vid %04X <- %02X%c", (unsigned long long)frame_count, cur_line, (unsigned)a, v, 10); }
+    if (a >= 0xFA00 && a < 0xFA40) { mfp_write(a - 0xFA00, v); return; }
+    if (a == 0xFC00) { kb.ctrl = v; if ((v & 3) == 3) { kb.count = 0; kb.line = 0; mfp.gpip |= 0x10; } kb_update_line(); return; }
+    if (a == 0xFC02) { ikbd_write(v); return; }
+    if (a == 0x8201) { vid.base_hi = v; return; }
+    if (a == 0x8203) { vid.base_mid = v; return; }
+    if (a == 0x820D) { vid.base_lo = v & 0xFE; return; }
+    if (a == 0x820A) { vid.sync = sync_apply(v | 0xFC); if (getenv("GODS_SYNCLOG")) fprintf(stderr, "[f%llu] sync <- %02X%c", (unsigned long long)frame_count, v, 10); return; }
+    if (a == 0x820F) { vid.linewid = v; return; }
+    if (a == 0x8260) { vid.res = v & 3; return; }
+    if (a == 0x8265) { vid.hscroll = v & 15; return; }
+    if (a >= 0x8240 && a < 0x8260) {
+        int i = (a - 0x8240) >> 1;
+        uint16_t w = vid.pal[i];
+        vid.pal[i] = (a & 1) ? (uint16_t)((w & 0xFF00) | v) : (uint16_t)((w & 0x00FF) | ((v & 0x0F) << 8));
+        host_palette_written();
+        return;
+    }
+    if ((a & 0xFF00) == 0x8800) {                       /* YM2149: $FF8800 selecciona, $FF8802 escribe; $FF8804/06 son espejos */
+        if (!(a & 2)) { ym_sel = v; return; }
+        ym_regs[ym_sel & 15] = v;
+        if (ym_sel < 14 && ym_nev < YM_EV_MAX) { ym_ev[ym_nev].ph = (cur_line + ym_line_frac()) / (double)cur_lines; ym_ev[ym_nev].reg = (uint8_t)(ym_sel & 15); ym_ev[ym_nev].val = v; ym_nev++; }
+        if (ym_write_hook) ym_write_hook(ym_sel & 15, v);
+        return;
+    }
+}
+
+#ifdef NATIVE
+uint32_t io_read(uint32_t a, int size)
+{
+    a &= 0xFFFFFF;
+    if (a < 0xFF8000) return 0xFFFFFFFFu >> (32 - 8 * size);
+    uint32_t v = 0;
+    for (int i = 0; i < size; i++) v = (v << 8) | io_read8(a + i);
+    return v;
+}
+
+void io_write(uint32_t a, int size, uint32_t v)
+{
+    a &= 0xFFFFFF;
+    if (a < 0xFF8000) return;
+    for (int i = 0; i < size; i++) io_write8(a + i, (uint8_t)(v >> (8 * (size - 1 - i))));
+}
+#else
+unsigned int m68k_read_memory_8(unsigned int a)
+{
+    a &= 0xFFFFFF;
+    if (a < RAMSIZE) return ram[a];
+    if (a >= 0xFF8000) return io_read8(a);
+    return 0xFF;
+}
+
+unsigned int m68k_read_memory_16(unsigned int a)
+{
+    a &= 0xFFFFFF;
+    if (a < RAMSIZE - 1) return (ram[a] << 8) | ram[a + 1];
+    if (a >= 0xFF8000) return (io_read8(a) << 8) | io_read8(a + 1);
+    return 0xFFFF;
+}
+
+unsigned int m68k_read_memory_32(unsigned int a)
+{
+    return (m68k_read_memory_16(a) << 16) | m68k_read_memory_16(a + 2);
+}
+
+/* GODS_CODEMAP=fichero(s) ("dir len" por linea): avisa de toda escritura (con el PC del que escribe) sobre bytes de instrucciones recompiladas = codigo automodificable */
+static uint8_t *codemap; static int codemap_init; static FILE *codelog;
+static void codew(unsigned a, unsigned v, unsigned n)
+{
+    if (!codemap_init) {
+        codemap_init = 1;
+        const char *e = getenv("GODS_CODEMAP");
+        if (e) { codemap = calloc(RAMSIZE, 1); char tmp[1024]; strncpy(tmp, e, 1023); tmp[1023] = 0;
+            for (char *f = strtok(tmp, ","); f; f = strtok(NULL, ",")) { FILE *m = fopen(f, "r"); unsigned ad, ln; while (m && fscanf(m, "%x %u", &ad, &ln) == 2) for (unsigned k = 0; k < ln && ad + k < RAMSIZE; k++) codemap[ad + k] = 1; if (m) fclose(m); }
+            codelog = fopen(getenv("GODS_CODELOG") ? getenv("GODS_CODELOG") : "codewrites.txt", "a"); }
+    }
+    if (!codemap || a >= RAMSIZE) return;
+    if (getenv("GODS_CODEFROM") && (long)frame_count < atol(getenv("GODS_CODEFROM"))) return;
+    for (unsigned k = 0; k < n; k++) if (codemap[a + k]) {
+        static uint8_t seen[RAMSIZE / 8]; unsigned key = a + k;
+        if (seen[key >> 3] & (1 << (key & 7))) continue;
+        seen[key >> 3] |= 1 << (key & 7);
+        fprintf(codelog, "%06X %u %06X f%llu val=%X old=%02X%c", a, n, (unsigned)m68k_get_reg(NULL, M68K_REG_PPC), (unsigned long long)frame_count, v, ram[a + k], 10); fflush(codelog);
+        break;
+    }
+}
+
+void m68k_write_memory_8(unsigned int a, unsigned int v)
+{
+    a &= 0xFFFFFF;
+    codew(a, v, 1);
+    if (a < RAMSIZE) { ram[a] = (uint8_t)v; return; }
+    if (a >= 0xFF8000) io_write8(a, (uint8_t)v);
+}
+
+void m68k_write_memory_16(unsigned int a, unsigned int v)
+{
+    a &= 0xFFFFFF;
+    codew(a, v, 2);
+    if (a < RAMSIZE - 1) { ram[a] = (uint8_t)(v >> 8); ram[a + 1] = (uint8_t)v; return; }
+    if (a >= 0xFF8000) { io_write8(a, (uint8_t)(v >> 8)); io_write8(a + 1, (uint8_t)v); }
+}
+
+void m68k_write_memory_32(unsigned int a, unsigned int v)
+{
+    m68k_write_memory_16(a, v >> 16);
+    m68k_write_memory_16(a + 2, v & 0xFFFF);
+}
+
+uint32_t machine_pc(void) { return m68k_get_reg(NULL, M68K_REG_PC); }
+#endif
+#ifdef NATIVE
+uint32_t machine_pc(void) { return 0; }
+#endif
+
+/* ------------------------------------------------------------------------------------------ */
+/* arranque, instantanea y bucle de fotogramas                                                 */
+/* ------------------------------------------------------------------------------------------ */
+#ifdef NATIVE
+#ifndef BOOTFLOW
+extern int g_dispatch(uint32_t pc);
+#endif
+#endif
+int machine_init(void)
+{
+#if defined(NATIVE) && !defined(BOOTFLOW)
+    native_set_dispatch(g_dispatch);
+#endif
+#ifndef NATIVE
+    m68k_init();
+    m68k_set_cpu_type(M68K_CPU_TYPE_68000);
+#endif
+    return 0;
+}
+
+static uint32_t be32(const uint8_t *p) { return ((uint32_t)p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3]; }
+
+int machine_load_snapshot(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    static uint8_t head[84 + 64 + 112 + 32 + 4];
+    if (fread(head, 1, sizeof head, f) != sizeof head || memcmp(head, "GSNP", 4)) { fclose(f); return -2; }
+    { size_t got = fread(ram, 1, 0x100000, f); if (got < 0x100000) { fclose(f); return -3; } memset(ram + 0x100000, 0, RAMSIZE - 0x100000); }
+    { extern void host_cam_snap_set(const uint8_t *, int); uint8_t tr[20]; size_t nt = fread(tr, 1, sizeof tr, f); host_cam_snap_set(tr, (int)nt); }       /* las partidas guardadas solo llevan el 1 MB del ST */
+    fclose(f);
+    const uint8_t *p = head + 4;
+    uint32_t pc = be32(p), sr = be32(p + 4); p += 8;
+    uint32_t d[8], a[8];
+    for (int i = 0; i < 8; i++) d[i] = be32(p + 4 * i);
+    p += 32;
+    for (int i = 0; i < 8; i++) a[i] = be32(p + 4 * i);
+    p += 32;
+    uint32_t usp = be32(p), isp = be32(p + 4); p += 8;
+    const uint8_t *m = p; p += 64;
+    const uint8_t *v = p; p += 112;
+    const uint8_t *pal = p; p += 32;
+    /* hardware */
+    { extern int host_track_reset; host_track_reset = 1; }
+    memset(&mfp, 0, sizeof mfp);
+    mfp.gpip = 0xFF; mfp.aer = m[3]; mfp.ddr = m[5]; mfp.iera = m[7]; mfp.ierb = m[9];
+    mfp.imra = m[0x13]; mfp.imrb = m[0x15]; mfp.vr = m[0x17];
+    mfp.tcr_a = m[0x19]; mfp.tcr_b = m[0x1B]; mfp.tcr_cd = m[0x1D];
+    mfp.tdr[0] = m[0x1F]; mfp.tdr[1] = m[0x21]; mfp.tdr[2] = m[0x23]; mfp.tdr[3] = m[0x25];
+    for (int t = 0; t < 4; t++) mfp.tcur[t] = mfp.tdr[t];
+    vid.base_hi = v[1]; vid.base_mid = v[3]; vid.base_lo = v[0x0D]; vid.sync = sync_apply(v[0x0A]); vid.linewid = v[0x0F];
+    vid.res = v[0x60]; vid.hscroll = v[0x65]; vid.latched = vid_base();
+    for (int i = 0; i < 16; i++) vid.pal[i] = (uint16_t)((pal[2 * i] << 8) | pal[2 * i + 1]) & 0x0FFF;
+    memset(&kb, 0, sizeof kb); kb.joy_report = 1; kb.ctrl = 0x96;
+    mfp_irq = vbl_pending = 0;
+    /* CPU */
+#ifdef NATIVE
+    d0 = d[0]; d1 = d[1]; d2 = d[2]; d3 = d[3]; d4 = d[4]; d5 = d[5]; d6 = d[6]; d7 = d[7];
+    a0 = a[0]; a1 = a[1]; a2 = a[2]; a3 = a[3]; a4 = a[4]; a5 = a[5]; a6 = a[6];
+    sr_sys = sr & 0xFF00; set_ccr(sr);
+    if (sr & 0x2000) { a7 = isp; other_sp = usp; } else { a7 = usp; other_sp = isp; }
+    { extern void host_prog_eng(void); host_prog_eng(); }
+    native_start(pc);
+    return 0;
+#else
+    m68k_pulse_reset();
+    m68k_set_reg(M68K_REG_SR, sr);
+    m68k_set_reg(M68K_REG_USP, usp);
+    m68k_set_reg(M68K_REG_ISP, isp);
+    for (int i = 0; i < 8; i++) m68k_set_reg(M68K_REG_D0 + i, d[i]);
+    for (int i = 0; i < 7; i++) m68k_set_reg(M68K_REG_A0 + i, a[i]);
+    m68k_set_reg(M68K_REG_PC, pc);
+    (void)a[7];
+    return 0;
+#endif
+}
+
+extern int host_slow;
+#define CPU_FAST 32                                          /* motor del juego: CPU ~32 veces la del ST (sin ralentizaciones por sprites) salvo "velocidad original" */
+int machine_cpu_original = 0;
+int host_in_engine(void);
+int native_budget = 0;       /* 0 = ciclos por linea de la maquina real (508); --budget n lo fuerza */      /* instrucciones emuladas por linea de video (~512 ciclos / ~8 ciclos por instruccion) */
+#ifdef NATIVE
+extern int native_replay;
+#endif
+#ifdef NATIVE
+static void native_check_irq(void)
+{
+    static int tr = -1; if (tr < 0) tr = getenv("GODS_MFPLOG") != NULL;
+    for (int n = 0; n < 8; n++) {
+        int l = irq_level;
+        if (tr && l > 0 && frame_count % 200 == 0 && n == 0)
+            fprintf(stderr, "[f%llu] irq=%d mascara=%d mfp=%d vbl=%d iera=%02X imra=%02X tcr_a=%02X tdr_a=%02X cur_a=%02X%c",
+                    (unsigned long long)frame_count, l, native_irq_mask(), mfp_irq, vbl_pending, mfp.iera, mfp.imra, mfp.tcr_a, mfp.tdr[0], mfp.tcur[0], 10);
+        if (l <= 0 || l <= native_irq_mask()) break;
+        int vec = host_int_ack(l);
+        if (vec == (int)M68K_INT_ACK_AUTOVECTOR) vec = 24 + l;
+        native_irq(rd32((uint32_t)vec * 4), l);
+    }
+}
+#endif
+
+void host_apply_enemy_mode(void);
+void host_apply_cheats(void);
+void host_apply_rapid_fire(void);
+void host_apply_wide(void);
+void machine_run_frame(void)
+{
+    host_apply_enemy_mode();
+    host_apply_cheats();
+    host_apply_rapid_fire();
+    host_apply_wide();
+    int hz60 = machine_hz60();
+    int lines = hz60 ? 263 : 313, lcyc = hz60 ? 508 : 512, dstart = hz60 ? 34 : 63;
+    static int debt;
+    vbl_pending = 1; update_cpu_irq();
+    cur_lines = lines; ym_nev = 0;
+    for (int line = 0; line < lines; line++) {
+        cur_line = line; ym_in_line = 0;
+        int disp = line - dstart;
+        if (disp == 0) vid.latched = vid_base();
+        if (disp >= 0 && disp < SCR_H) timer_b_pulse();
+        int want = lcyc - debt;
+#ifdef NATIVE
+        if (!native_replay) native_check_irq();
+        cpu_speed = (!native_budget && !machine_cpu_original && !host_slow && host_in_engine()) ? CPU_FAST : 1;
+        line_b0 = native_budget ? native_budget : lcyc * cpu_speed;
+        native_run(line_b0);
+        debt = 0; (void)want;
+#else
+        int ran = want > 0 ? m68k_execute(want) : 0;
+        debt = ran - want;
+#endif
+        mfp_advance(lcyc);
+        if (disp >= 0 && disp < SCR_H) render_line(disp);
+    }
+    machine_resolve_frame();
+    frame_count++;
+}
+
+void machine_trap(int pc) { pc_stop_at = pc; if (getenv("GODS_TRAPN")) pc_stop_n = atoi(getenv("GODS_TRAPN")); }
+void machine_dump(void)
+{
+#ifdef NATIVE
+    printf("A7=%06X D0=%08X D1=%08X A0=%06X A1=%06X vbl=%d mfp_irq=%d iera=%02X imra=%02X tcr_b=%02X tdr_b=%02X\n",
+           a7, d0, d1, a0, a1, vbl_pending, mfp_irq, mfp.iera, mfp.imra, mfp.tcr_b, mfp.tdr[1]);
+#else
+    printf("PC=%06X SR=%04X A7=%06X D0=%08X D1=%08X A0=%06X A1=%06X vbl=%d mfp_irq=%d iera=%02X imra=%02X tcr_b=%02X tdr_b=%02X\n",
+           (unsigned)m68k_get_reg(NULL, M68K_REG_PC), (unsigned)m68k_get_reg(NULL, M68K_REG_SR), (unsigned)m68k_get_reg(NULL, M68K_REG_A7),
+           (unsigned)m68k_get_reg(NULL, M68K_REG_D0), (unsigned)m68k_get_reg(NULL, M68K_REG_D1), (unsigned)m68k_get_reg(NULL, M68K_REG_A0),
+           (unsigned)m68k_get_reg(NULL, M68K_REG_A1), vbl_pending, mfp_irq, mfp.iera, mfp.imra, mfp.tcr_b, mfp.tdr[1]);
+#endif
+}
+
+#ifndef NATIVE
+/* guarda el estado actual en el mismo formato de instantanea que lee machine_load_snapshot (para arrancar el nucleo nativo en una rutina) */
+static void put32(uint8_t *p, uint32_t v) { p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
+
+int machine_save_snapshot(const char *path)
+{
+    static uint8_t head[84 + 64 + 112 + 32 + 4];
+    memset(head, 0, sizeof head);
+    memcpy(head, "GSNP", 4);
+    uint8_t *p = head + 4;
+    put32(p, m68k_get_reg(NULL, M68K_REG_PC)); put32(p + 4, m68k_get_reg(NULL, M68K_REG_SR)); p += 8;
+    for (int i = 0; i < 8; i++) put32(p + 4 * i, m68k_get_reg(NULL, M68K_REG_D0 + i));
+    p += 32;
+    for (int i = 0; i < 8; i++) put32(p + 4 * i, m68k_get_reg(NULL, M68K_REG_A0 + i));
+    p += 32;
+    put32(p, m68k_get_reg(NULL, M68K_REG_USP)); put32(p + 4, m68k_get_reg(NULL, M68K_REG_ISP)); p += 8;
+    uint8_t *m = p; p += 64;
+    uint8_t *v = p; p += 112;
+    uint8_t *pal = p;
+    m[3] = mfp.aer; m[5] = mfp.ddr; m[7] = mfp.iera; m[9] = mfp.ierb; m[0x13] = mfp.imra; m[0x15] = mfp.imrb; m[0x17] = mfp.vr;
+    m[0x19] = mfp.tcr_a; m[0x1B] = mfp.tcr_b; m[0x1D] = mfp.tcr_cd;
+    m[0x1F] = mfp.tdr[0]; m[0x21] = mfp.tdr[1]; m[0x23] = mfp.tdr[2]; m[0x25] = mfp.tdr[3];
+    v[1] = vid.base_hi; v[3] = vid.base_mid; v[0x0D] = vid.base_lo; v[0x0A] = vid.sync; v[0x0F] = vid.linewid; v[0x60] = vid.res; v[0x65] = vid.hscroll;
+    for (int i = 0; i < 16; i++) { pal[2 * i] = vid.pal[i] >> 8; pal[2 * i + 1] = (uint8_t)vid.pal[i]; }
+    FILE *f = fopen(path, "wb");
+    if (!f) return -1;
+    fwrite(head, 1, sizeof head, f); fwrite(ram, 1, RAMSIZE, f); fclose(f);
+    return 0;
+}
+#endif
+
+#ifdef NATIVE
+/* Partida guardada: estado del 68000 y de la maquina en el cambio de pagina del motor ($1ECB0, con su direccion de retorno en la pila del 68000), en el formato
+ * de instantanea que lee machine_load_snapshot (el programa recompilado se reanuda en ese punto, como al arrancar desde una instantanea). Solo desde ese gancho. */
+static void put32n(uint8_t *p, uint32_t v) { p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
+int machine_save_state(const char *path)
+{
+    static uint8_t head[84 + 64 + 112 + 32 + 4];
+    memset(head, 0, sizeof head);
+    memcpy(head, "GSNP", 4);
+    uint8_t *p = head + 4;
+    uint32_t sr = get_sr(), usp, isp;
+    if (sr & 0x2000) { isp = a7; usp = other_sp; } else { usp = a7; isp = other_sp; }
+    put32n(p, 0x1ECB0); put32n(p + 4, sr); p += 8;
+    uint32_t dd[8] = { d0, d1, d2, d3, d4, d5, d6, d7 }, aa[8] = { a0, a1, a2, a3, a4, a5, a6, 0 };
+    for (int i = 0; i < 8; i++) put32n(p + 4 * i, dd[i]);
+    p += 32;
+    for (int i = 0; i < 8; i++) put32n(p + 4 * i, aa[i]);
+    p += 32;
+    put32n(p, usp); put32n(p + 4, isp); p += 8;
+    uint8_t *m = p; p += 64;
+    uint8_t *v = p; p += 112;
+    uint8_t *pal = p;
+    m[3] = mfp.aer; m[5] = mfp.ddr; m[7] = mfp.iera; m[9] = mfp.ierb; m[0x13] = mfp.imra; m[0x15] = mfp.imrb; m[0x17] = mfp.vr;
+    m[0x19] = mfp.tcr_a; m[0x1B] = mfp.tcr_b; m[0x1D] = mfp.tcr_cd;
+    m[0x1F] = mfp.tdr[0]; m[0x21] = mfp.tdr[1]; m[0x23] = mfp.tdr[2]; m[0x25] = mfp.tdr[3];
+    v[1] = vid.base_hi; v[3] = vid.base_mid; v[0x0D] = vid.base_lo; v[0x0A] = vid.sync; v[0x0F] = vid.linewid; v[0x60] = vid.res; v[0x65] = vid.hscroll;
+    for (int i = 0; i < 16; i++) { pal[2 * i] = vid.pal[i] >> 8; pal[2 * i + 1] = (uint8_t)vid.pal[i]; }
+    FILE *f = fopen(path, "wb");
+    if (!f) return -1;
+    int ok = fwrite(head, 1, sizeof head, f) == sizeof head && fwrite(ram, 1, 0x100000, f) == 0x100000;
+    { extern void host_cam_snap_get(uint8_t *); uint8_t tr[20]; host_cam_snap_get(tr); if (ok) fwrite(tr, 1, sizeof tr, f); }          /* tras el 1 MB: la camara original oculta del area ampliada (hostfns.c); los lectores antiguos no la leen */
+    fclose(f);
+    return ok ? 0 : -2;
+}
+#endif
+
+#ifndef NATIVE
+/* ------------------------------------------------------------------------------------------ */
+/* arranque desde el disquete: TOS minimo (trap #1, #13, #14 por ganchos de PC)                */
+/* ------------------------------------------------------------------------------------------ */
+#include "tos.h"
+#define BOOTADDR 0x8000
+#define STUB     0x500
+static uint32_t R16(uint32_t a) { return (ram[a] << 8) | ram[a + 1]; }
+static uint32_t R32(uint32_t a) { return (R16(a) << 16) | R16(a + 2); }
+static void W16(uint32_t a, uint32_t v) { ram[a] = v >> 8; ram[a + 1] = (uint8_t)v; }
+static void W32(uint32_t a, uint32_t v) { W16(a, v >> 16); W16(a + 2, v & 0xFFFF); }
+void tos_wr8(uint32_t a, uint8_t v) { if (a < RAMSIZE) ram[a] = v; }
+static int toslog;
+
+static int cur_disk(void) { return R16(0x1ed84) == 0x6432 ? 1 : 0; }
+
+static void tos_trap_hook(uint32_t pc)
+{
+    uint32_t sp = m68k_get_reg(NULL, M68K_REG_ISP);
+    uint32_t sr = R16(sp), ret = R32(sp + 2), a = sp + 6, d0 = 0;
+    int kind = pc - STUB;                                  /* 0: gemdos, 2: bios, 4: xbios */
+    if (sr & 0x2000) {} else a = m68k_get_reg(NULL, M68K_REG_USP);
+    uint32_t fn = R16(a);
+    if (toslog) fprintf(stderr, "TRAP %s fn=%u ret=%06X\n", kind == 0 ? "gemdos" : kind == 2 ? "bios" : "xbios", fn, ret);
+    if (kind == 4) {
+        switch (fn) {
+        case 5:  { uint32_t phys = R32(a + 6); int rez = (int16_t)R16(a + 10);
+                   if (phys != 0xFFFFFFFFu) { vid.base_hi = phys >> 16; vid.base_mid = phys >> 8; vid.base_lo = phys; }
+                   if (rez >= 0) vid.res = rez & 3;
+                   break; }
+        case 8:  { uint32_t buf = R32(a + 2); int dev = R16(a + 10), sec = R16(a + 12), trk = R16(a + 14), side = R16(a + 16), cnt = R16(a + 18);
+                   uint32_t lba = ((uint32_t)trk * 2 + side) * 10 + (sec - 1);
+                   int dn = cur_disk(); (void)dev;
+                   if (tos_log_reads) fprintf(stderr, "FLOPRD disco %d lba %u (%u sectores) -> %06X\n", dn + 1, lba, cnt, buf);
+                   d0 = tos_read_sectors(dn, lba, cnt, buf) ? (uint32_t)-1 : 0;
+                   break; }
+        case 2: case 3: d0 = (vid.base_hi << 16) | (vid.base_mid << 8) | vid.base_lo; break;
+        case 4:  d0 = 0; break;
+        case 6:  { uint32_t p = R32(a + 2); for (int i = 0; i < 16; i++) vid.pal[i] = R16(p + 2 * i) & 0x0FFF; break; }
+        case 7:  { int n = R16(a + 2) & 15; int c = (int16_t)R16(a + 4); if (c >= 0) vid.pal[n] = c & 0x0FFF; d0 = vid.pal[n]; break; }
+        case 37: break;                                    /* Vsync */
+        case 38: { uint32_t rt = R32(a + 2), nsp = sp + 6 - 4;       /* Supexec: la rutina vuelve directamente al llamador */
+                   W32(nsp, ret); m68k_set_reg(M68K_REG_ISP, nsp); m68k_set_reg(M68K_REG_SR, sr); m68k_set_reg(M68K_REG_PC, rt); return; }
+        default: fprintf(stderr, "XBIOS %u sin implementar\n", fn); break;
+        }
+    } else if (kind == 2) {
+        switch (fn) {
+        case 5:  { uint32_t vec = R16(a + 2), nv = R32(a + 4); uint32_t ad = (vec & 0xFFFF) * 4;
+                   d0 = R32(ad); if (nv != 0xFFFFFFFFu && ad < 0x400) W32(ad, nv); break; }
+        case 11: d0 = 0; break;                            /* Kbshift */
+        default: fprintf(stderr, "BIOS %u sin implementar\n", fn); break;
+        }
+    } else {
+        switch (fn) {
+        case 0x20: d0 = 0; break;                          /* Super: ya estamos en supervisor */
+        case 9:    { uint32_t s = R32(a + 2); while (ram[s]) { fputc(ram[s], stderr); s++; } break; }
+        default: fprintf(stderr, "GEMDOS %u sin implementar\n", fn); break;
+        }
+    }
+    m68k_set_reg(M68K_REG_D0, d0);
+    m68k_set_reg(M68K_REG_ISP, sp + 6);
+    m68k_set_reg(M68K_REG_SR, sr);
+    m68k_set_reg(M68K_REG_PC, ret);
+}
+
+/* gancho del controlador de disquete del cargador original (0x76082): d0 b0=unidad, d1.w=sector logico, d2.w=cantidad, a0=destino */
+static void flop_driver_hook(uint32_t pc)
+{
+    (void)pc;
+    uint32_t d0 = m68k_get_reg(NULL, M68K_REG_D0), d1 = m68k_get_reg(NULL, M68K_REG_D1) & 0xFFFF, d2 = m68k_get_reg(NULL, M68K_REG_D2) & 0xFFFF;
+    uint32_t a0 = m68k_get_reg(NULL, M68K_REG_A0);
+    uint32_t sp = m68k_get_reg(NULL, M68K_REG_SP), ret = R32(sp);
+    int dn = cur_disk();
+    fprintf(stderr, "[f%llu] DRIVER disco %d d0=%08X lba %u (%u sectores) -> %06X  desde %06X%c", (unsigned long long)frame_count, dn + 1, d0, d1, d2, a0, ret, 10);
+    int rc = tos_read_sectors(dn, d1, d2, a0);
+    m68k_set_reg(M68K_REG_D0, rc ? 1 : 0);
+    m68k_set_reg(M68K_REG_SP, sp + 4);
+    m68k_set_reg(M68K_REG_PC, ret);
+}
+
+/* RUNME salta la proteccion: cuando el cargador de ficheros va a "volver" al codigo cargado en 0x44FF4 se continua en 0x6368 */
+static void protection_skip_hook(uint32_t pc)
+{
+    uint32_t sp = m68k_get_reg(NULL, M68K_REG_SP);
+    if (R32(sp) == 0x44ff4) { fprintf(stderr, "proteccion omitida -> 6368%c", 10); m68k_set_reg(M68K_REG_PC, 0x6368); }
+    (void)pc;
+}
+
+int machine_boot(const char *go1, const char *go2)
+{
+    int rc = tos_load_disks(go1, go2);
+    if (rc) return rc;
+    memset(ram, 0, RAMSIZE);
+    toslog = getenv("GODS_TOSLOG") != NULL; tos_log_reads = 1;
+    uint32_t n;
+    memcpy(ram + BOOTADDR, tos_disk(0, &n), 512);
+    W32(0x42e, 0x400000); W16(0x4a6, 2);
+    for (int k = 0; k < 3; k++) { ram[STUB + 2 * k] = 0x4E; ram[STUB + 2 * k + 1] = 0x71; machine_add_pc_hook(STUB + 2 * k, tos_trap_hook); }
+    machine_add_pc_hook(0x76082, flop_driver_hook);
+    machine_add_pc_hook(0x6e3a, flop_driver_hook);
+    machine_add_pc_hook(0x2c58, protection_skip_hook);
+    W32(0x84, STUB); W32(0xB4, STUB + 2); W32(0xB8, STUB + 4);
+    ram[STUB + 0x10] = 0x4E; ram[STUB + 0x11] = 0x73;                       /* RTE para las interrupciones que el TOS ignora */
+    for (uint32_t v = 0x60; v <= 0x7C; v += 4) W32(v, STUB + 0x10);
+    for (uint32_t v = 0x100; v <= 0x13C; v += 4) W32(v, STUB + 0x10);
+    memset(&mfp, 0, sizeof mfp); mfp.gpip = 0xFF; mfp.vr = 0x40;
+    memset(&kb, 0, sizeof kb); kb.joy_report = 1; kb.ctrl = 0x96;
+    vid.sync = sync_apply(0xFE); vid.latched = vid_base();
+    m68k_pulse_reset();
+    m68k_set_reg(M68K_REG_ISP, 0x7000);
+    m68k_set_reg(M68K_REG_SR, 0x2700);
+    m68k_set_reg(M68K_REG_PC, BOOTADDR);
+    return 0;
+}
+#endif
+
+int machine_pal_transitions(void) { int n = 0; for (int y = 1; y < 192; y++) for (int c = 0; c < 16; c++) if (line_pal[y][c] != line_pal[y - 1][c]) n++; return n; }

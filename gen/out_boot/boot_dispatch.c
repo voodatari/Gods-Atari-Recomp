@@ -1,0 +1,144 @@
+/* generado por port/gen/gen.py: no editar */
+#include "cpu.h"
+#include "boot.h"
+int boot_dispatch(uint32_t pc)
+{
+    switch (pc & 0xFFFFFFu) {
+    case 0x8000U: boot_008000(); return 1;
+    case 0x8044U: boot_008044(); return 1;
+    case 0x8082U: boot_008082(); return 1;
+    case 0x80D4U: boot_0080D4(); return 1;
+    case 0x80F4U: boot_0080F4(); return 1;
+    case 0x811CU: boot_00811C(); return 1;
+    case 0x813AU: boot_00813A(); return 1;
+    case 0x8166U: boot_008166(); return 1;
+    case 0x817CU: boot_00817C(); return 1;
+    case 0x81B6U: boot_0081B6(); return 1;
+    }
+    return 0;
+}
+int boot_resume(uint32_t pc)
+{
+    switch (pc & 0xFFFFFFu) {
+    case 0x801EU: resume_pc = 0x801EU; boot_008000(); return 1;
+    case 0x8022U: resume_pc = 0x8022U; boot_008000(); return 1;
+    case 0x8024U: resume_pc = 0x8024U; boot_008000(); return 1;
+    case 0x8026U: resume_pc = 0x8026U; boot_008000(); return 1;
+    case 0x802AU: resume_pc = 0x802AU; boot_008000(); return 1;
+    case 0x8030U: resume_pc = 0x8030U; boot_008000(); return 1;
+    case 0x8032U: resume_pc = 0x8032U; boot_008000(); return 1;
+    case 0x8038U: resume_pc = 0x8038U; boot_008000(); return 1;
+    case 0x803EU: resume_pc = 0x803EU; boot_008000(); return 1;
+    case 0x8042U: resume_pc = 0x8042U; boot_008000(); return 1;
+    case 0x8048U: resume_pc = 0x8048U; boot_008044(); return 1;
+    case 0x804CU: resume_pc = 0x804CU; boot_008044(); return 1;
+    case 0x8050U: resume_pc = 0x8050U; boot_008044(); return 1;
+    case 0x8056U: resume_pc = 0x8056U; boot_008044(); return 1;
+    case 0x805AU: resume_pc = 0x805AU; boot_008044(); return 1;
+    case 0x8060U: resume_pc = 0x8060U; boot_008044(); return 1;
+    case 0x8066U: resume_pc = 0x8066U; boot_008044(); return 1;
+    case 0x806AU: resume_pc = 0x806AU; boot_008044(); return 1;
+    case 0x806CU: resume_pc = 0x806CU; boot_008044(); return 1;
+    case 0x8070U: resume_pc = 0x8070U; boot_008044(); return 1;
+    case 0x8074U: resume_pc = 0x8074U; boot_008044(); return 1;
+    case 0x8078U: resume_pc = 0x8078U; boot_008044(); return 1;
+    case 0x807CU: resume_pc = 0x807CU; boot_008044(); return 1;
+    case 0x8080U: resume_pc = 0x8080U; boot_008044(); return 1;
+    case 0x8084U: resume_pc = 0x8084U; boot_008082(); return 1;
+    case 0x8088U: resume_pc = 0x8088U; boot_008082(); return 1;
+    case 0x808EU: resume_pc = 0x808EU; boot_008082(); return 1;
+    case 0x8092U: resume_pc = 0x8092U; boot_008082(); return 1;
+    case 0x8096U: resume_pc = 0x8096U; boot_008082(); return 1;
+    case 0x809CU: resume_pc = 0x809CU; boot_008082(); return 1;
+    case 0x80A2U: resume_pc = 0x80A2U; boot_008082(); return 1;
+    case 0x80ACU: resume_pc = 0x80ACU; boot_008082(); return 1;
+    case 0x80AEU: resume_pc = 0x80AEU; boot_008082(); return 1;
+    case 0x80B8U: resume_pc = 0x80B8U; boot_008082(); return 1;
+    case 0x80BCU: resume_pc = 0x80BCU; boot_008082(); return 1;
+    case 0x80C0U: resume_pc = 0x80C0U; boot_008082(); return 1;
+    case 0x80C6U: resume_pc = 0x80C6U; boot_008082(); return 1;
+    case 0x80CAU: resume_pc = 0x80CAU; boot_008082(); return 1;
+    case 0x80CEU: resume_pc = 0x80CEU; boot_008082(); return 1;
+    case 0x80D8U: resume_pc = 0x80D8U; boot_0080D4(); return 1;
+    case 0x80DAU: resume_pc = 0x80DAU; boot_0080D4(); return 1;
+    case 0x80DCU: resume_pc = 0x80DCU; boot_0080D4(); return 1;
+    case 0x80E0U: resume_pc = 0x80E0U; boot_0080D4(); return 1;
+    case 0x80E2U: resume_pc = 0x80E2U; boot_0080D4(); return 1;
+    case 0x80E6U: resume_pc = 0x80E6U; boot_0080D4(); return 1;
+    case 0x80EAU: resume_pc = 0x80EAU; boot_0080D4(); return 1;
+    case 0x80EEU: resume_pc = 0x80EEU; boot_0080D4(); return 1;
+    case 0x80F6U: resume_pc = 0x80F6U; boot_0080F4(); return 1;
+    case 0x80F8U: resume_pc = 0x80F8U; boot_0080F4(); return 1;
+    case 0x80FAU: resume_pc = 0x80FAU; boot_0080F4(); return 1;
+    case 0x80FEU: resume_pc = 0x80FEU; boot_0080F4(); return 1;
+    case 0x8100U: resume_pc = 0x8100U; boot_0080F4(); return 1;
+    case 0x8102U: resume_pc = 0x8102U; boot_0080F4(); return 1;
+    case 0x8104U: resume_pc = 0x8104U; boot_0080F4(); return 1;
+    case 0x8108U: resume_pc = 0x8108U; boot_0080F4(); return 1;
+    case 0x810AU: resume_pc = 0x810AU; boot_0080F4(); return 1;
+    case 0x810CU: resume_pc = 0x810CU; boot_0080F4(); return 1;
+    case 0x810EU: resume_pc = 0x810EU; boot_0080F4(); return 1;
+    case 0x8112U: resume_pc = 0x8112U; boot_0080F4(); return 1;
+    case 0x8114U: resume_pc = 0x8114U; boot_0080F4(); return 1;
+    case 0x8118U: resume_pc = 0x8118U; boot_0080F4(); return 1;
+    case 0x811AU: resume_pc = 0x811AU; boot_0080F4(); return 1;
+    case 0x8120U: resume_pc = 0x8120U; boot_00811C(); return 1;
+    case 0x8122U: resume_pc = 0x8122U; boot_00811C(); return 1;
+    case 0x8126U: resume_pc = 0x8126U; boot_00811C(); return 1;
+    case 0x8128U: resume_pc = 0x8128U; boot_00811C(); return 1;
+    case 0x812AU: resume_pc = 0x812AU; boot_00811C(); return 1;
+    case 0x812EU: resume_pc = 0x812EU; boot_00811C(); return 1;
+    case 0x8130U: resume_pc = 0x8130U; boot_00811C(); return 1;
+    case 0x8132U: resume_pc = 0x8132U; boot_00811C(); return 1;
+    case 0x8134U: resume_pc = 0x8134U; boot_00811C(); return 1;
+    case 0x8138U: resume_pc = 0x8138U; boot_00811C(); return 1;
+    case 0x813EU: resume_pc = 0x813EU; boot_00813A(); return 1;
+    case 0x8142U: resume_pc = 0x8142U; boot_00813A(); return 1;
+    case 0x8146U: resume_pc = 0x8146U; boot_00813A(); return 1;
+    case 0x814AU: resume_pc = 0x814AU; boot_00813A(); return 1;
+    case 0x814CU: resume_pc = 0x814CU; boot_00813A(); return 1;
+    case 0x8150U: resume_pc = 0x8150U; boot_00813A(); return 1;
+    case 0x8154U: resume_pc = 0x8154U; boot_00813A(); return 1;
+    case 0x8156U: resume_pc = 0x8156U; boot_00813A(); return 1;
+    case 0x815AU: resume_pc = 0x815AU; boot_00813A(); return 1;
+    case 0x815CU: resume_pc = 0x815CU; boot_00813A(); return 1;
+    case 0x815EU: resume_pc = 0x815EU; boot_00813A(); return 1;
+    case 0x8160U: resume_pc = 0x8160U; boot_00813A(); return 1;
+    case 0x8164U: resume_pc = 0x8164U; boot_00813A(); return 1;
+    case 0x816AU: resume_pc = 0x816AU; boot_008166(); return 1;
+    case 0x816EU: resume_pc = 0x816EU; boot_008166(); return 1;
+    case 0x8172U: resume_pc = 0x8172U; boot_008166(); return 1;
+    case 0x8176U: resume_pc = 0x8176U; boot_008166(); return 1;
+    case 0x817AU: resume_pc = 0x817AU; boot_008166(); return 1;
+    case 0x8180U: resume_pc = 0x8180U; boot_00817C(); return 1;
+    case 0x8182U: resume_pc = 0x8182U; boot_00817C(); return 1;
+    case 0x8184U: resume_pc = 0x8184U; boot_00817C(); return 1;
+    case 0x8186U: resume_pc = 0x8186U; boot_00817C(); return 1;
+    case 0x818AU: resume_pc = 0x818AU; boot_00817C(); return 1;
+    case 0x818CU: resume_pc = 0x818CU; boot_00817C(); return 1;
+    case 0x8190U: resume_pc = 0x8190U; boot_00817C(); return 1;
+    case 0x8192U: resume_pc = 0x8192U; boot_00817C(); return 1;
+    case 0x8196U: resume_pc = 0x8196U; boot_00817C(); return 1;
+    case 0x8198U: resume_pc = 0x8198U; boot_00817C(); return 1;
+    case 0x819AU: resume_pc = 0x819AU; boot_00817C(); return 1;
+    case 0x819CU: resume_pc = 0x819CU; boot_00817C(); return 1;
+    case 0x819EU: resume_pc = 0x819EU; boot_00817C(); return 1;
+    case 0x81A0U: resume_pc = 0x81A0U; boot_00817C(); return 1;
+    case 0x81A4U: resume_pc = 0x81A4U; boot_00817C(); return 1;
+    case 0x81A6U: resume_pc = 0x81A6U; boot_00817C(); return 1;
+    case 0x81A8U: resume_pc = 0x81A8U; boot_00817C(); return 1;
+    case 0x81AAU: resume_pc = 0x81AAU; boot_00817C(); return 1;
+    case 0x81ACU: resume_pc = 0x81ACU; boot_00817C(); return 1;
+    case 0x81AEU: resume_pc = 0x81AEU; boot_00817C(); return 1;
+    case 0x81B0U: resume_pc = 0x81B0U; boot_00817C(); return 1;
+    case 0x81B4U: resume_pc = 0x81B4U; boot_00817C(); return 1;
+    case 0x81BAU: resume_pc = 0x81BAU; boot_0081B6(); return 1;
+    case 0x81BEU: resume_pc = 0x81BEU; boot_0081B6(); return 1;
+    case 0x81C0U: resume_pc = 0x81C0U; boot_0081B6(); return 1;
+    case 0x81C2U: resume_pc = 0x81C2U; boot_0081B6(); return 1;
+    case 0x81C6U: resume_pc = 0x81C6U; boot_0081B6(); return 1;
+    }
+    return 0;
+}
+const uint32_t boot_entries[] = {0x8000, 0x8044, 0x8082, 0x80D4, 0x80F4, 0x811C, 0x813A, 0x8166, 0x817C, 0x81B6};
+const int boot_nentries = 10;

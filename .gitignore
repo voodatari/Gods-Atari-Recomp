@@ -1,0 +1,17 @@
+# compilados, partidas y opciones locales
+build/
+*.exe
+*.pdb
+*.o
+*.a
+__pycache__/
+*.pyc
+# volcados de depuracion
+scoredump.bin
+a
+# datos del juego (propiedad de sus autores): se generan en local a partir del disco del usuario
+data/tiles_extra.bin
+GODS/
+volcados/
+*.sav
+*.inp

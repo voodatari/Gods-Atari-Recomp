@@ -1,0 +1,208 @@
+# Parchea el C ya generado de gen/out_eng: en las instrucciones de src/wide_sites.h el inmediato (en +2) se lee de la RAM (rd16) en vez de ser fijo, igual que hace
+# gen.py con las instrucciones "imm" de smc_e.txt. Se usa en lugar de regenerar todo el motor (la regeneracion da otro reparto de funciones). Idempotente.
+import re, glob, sys
+sites = {}
+for l in open('src/wide_sites.h'):
+    m = re.match(r'\s*\{ 0x([0-9A-F]+), 0x([0-9A-F]+), (\d)(?:, 0x[0-9A-F]+)*? \},', l)
+    if m: sites[int(m.group(1), 16)] = int(m.group(2), 16)
+tot = 0; per = {}
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    s = open(fn, encoding='utf-8', newline='').read().split('\n')
+    ch = 0
+    for i, l in enumerate(s):
+        m = re.match(r'\s*\{ /\* ([0-9A-F]{6}) [0-9a-f]+ \w+\.w src=EA\(imm r=0 d=0 v=([0-9a-f]+)\)', l)
+        if not m: continue
+        ad = int(m.group(1), 16)
+        if ad not in sites: continue
+        n = s[i + 1]
+        if 'uint32_t t1 = rd16(' in n: continue
+        old = '{ uint32_t t1 = 0x%XU;' % sites[ad]
+        if old not in n: print('no coincide', fn, hex(ad), n); sys.exit(1)
+        s[i + 1] = n.replace(old, '{ uint32_t t1 = rd16(0x%XU);' % (ad + 2)); ch += 1; per[ad] = per.get(ad, 0) + 1
+    if ch: open(fn, 'w', encoding='utf-8', newline='').write('\n'.join(s)); tot += ch
+# moveq #$20,d3 de $12DE6 (zona muerta vertical superior de la camara): el 32 sale del inmediato del cmpi de $12DE0
+OLD = '/* 012DE6 012de6 moveq.l src=EA(imm r=0 d=0 v=20) dst=EA(dn r=3 d=0 v=0) */'
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    t = open(fn, encoding='utf-8', newline='').read()
+    t2 = re.sub(re.escape(OLD) + r'(\r?\n\s*)d3 = 0x20U;', lambda m: OLD + m.group(1) + 'd3 = rd16(0x12DE2U);', t)
+    if t2 != t: open(fn, 'w', encoding='utf-8', newline='').write(t2); tot += 1
+print(tot, 'sustituciones en', len(per), 'sitios de', len(sites))
+missing = [hex(a) for a in sites if a not in per]
+print('sin parchear (ya o no encontrados):', missing)
+# manejadores de los eventos 11 y 12 ($1A094 raster si, $1A0A0 raster no): vuelven a ser los del juego (una version anterior los anulaba con el area ampliada y lo hacia hostfns.c con la y del heroe + dy / 2, lo que
+# encendia o apagaba el degradado en zonas distintas de las de 1x y no lo encendia al empezar el nivel): se deshace si esta
+n = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    t = open(fn, encoding='utf-8', newline='').read()
+    t2 = t.replace('if (!host_wide) wr16(0x3DAU, t1);', 'wr16(0x3DAU, t1);').replace('if (!host_wide) wr16(0x3DAU, 0);', 'wr16(0x3DAU, 0);')
+    if t2 != t: open(fn, 'w', encoding='utf-8', newline='').write(t2); n += 1
+print(n, 'manejadores del raster devueltos al juego')
+# Rejilla de impactos ($526: un byte por casilla de 8 x 8 de la pantalla; la rellenan los proyectiles, el heroe y los cuerpos y la leen las pruebas de impacto $D716 y el rechazo entre cuerpos $952A) = rejilla de la ventana de 320 x 192
+# (ancho 48 casillas, 100 bytes de margen, 33 filas). Con el area ampliada se agranda de verdad, con las mismas rutinas del juego: todo lo que depende de su geometria (ancho de fila, margen, limites, tabla de desplazamientos
+# $B34E) pasa a variables de hostfns.c (hg_s, hg_off, hg_uba, hg_ubb, que valen 48, 100, 1500 y 1505 con la ventana original) y la multiplicacion por el ancho de fila a hg_rowadd. Asi cada marca, prueba y efecto de golpe
+# es el del juego, a cualquier zoom. $5FE2 (vaciar) se hace en host_grid_clear_wide con el area ampliada.
+UNDO = [   # sustituciones de versiones anteriores (desplazamientos al heroe y rejilla propia): se deshacen si estan
+    ('(rd16(0x4D6U) + host_hit_ox)', 'rd16(0x4D6U)'), ('(rd16(0x4D8U) + host_hit_oy)', 'rd16(0x4D8U)'),
+    ('((d0 - host_hit_ox) & 0xFFFF)', '(d0 & 0xFFFF)'), ('((d1 - host_hit_oy) & 0xFFFF)', '(d1 & 0xFFFF)'),
+    ('    host_grid_clear();\n', ''), ('    host_grid_stamp((int16_t)d0, (int16_t)d1, rd8(a6 + 1), 0);\n', ''), ('    host_grid_stamp((int16_t)d0, (int16_t)d1, rd8(a6 + 1), 1);\n', ''),
+    ('    if (host_wide) { uint32_t hh_ = host_hit_probe(d0, d1); if (hh_) { a7 -= 4; wr32(a7, a2); a7 -= 4; wr32(a7, a1); a7 -= 4; wr32(a7, a0); a0 = hh_; resume_pc = 0xD83CU; e_00D804(); return; } }\n', ''),
+    ('    if (a0 == 0x3FFF01U) { d0 = (d0 & 0xFFFF0000U) | ((rd16(0x4D6U) + host_hit_hx) & 0xFFFFU); d1 = (d1 & 0xFFFF0000U) | ((rd16(0x4D8U) + host_hit_hy) & 0xFFFFU); goto L_016076; }\n', ''),
+    ('extern int host_hit_ox, host_hit_oy;\n', ''), ('extern int host_wide, host_hit_hx, host_hit_hy;\n', ''), ('extern uint32_t host_hit_probe(uint32_t, uint32_t);\n', ''),
+    ('extern void host_grid_clear(void);\n', ''), ('extern void host_grid_stamp(int, int, int, int);\n', ''),
+]
+O64, O30, O31, O32, O60, O61, O62 = ('0x64U', 'hg_off'), ('0x30U', 'hg_s'), ('0x31U', '(hg_s + 1U)'), ('0x32U', '(hg_s + 2U)'), ('0x60U', '(2U * hg_s)'), ('0x61U', '(2U * hg_s + 1U)'), ('0x62U', '(2U * hg_s + 2U)')
+def rowadd(r): return ('SX16((%s & 0xFFFF))' % r, 'hg_rowadd(%s)' % r)
+GBIG = [
+ ('016F98',) + O64, ('016FF6',) + O64, ('0170F6',) + O64, ('008AC2',) + O64, ('004192',) + O64, ('00954C',) + O64, ('00D7C6',) + O64, ('01605C',) + O64,
+ ('016F9C',) + O30, ('016FFA',) + O30, ('0170FA',) + O30, ('008AC6',) + O30, ('01701C',) + O30, ('00D7FA',) + O30, ('016062',) + O30,
+ ('016FB2',) + rowadd('d5'), ('017010',) + rowadd('d5'), ('017110',) + rowadd('d5'), ('008ADC',) + rowadd('d5'), ('00D7D8',) + rowadd('d1'), ('0041A6',) + rowadd('d1'), ('009594',) + rowadd('d1'),
+ ('016FBC', '0x5DCU', 'hg_uba'), ('01711A', '0x5DCU', 'hg_uba'), ('008AE6', '0x5DCU', 'hg_uba'), ('017024', '0x5E1U', 'hg_ubb'),
+ ('016FD2',) + O30, ('016FDA',) + O31, ('016FE0',) + O30, ('016FE4',) + O60, ('016FE8',) + O31, ('016FEC',) + O61,
+ ('01703A',) + O30, ('01703E',) + O31, ('017042',) + O32, ('017046',) + O60, ('01704A',) + O61, ('01704E',) + O62,
+ ('017128', '0xFFFFFFD0U', '(0U - hg_s)'), ('017130',) + O30, ('008AEE',) + O31, ('008AF4',) + O32, ('008AFA',) + O61, ('008B00',) + O62,
+ ('0041B2', '0x120U', '(6U * hg_s)'), ('0041B6', '0x123U', '(6U * hg_s + 3U)'),
+]
+EXTB = 'extern int host_wide, hg_s, hg_off, hg_uba, hg_ubb;\nextern uint32_t hg_rowadd(uint32_t);\nextern void host_grid_clear_wide(void);\n'
+CLEAR = '    if (host_wide) { host_grid_clear_wide(); RTS(); }\n'
+ng = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read()
+    crlf = '\r\n' in raw
+    t = raw.replace('\r\n', '\n')
+    t0 = t
+    for a, b in UNDO: t = t.replace(a, b)
+    L = t.split('\n')
+    for ad, old, new in GBIG:
+        for i, l in enumerate(L):
+            if '/* %s ' % ad in l:
+                for j in range(i + 1, min(i + 7, len(L))):
+                    if L[j] == '    }': break
+                    if old in L[j] and new not in L[j]: L[j] = L[j].replace(old, new, 1); ng += 1; break
+    t = '\n'.join(L)
+    if 'ITR(0x5FE2U, 16);\n' in t and 'host_grid_clear_wide' not in t:
+        t = t.replace('    ITR(0x5FE2U, 16);\n', '    ITR(0x5FE2U, 16);\n' + CLEAR, 1); ng += 1
+    if 'hg_s' in t or 'hg_rowadd' in t or 'host_grid_clear_wide' in t:
+        if 'extern void host_grid_clear_wide' not in t: t = t.replace('#include "e.h"', '#include "e.h"\n' + EXTB.rstrip('\n'), 1)
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace('\n', '\r\n') if crlf else t)
+print(ng, 'sustituciones de la rejilla de impactos ampliada')
+
+# Oleadas de enemigos voladores ("atacantes": $EB9A y sus 4 copias a +$2EE: hasta 5 oleadas a la vez, ficha por oleada en $19BA8 + n * $18): sus puntos de partida salen de tablas de caminos en coordenadas de la
+# pantalla de 320 x 192 (x e y + camara) y, al acabar el camino, se descartan si estan fuera de ella ($ECBE..: camara y limites $FFDC, $144, $FFD8, $C4). Con la ventana ampliada esas coordenadas se toman respecto a la camara
+# que habria con la ventana original: la camara oculta (CAMO_X/CAMO_Y, ver CAM mas abajo; los limites $144 y $C4 se quedan como estaban: sitios de eje 8). Al activarse cada enemigo, si
+# su punto de salida queda a la vista en la ventana ampliada pero no la tenia en la original, hace la animacion de aparicion del juego ($6B..$64) en vez de su dibujo durante sus primeros 8 pasos (scene.c, scene_sprite_hook).
+ATT = []
+for k in range(5):
+    d = k * 0x2EE
+    for a in (0xEBF6, 0xECBE): ATT.append(('%06X' % (a + d), 'rd16(0x4D6U)', 'rd16(0x3FFF20U)', '(rd16(0x4D6U) + host_att_dx)'))
+    for a in (0xEC00, 0xECD2): ATT.append(('%06X' % (a + d), 'rd16(0x4D8U)', 'rd16(0x3FFF22U)', '(rd16(0x4D8U) + host_att_dy)'))
+# Recorrido de casillas de $B110 / $B1D2 (buffer de bytes a (a3), uno por casilla de 32 px, hacia la derecha y hacia la izquierda mientras x - camara quede entre $FFC0 y $160): se compara con la camara original oculta;
+# con la visible, a zoom grande el recorrido se alarga hasta 15 casillas por lado y escribe fuera del buffer (pisaba el registro del enemigo vecino: salto a codigo no recompilado en $A032).
+for a in (0xB13A, 0xB1F6): ATT.append(('%06X' % a, 'rd16(0x4D6U)', 'rd16(0x3FFF20U)', '(rd16(0x4D6U) + host_att_dx)'))
+EXTA = 'extern int host_att_dx, host_att_dy;\nextern void host_att_new(uint32_t), host_att_act(uint32_t);\n'
+natt = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read()
+    crlf = '\r\n' in raw
+    t = raw.replace('\r\n', '\n'); t0 = t
+    L = t.split('\n')
+    for ad, old, new, prev in ATT:
+        for i, l in enumerate(L):
+            if '/* %s ' % ad in l:
+                for j in range(i + 1, min(i + 4, len(L))):
+                    if prev in L[j]: L[j] = L[j].replace(prev, new, 1); natt += 1; break
+                    if old in L[j] and new not in L[j]: L[j] = L[j].replace(old, new, 1); natt += 1; break
+    t = '\n'.join(L)
+    for k in range(5):
+        d = k * 0x2EE
+        for ad, call in ((0xEC10 + d, 'host_att_new(a5);'), (0xECA4 + d, 'host_att_act(a5);')):
+            mk = '    ITR(0x%XU, ' % ad
+            i = t.find(mk)
+            if i >= 0:
+                j = t.index('\n', i)
+                if t[j + 1:j + 1 + len(call) + 4].strip() != call:
+                    t = t[:j + 1] + '    ' + call + '\n' + t[j + 1:]; natt += 1
+    if 'host_att_dx' in t or 'host_att_new' in t:
+        if 'extern int host_att_dx' not in t: t = t.replace('#include "e.h"', '#include "e.h"\n' + EXTA.rstrip('\n'), 1)
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace('\n', '\r\n') if crlf else t)
+print(natt, 'sustituciones de las oleadas de enemigos voladores')
+
+# Camara original oculta (ver "Camara original oculta" en hostfns.c): el codigo de camara del juego ($12CD6..$12D56, la camara guionizada, y $12D64..$12DFA, la zona muerta) trabaja con sus constantes originales sobre la
+# camara oculta CAMO_X/CAMO_Y ($3FFF20 y $3FFF22, en vez de $4D6 y $4D8) y al llegar a $12DFC (todas sus salidas) deja en $4D6/$4D8 la camara visible. Antes de empezar se comprueba que nadie mas haya escrito la visible.
+# La colocacion inicial ($3CBA, $3CBE, $3EB0, $3EB4: camara = heroe - ($90, $48) acotada) escribe tambien la oculta.
+CAMR = ((0x12CD6, 0x12D56), (0x12D64, 0x12DFB))
+CAMI = {0x3CBA: (0, '0x4D6U'), 0x3EB0: (0, '0x4D6U'), 0x3CBE: (1, '0x4D8U'), 0x3EB4: (1, '0x4D8U')}
+EXTC = 'extern void host_cam_enter(void), host_cam_leave(void), host_cam_set(int, uint32_t);\n'
+ncam = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read()
+    crlf = '\r\n' in raw
+    t = raw.replace('\r\n', '\n'); t0 = t
+    L = t.split('\n'); cur = None
+    for i, l in enumerate(L):
+        m = re.search(r'/\* ([0-9A-F]{6}) ', l)
+        if m: cur = int(m.group(1), 16)
+        if cur is None: continue
+        if any(a <= cur <= b for a, b in CAMR) and ('0x4D6U' in l or '0x4D8U' in l):
+            L[i] = l.replace('0x4D6U', '0x3FFF20U').replace('0x4D8U', '0x3FFF22U'); ncam += 1
+        if cur in CAMI and ('wr16(%s, t1);' % CAMI[cur][1]) in l:
+            L[i] = l.replace('wr16(%s, t1);' % CAMI[cur][1], 'host_cam_set(%d, t1);' % CAMI[cur][0]); ncam += 1
+    t = '\n'.join(L)
+    if '    ITR(0x12D64U, ' in t and '/* 012D64 012d64 move.w src=EA(absw r=0 d=0 v=35e)' in t:
+        for ad, call in ((0x12D64, 'host_cam_enter();'), (0x12DFC, 'host_cam_leave();')):
+            i = t.find('    ITR(0x%XU, ' % ad)
+            if i < 0: print('sin ITR de', hex(ad), fn); sys.exit(1)
+            j = t.index('\n', i)
+            if t[j + 1:j + 1 + len(call) + 4].strip() != call: t = t[:j + 1] + '    ' + call + '\n' + t[j + 1:]; ncam += 1
+    if 'host_cam_' in t and 'extern void host_cam_enter' not in t: t = t.replace('#include "e.h"', '#include "e.h"\n' + EXTC.rstrip('\n'), 1)
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace('\n', '\r\n') if crlf else t)
+print(ncam, 'sustituciones de la camara original oculta')
+
+
+# Copias de la camara que hace el juego ($418/$41A: la anterior, $41C/$41E: la nueva; se intercambian para tratar a los enemigos con la camara del cuadro anterior, y se guardan y restauran al entrar en otras zonas):
+# cada copia va acompanada de la de la camara oculta ($3FFF30..$3FFF36). Tambien el desplazamiento de $3534 y el apilar ($13D9C), borrar ($13DA0) y desapilar ($13F3E) la y ($3FFF28).
+SH = {'4d6': 0x3FFF20, '4d8': 0x3FFF22, '418': 0x3FFF30, '41a': 0x3FFF32, '41c': 0x3FFF34, '41e': 0x3FFF36}
+RX = re.compile(r'/\* ([0-9A-F]{6}) [0-9a-f]+ move\.w src=EA\(absw r=0 d=0 v=([0-9a-f]+)\) dst=EA\(absw r=0 d=0 v=([0-9a-f]+)\)')
+nsh = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read()
+    crlf = '\r\n' in raw
+    t = raw.replace('\r\n', '\n'); t0 = t
+    POP = '        wr16(0x3FFF22U, rd16(0x3FFF28U));'
+    has_push = '/* 013D9C ' in t                                   # el apilado de $13D9C solo existe en un mundo: en los demas $13F3E no es ese codigo
+    L = [x for x in t.split('\n') if has_push or x != POP]; out = []
+    i = 0
+    while i < len(L):
+        l = L[i]; out.append(l); i += 1
+        stmt = key = None
+        m = RX.search(l)
+        if m and m[2] in SH and m[3] in SH and m[2] != m[3]:
+            key = 'wr16(0x%XU, t1);' % int(m[3], 16); stmt = '        wr16(0x%XU, rd16(0x%XU));' % (SH[m[3]], SH[m[2]])
+        r = re.search(r'/\* ([0-9A-F]{6}) ', l)
+        if r and r[1] == '003534' and 'dst=EA(absw r=0 d=0 v=4d6)' in l: key = 'wr16(t4, t3);'; stmt = '        wr16(0x3FFF20U, (rd16(0x3FFF20U) + t1) & 0xFFFF);'
+        if has_push and r and r[1] == '013DA0' and 'v=4d8' in l: key = 'wr16(0x4D8U, 0);'; stmt = '        wr16(0x3FFF22U, 0);'
+        if has_push and r and r[1] == '013F3E' and 'v=4d8' in l: key = 'wr16(0x4D8U, t1);'; stmt = '        wr16(0x3FFF22U, rd16(0x3FFF28U));'
+        if r and r[1] == '013D9C' and 'dst=EA(pre r=7' in l: key = 'wr16(a7, t1);'; stmt = '        wr16(0x3FFF28U, rd16(0x3FFF22U));'
+        if not key: continue
+        j = i
+        while j < len(L) and not L[j].startswith('    }') and key not in L[j]: j += 1
+        if j >= len(L) or key not in L[j]:
+            if r and r[1] == '013D9C': print('sin patron en 13D9C', fn); sys.exit(1)
+            continue
+        for q in range(i, j + 1): out.append(L[q])
+        i = j + 1
+        if stmt not in L[i]: out.append(stmt); nsh += 1
+    t = '\n'.join(out)
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace('\n', '\r\n') if crlf else t)
+print(nsh, 'copias de la camara oculta junto a las de la camara')
+
+# Raster siempre activo (opcion host_force_raster): la rutina de VBL ($171B4) no hace el raster de colores del cielo mientras $3B8 != 0 (combate con el guardian); con la opcion se salta esa prueba ($171D0).
+nfr = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c') + glob.glob('gen/out_ei/*.c')):          # out_ei tiene prioridad en la ejecucion (ei_dispatch)
+    raw = open(fn, encoding='utf-8', newline='').read()
+    k = raw.find('/* 0171D0 0171d0 tst.w')
+    if k < 0: continue
+    old = 'uint32_t t = rd16(0x3B8U);'
+    if old in raw[k:k + 200]:
+        j = raw.index(old, k); raw = raw[:j] + 'extern int host_force_raster; uint32_t t = host_force_raster ? 0 : rd16(0x3B8U);' + raw[j + len(old):]
+        open(fn, 'w', encoding='utf-8', newline='').write(raw); nfr += 1
+print(nfr, 'sitios de la prueba de raster del guardian')

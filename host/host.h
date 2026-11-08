@@ -1,0 +1,34 @@
+/*
+ * host.h - Anfitrion de Windows de Gods (STe): declaraciones comunes del menu de opciones, el video OpenGL, la entrada
+ * (teclado y mandos XInput), las opciones (JSON) y los idiomas. Esta capa viene del anfitrion de Dogs of War.
+ */
+#ifndef HOST_H
+#define HOST_H
+#include <stdint.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <math.h>
+
+/* ---- utilidades (util.c) ---- */
+double now_s(void); /* segundos (reloj monotono de alta resolucion) */
+void sleep_ms(double ms);
+/* espera precisa a un evento de Windows (HANDLE) o a un tiempo; 1 si el evento se activo */
+int wait_event_ms(void *ev, double ms);
+void host_log(const char *fmt, ...);
+void host_log_file(const char *fmt, ...); /* solo a error.log */
+const char *app_dir(void);                /* carpeta del ejecutable */
+void path_join(char *out, size_t n, const char *a, const char *b);
+int file_exists(const char *p);
+int dir_exists(const char *p);
+uint8_t *read_file(const char *p, size_t *n); /* malloc; NULL si falla */
+int write_file(const char *p, const void *d, size_t n);
+
+/* ---- png.c ---- */
+uint8_t *png_read_rgba(const char *path, int *w, int *h);    /* RGBA (malloc) o NULL */
+uint8_t *png_read_indexed(const char *path, int *w, int *h); /* indices de un PNG con paleta */
+int png_write(const char *path, const uint8_t *px, int w, int h, int channels);
+int png_write_indexed(const char *path, const uint8_t *idx, int w, int h, const uint8_t *plte768);
+
+#endif

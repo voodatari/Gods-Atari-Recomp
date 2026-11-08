@@ -1,0 +1,944 @@
+/* scene.c - ver scene.h */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "cpu.h"
+#include "machine.h"
+#include "scene.h"
+#include "bgrender.h"
+#include "skin.h"
+#include "machine.h"
+int machine_cur_line(void);
+extern const uint16_t (*machine_pal_override)[16];
+void machine_get_line_pal(uint16_t (*dst)[16]);
+int machine_cur_lines(void);
+
+int scene_enabled, scene_active; extern int scene_smooth_vert;
+double scene_vtime, scene_frame_dur = 0.02;
+#define NS 6
+static Scene S[NS];
+static const Scene *scene_base(void) { return S; }
+#define S_(i) (&S[i])                  /* para el indice de una escena dentro de funciones donde S es la escala */
+static int rec_i, last_i = -1, prev_i = -1;           /* escena en grabacion, ultima y anterior cerradas */
+static int closed[NS], nclosed;                       /* indices de las cerradas, de la mas antigua a la mas reciente */
+/* Emparejamiento de sprites de cada paso con los del paso anterior, calculado una vez al cerrarlo y con la velocidad que ya llevaban (no solo la posicion): un proyectil rapido no se empareja con
+ * otro que ocupa justo la posicion a la que iria ("no se movio"). Los proyectiles del guardian del mundo 1 al rebotar crean un segundo uno un paso por delante y se desincronizaba la interpolacion. */
+typedef struct { unsigned char has[SC_MAXSPR]; int vx[SC_MAXSPR], vy[SC_MAXSPR]; } VelInfo;
+static int g_mprev[NS][SC_MAXSPR], g_prev_of[NS]; static VelInfo g_vel[NS];
+/* Objetos que se mueven a rafagas (p. ej. el tendero: 6 px un paso y 0 el siguiente): por cada sprite emparejado, desplazamiento del mundo respecto al paso anterior y numero de pasos seguidos en que
+ * "se mueve / no se mueve" se alterna. Con 2 o mas se muestra la media de dos posiciones consecutivas (movimiento uniforme, medio paso de retraso). */
+static uint8_t g_alt[NS][SC_MAXSPR]; static int16_t g_ddx[NS][SC_MAXSPR], g_ddy[NS][SC_MAXSPR];
+static void build_matches(const Scene *a, const Scene *b, const Scene *main, const Scene *other, int *m, const VelInfo *vi);
+static int loop_active;                                  /* desde el principio del bucle de nivel de un paso ($3130) hasta su cambio de pagina */
+static unsigned tick_no;
+unsigned scene_tick_no(void) { return tick_no; }
+static uint8_t pre_hud[SC_W * SC_H]; static int have_pre;
+static int16_t bg_cx, bg_cy, last_cx, last_cy, old_cx, old_cy; static int have_cam, old_ok;   /* old_*: la camara del dibujo anterior del fondo (la imagen que se ve puede seguir siendo la de antes: el juego redibuja el fondo con la camara nueva, p.ej. al cruzar una puerta, y no lo ensena hasta el fundido) */
+int16_t page_cx, page_cy;                                                     /* camara con la que se dibujo la imagen que se ve (la que mejor coincide con el mapa en scene_page_is_level) */                       /* camara en el momento en que el juego dibujo el fondo ($18036): la camara se actualiza despues */
+static uint32_t true_back;                              /* pagina en que se dibuja el siguiente paso (la que no se ve); las rutinas del marcador dibujan tambien en la otra, y eso se deja pasar */
+static const char *dump_dir;
+static uint8_t hud_touch[32000];                        /* bytes de la pagina que escribieron las rutinas del marcador (se vigilan las escrituras entre $584E y el cambio de pagina) */
+static uint32_t hud_page, hud_save_lo, hud_save_hi; static int hud_track;
+
+/* marca de orden (solo para estudiar el orden de dibujo) */
+static FILE *marklog;
+static void marklog_init(void) { static int init; if (!init) { init = 1; if (getenv("GODS_MARKLOG")) marklog = fopen(getenv("GODS_MARKLOG"), "w"); } }
+static int in_level(void) { return loop_active; }
+int host_att_poof_frame(uint32_t a5);
+unsigned scene_tick_no(void);
+
+void scene_init(void)
+{
+    static int done;
+    if (done) return;
+    done = 1;
+    dump_dir = getenv("GODS_SCENEDUMP");
+    if (getenv("GODS_SCENE")) scene_enabled = 1;
+    if (getenv("GODS_SMOOTHV")) scene_smooth_vert = atoi(getenv("GODS_SMOOTHV"));
+    if (getenv("GODS_SKIN")) skin_mode = atoi(getenv("GODS_SKIN"));
+    if (getenv("GODS_SKINMAP")) skin_map = atoi(getenv("GODS_SKINMAP"));
+    if (getenv("GODS_SKINRGB")) skin_rgb_test = atoi(getenv("GODS_SKINRGB"));          /* prueba sin ventana */          /* prueba sin ventana */
+    for (int i = 0; i < NS; i++) { S[i].pool_cap = 1u << 20; S[i].pool = (uint8_t *)malloc(S[i].pool_cap); S[i].bgrgb = (uint32_t *)calloc(SC_W * 192, 4); S[i].ids = (uint8_t *)calloc(WG_MAXCOLS * WG_MAXROWS, 1); S[i].skin_kind = (uint8_t *)calloc(WG_MAXCOLS * WG_MAXROWS, 1); S[i].skin_tile = (uint8_t *)calloc(WG_MAXCOLS * WG_MAXROWS, 1); }
+}
+
+static void hud_untrack(void);
+/* la tienda ($508 = 1) empieza dentro del paso del bucle de nivel: lo que el paso llevaba anotado (el heroe en la puerta) no va sobre su pantalla; en el juego lo borraba la imagen de la tienda */
+static void cancel_step(void)
+{
+    loop_active = 0; scene_active = 0; have_pre = 0; hud_untrack();
+    S[rec_i].nspr = 0; S[rec_i].pool_used = 0;
+}
+#define SC_RECTS 1024
+static struct { int16_t x, y; uint16_t w, h; } sc_r[SC_RECTS]; static int sc_n;          /* rectangulos de las primitivas de dibujo de la pantalla de puntuacion */
+void scene_loop_tick(void)
+{
+    loop_active = 1; sc_n = 0;
+    scene_active = scene_enabled;
+}
+
+/* anota una llamada a una primitiva de dibujo; 1 = que no pinte */
+int scene_sprite_hook(int kind)
+{
+    scene_init();
+    marklog_init();
+    if (marklog && in_level()) fprintf(marklog, "%llu S%d %d %d idx=%d dest=%06X ret=%06X rows=%u%c", (unsigned long long)frame_count, kind, (int16_t)d0, (int16_t)d1, (int16_t)d2, rd32(0x110A), rd32(a7) & 0xFFFFFF, rd16(rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)((d2 & 0xFFFF) << 3) + 2) + 1, 10);
+    if (in_level() && rd16(0x508)) cancel_step();
+    /* area ampliada: el bucle de particulas ($C9A2) descarta las que se salen de la ventana ampliada, y las que quedan fuera de 320 x 192 no pueden pintarse en la pagina del juego (escribirian despues de su fin, sobre las tablas del juego) */
+    int safe = kind == 3 && host_wide && ((int16_t)d0 < 0 || (int16_t)d0 >= 320 || (int16_t)d1 < 0 || (int16_t)d1 >= 192);
+    if (!in_level()) {                                                  /* fuera del bucle de nivel: si $3AE != 0 es la pantalla de puntuacion: se anota el rectangulo de lo que dibuja (texto de 16 px, iconos de 32 px) para que la mascara del texto sea solo eso */
+        if (rd16(0x3AE) && kind != 3 && sc_n < SC_RECTS) {                /* (se vacian al volver el bucle de nivel: los iconos se dibujan una sola vez) */
+            uint32_t entry = rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)((d2 & 0xFFFF) << 3);
+            uint32_t rows = rd16(entry + 2) + 1; if (rows > 256) rows = 256;
+            sc_r[sc_n].x = (int16_t)d0; sc_r[sc_n].y = (int16_t)d1; sc_r[sc_n].w = kind == 2 ? 16 : 32; sc_r[sc_n].h = (uint16_t)rows; sc_n++;
+        }
+        scene_active = 0; return safe;
+    }
+    scene_active = scene_enabled;
+    if (!scene_active) return safe;
+    if (true_back && rd32(0x110A) != true_back) return safe;            /* dibujo sobre la pagina visible (marcador): lo hace el juego */
+    Scene *c = &S[rec_i];
+    if (c->nspr >= SC_MAXSPR) return 1;
+    int16_t x = (int16_t)d0, y = (int16_t)d1;
+    if (kind == 3) {                                                    /* punto de 2x2 ($C9F0): sin graficos; a0 = su ficha (10 bytes) en la tabla de particulas de $10EE */
+        if (x < 0 || x >= (host_wide ? host_vw : 320) || y < 0 || y >= (host_wide ? host_vh : 192)) return 1;
+        SprRec *r = &c->spr[c->nspr];
+        r->x = x & ~1; r->y = y; r->kind = 3; r->rows = 2; r->dest = rd32(0x110A); r->ret = rd32(a7) & 0xFFFFFF; r->gptr = 0; r->goff = 0;
+        r->id = (int16_t)(((int32_t)a0 - (int32_t)rd32(0x10EE)) / 10);
+        uint16_t ord = 0; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == r->ret) ord++;
+        r->ord = ord;
+        c->nspr++;
+        return 1;
+    }
+    int sidx = d2 & 0xFFFF;
+    if (host_wide) { int pf = host_att_poof_frame(a5); if (pf >= 0) { sidx = 0x6B - pf; kind = 0; if (getenv("GODS_ATTLOG")) fprintf(stderr, "   animacion de aparicion: fotograma %d en pantalla %d,%d (paso %u)%c", pf, (int16_t)d0, (int16_t)d1, tick_no, 10); } }                 /* enemigo volador que sale a la vista: animacion de aparicion en vez de su dibujo */
+    uint32_t entry = rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)(sidx << 3);
+    uint32_t rows = rd16(entry + 2) + 1, gptr = rd32(entry + 4), bpr = kind == 2 ? 8u : 16u;
+    if (kind == 1 && (x < 0 || x > (host_wide ? host_vw : 320) - 32)) kind = 0;                 /* $19634 pasa a $176D0 si se sale por los lados */
+    if (rows > 256 || gptr + rows * bpr > RAMSZ || c->pool_used + rows * bpr > c->pool_cap) return 1;
+    SprRec *r = &c->spr[c->nspr];
+    r->sid = (int16_t)sidx; r->x = x; r->y = y; r->kind = (uint8_t)kind; r->rows = (uint16_t)rows; r->dest = rd32(0x110A); r->ret = rd32(a7) & 0xFFFFFF; r->gptr = gptr;
+    r->goff = c->pool_used; memcpy(c->pool + c->pool_used, ram + gptr, rows * bpr); c->pool_used += rows * bpr;
+    uint16_t ord = 0; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == r->ret) ord++;
+    r->ord = ord;
+    c->nspr++;
+    return 1;
+}
+
+static void decode_page(uint32_t page, uint8_t *out)
+{
+    if (page + 32000 > RAMSZ) { memset(out, 0, SC_W * SC_H); return; }
+    for (int y = 0; y < SC_H; y++) {
+        const uint8_t *row = ram + page + y * 160;
+        uint8_t *o = out + y * SC_W;
+        for (int g = 0; g < 20; g++) {
+            const uint8_t *p = row + g * 8;
+            unsigned w0 = (p[0] << 8) | p[1], w1 = (p[2] << 8) | p[3], w2 = (p[4] << 8) | p[5], w3 = (p[6] << 8) | p[7];
+            for (int i = 0; i < 16; i++) {
+                int b = 15 - i;
+                o[g * 16 + i] = (uint8_t)(((w0 >> b) & 1) | (((w1 >> b) & 1) << 1) | (((w2 >> b) & 1) << 2) | (((w3 >> b) & 1) << 3));
+            }
+        }
+    }
+}
+
+/* el camino inverso: escribe una imagen indexada en la pagina (RAM del juego) */
+static void encode_page(uint32_t page, const uint8_t *img)
+{
+    if (page + 32000 > RAMSZ) return;
+    for (int y = 0; y < SC_H; y++) {
+        uint8_t *row = ram + page + y * 160;
+        const uint8_t *in = img + y * SC_W;
+        for (int g = 0; g < 20; g++) {
+            unsigned w[4] = { 0, 0, 0, 0 };
+            for (int i = 0; i < 16; i++) { unsigned c = in[g * 16 + i]; int b = 15 - i; for (int pl = 0; pl < 4; pl++) w[pl] |= ((c >> pl) & 1u) << b; }
+            for (int pl = 0; pl < 4; pl++) { row[g * 8 + pl * 2] = (uint8_t)(w[pl] >> 8); row[g * 8 + pl * 2 + 1] = (uint8_t)w[pl]; }
+        }
+    }
+}
+
+void scene_hud_start(void)
+{
+    scene_init();
+    if (!scene_enabled || !in_level()) { have_pre = 0; return; }
+    hud_page = true_back ? true_back : rd32(0x110A);
+    decode_page(hud_page, pre_hud);
+    have_pre = 1;
+    if (hud_page + 32000 <= RAMSZ) {
+        memset(hud_touch, 0, sizeof hud_touch);
+        if (!hud_track) { hud_save_lo = wr_watch_lo; hud_save_hi = wr_watch_hi; }
+        wr_watch_lo = hud_page; wr_watch_hi = hud_page + 31999; hud_track = 1;
+    }
+}
+
+/* desde la vigilancia de escrituras: apunta lo que escribe el marcador (devuelve 1 si lo ha tomado) */
+int scene_hud_write(uint32_t a, int n)
+{
+    if (!hud_track) return 0;
+    for (int i = 0; i < n; i++) { uint32_t o = a + i - hud_page; if (o < 32000) hud_touch[o] = 1; }
+    return 1;
+}
+
+static void hud_untrack(void)
+{
+    if (!hud_track) return;
+    wr_watch_lo = hud_save_lo; wr_watch_hi = hud_save_hi; hud_track = 0;
+}
+
+/* pixeles que el marcador ha pintado: los que cambian respecto al fondo y, entre ellos, los que escribio con el mismo valor que ya habia (huecos negros sobre fondo negro):
+ * se cuentan si estan escritos y entre dos pixeles cambiados de su fila (un fondo desplazado se veria a traves de ellos) */
+static void hud_mask(const uint8_t *full, const uint8_t *pre, uint8_t *hud)
+{
+    static uint8_t chg[SC_W * SC_H], tch[SC_W * SC_H];
+    for (int y = 0; y < 192; y++)
+        for (int x = 0; x < SC_W; x++) {
+            int i = y * SC_W + x, g = x >> 4, b = x & 15;
+            const uint8_t *q = hud_touch + y * 160 + g * 8;
+            tch[i] = (uint8_t)(q[0 + (b >> 3)] | q[2 + (b >> 3)] | q[4 + (b >> 3)] | q[6 + (b >> 3)]);
+            chg[i] = full[i] != pre[i];
+        }
+    for (int y = 0; y < 192; y++) {
+        int last = -1000, nxt[SC_W + 1]; const uint8_t *c = chg + y * SC_W, *t = tch + y * SC_W;
+        nxt[SC_W] = 1000;
+        for (int x = SC_W - 1; x >= 0; x--) nxt[x] = c[x] ? x : nxt[x + 1];
+        for (int x = 0; x < SC_W; x++) {
+            int i = y * SC_W + x;
+            if (c[x]) { last = x; hud[i] = full[i]; }
+            else if (t[x] && x - last <= 40 && nxt[x] - x <= 40) hud[i] = full[i];
+            else hud[i] = 0xFF;
+        }
+    }
+    memcpy(hud + 192 * SC_W, full + 192 * SC_W, 8 * SC_W);
+}
+
+
+/* Objetos fijos del mapa fuera de la ventana original. Al activarse el guardian ($3B8 pasa de 0 a 1) el juego borra o cambia de golpe objetos de decoracion (la puerta abierta, $1A6F4 sprite 536, que pasa a cerrada; las lanzas de las almenas; ...) y a 1x los que estan fuera de la ventana original no se ven, pero con la ventana ampliada se veria el salto. Se siguen los sprites de esos objetos (los que dibuja el bucle de objetos $4700-$5200 y la puerta $1A6F4) que llevan varios pasos sin moverse; en el paso en que se activa el guardian se congelan los que estan fuera de la ventana original (con su ultimo grafico) y se siguen dibujando mientras dure el combate ($3B8 != 0). Dentro de la ventana original manda el juego; los que se mueven (plataformas, proyectiles) y los enemigos no se tocan. */
+#define TR_MAX 384
+typedef struct { uint32_t ret; int wx, wy, rows, kind, run, seen, ord; int16_t sid; uint8_t gfx[16 * 256]; } Fixed;
+static Fixed tr_cur[TR_MAX], tr_fz[TR_MAX]; static int tr_ncur, tr_nfz, tr_prev3b8, tr_frozen; static int tr_world, tr_part;
+extern int host_att_dx, host_att_dy;
+extern void bg_tiles_snapshot(void);
+static int is_deco(const SprRec *r) { return r->kind != 3 && ((r->ret >= 0x4700 && r->ret < 0x5200) || r->ret == 0x1A6F4); }
+static void fixed_step(Scene *c)
+{
+    bg_tiles_snapshot();
+    int b8 = rd16(0x3B8) != 0, w = rd16(0x352), pt = rd16(0x3E4);
+    if (w != tr_world || pt != tr_part) { tr_world = w; tr_part = pt; tr_ncur = tr_nfz = 0; tr_frozen = 0; tr_prev3b8 = b8; }      /* otro nivel: se empieza de cero */
+    if (!b8) {                                                          /* combate sin empezar: se siguen los objetos de este paso */
+        tr_frozen = 0;
+        for (int k = 0; k < tr_ncur; k++) tr_cur[k].seen = 0;
+        for (int i = 0; i < c->nspr; i++) {
+            const SprRec *r = &c->spr[i]; if (!is_deco(r)) continue;
+            int wx = r->x + c->cx, wy = r->y + c->cy, k;
+            uint32_t bpr = r->kind == 2 ? 8u : 16u, n = (uint32_t)r->rows * bpr; if (n > sizeof tr_cur[0].gfx) continue;
+            for (k = 0; k < tr_ncur; k++) if (tr_cur[k].ret == r->ret && tr_cur[k].wx == wx && tr_cur[k].ord == r->ord && tr_cur[k].kind == r->kind && !tr_cur[k].seen) break;       /* la y no cuenta: las trampas de lanzas suben y bajan en su sitio */
+            if (k == tr_ncur) { if (tr_ncur >= TR_MAX) continue; tr_cur[k].ret = r->ret; tr_cur[k].wx = wx; tr_cur[k].ord = r->ord; tr_cur[k].kind = r->kind; tr_cur[k].run = 0; tr_ncur++; }
+            Fixed *f = &tr_cur[k]; f->run++; f->seen = 1; f->wy = wy; f->rows = r->rows; f->sid = r->sid; memcpy(f->gfx, c->pool + r->goff, n);
+        }
+        int m = 0; for (int k = 0; k < tr_ncur; k++) if (tr_cur[k].seen) { if (m != k) tr_cur[m] = tr_cur[k]; m++; }
+        tr_ncur = m;
+    } else if (!tr_prev3b8) {                                           /* el guardian se acaba de activar */
+        tr_nfz = 0; for (int k = 0; k < tr_ncur; k++) if (tr_cur[k].run >= 6) tr_fz[tr_nfz++] = tr_cur[k];
+        tr_frozen = 1;
+    }
+    { static int dl = -1; if (dl < 0) dl = getenv("GODS_DOORLOG") != NULL; if (dl && (b8 != tr_prev3b8)) fprintf(stderr, "[f%llu] objetos fijos: b8=%d seguidos=%d congelados=%d cam %d,%d att %d,%d%c", (unsigned long long)frame_count, b8, tr_ncur, tr_nfz, c->cx, c->cy, host_att_dx, host_att_dy, 10); }
+    tr_prev3b8 = b8;
+    if (!b8 || !tr_frozen || !host_wide) return;
+    for (int k = 0; k < tr_nfz; k++) {
+        const Fixed *g = &tr_fz[k]; int x = g->wx - c->cx, y = g->wy - c->cy, ox = x - host_att_dx, oy = y - host_att_dy;
+        if (ox > -36 && ox < 324 && oy > -40 && oy < 196) continue;     /* dentro de la ventana original manda el juego */
+        if (x < -32 || x > host_vw || y < -64 || y > host_vh) continue;
+        uint32_t bpr = g->kind == 2 ? 8u : 16u, n = (uint32_t)g->rows * bpr;
+        int dup = 0; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == g->ret && c->spr[i].ord == g->ord && abs(c->spr[i].x - x) < 3) {
+            dup = 1;                                                    /* el juego sigue dibujando el objeto pero con otros graficos (p. ej. la puerta cerrada): se le ponen los de antes */
+            if (c->spr[i].rows == g->rows && c->spr[i].kind == g->kind) memcpy(c->pool + c->spr[i].goff, g->gfx, n);
+        }
+        if (dup || c->nspr >= SC_MAXSPR || c->pool_used + n > c->pool_cap) continue;
+        SprRec *r = &c->spr[c->nspr]; r->x = (int16_t)x; r->y = (int16_t)y; r->kind = (uint8_t)g->kind; r->rows = (uint16_t)g->rows; r->dest = rd32(0x110A); r->ret = g->ret; r->gptr = 0; r->sid = g->sid;
+        r->goff = c->pool_used; memcpy(c->pool + c->pool_used, g->gfx, n); c->pool_used += n;
+        r->ord = (uint16_t)g->ord; r->id = 0; c->nspr++;
+    }
+}
+static void scene_flip_body(void);
+void scene_flip(void)
+{
+    scene_flip_body();
+    loop_active = 0;
+    scene_active = 0;
+}
+/* area ampliada: los ids de tile del mapa de la ventana (columna y fila de partida una por delante de la camara: la imagen se desplaza hasta 24 px entre dos pasos) y, con piel, lo que dibuja cada casilla */
+extern const uint8_t *bg_extra_tile(uint32_t id);
+static void capture_ids(Scene *c)
+{
+    c->ids_c0 = (c->cx >> 5) - 1; c->ids_r0 = (c->cy >> 4) - 1; c->cap_w = host_vw; c->cap_h = host_vh; c->w1x = !host_wide;            /* w1x: el paso se ejecuto con la ventana original (el gate estaba en modo 1x: la camara es la original, no la ampliada) */
+    c->ids_cols = (host_vw + 24 + 64) / 32 + 2; c->ids_rows = (host_vh + 24 + 32) / 16 + 2;
+    if (c->ids_cols > WG_MAXCOLS) c->ids_cols = WG_MAXCOLS;
+    if (c->ids_rows > WG_MAXROWS) c->ids_rows = WG_MAXROWS;
+    int ntiles = (int)(((int32_t)rd32(0xF58) - (int32_t)rd32(0xF1A)) / 0x580);                  /* $F58 = fin de los tiles cargados de este mundo y parte (95 o 96 tiles): los ids siguientes del mapa (habitaciones de la parte siguiente, cuadros, puertas) no tienen grafico cargado y el juego los dibuja con lo que haya en la RAM (basura que cambia con el scroll); aqui se dejan vacios */
+    if (ntiles < 32 || ntiles > 255) ntiles = 256;
+    for (int r = 0; r < c->ids_rows; r++) for (int q = 0; q < c->ids_cols; q++) { int id = bg_map_id(c->ids_c0 + q, c->ids_r0 + r); c->ids[r * WG_MAXCOLS + q] = (uint8_t)(id >= ntiles && !bg_extra_tile((uint32_t)id) ? 0 : id); }
+    c->skin_on = 0;
+    if (skin_mode || skin_map) {
+        unsigned gen = 0;
+        if (skin_wide_begin(c->ids_c0 * 32, c->ids_r0 * 16, c->ids_cols, c->ids_rows, &gen)) {
+            c->skin_on = 1; c->skin_gen = gen;
+            for (int r = 0; r < c->ids_rows; r++) for (int q = 0; q < c->ids_cols; q++) {
+                int tile = 0, kd = c->ids[r * WG_MAXCOLS + q] ? skin_wide_cell(c->ids_c0 + q, c->ids_r0 + r, &tile) : 0;
+                c->skin_kind[r * WG_MAXCOLS + q] = (uint8_t)kd; c->skin_tile[r * WG_MAXCOLS + q] = (uint8_t)tile;
+            }
+        }
+    }
+}
+static void scene_flip_body(void)
+{
+    scene_init();
+    int lvl = in_level();
+    uint32_t next_back = rd32(0x110E);                                 /* tras el cambio de pagina la trasera sera la que ahora se ve */
+    if (lvl) tick_no++;
+    if (dump_dir && lvl && !scene_enabled) {                          /* oraculo: la pagina original completa de este paso */
+        static uint8_t raw[SC_W * SC_H]; char p[600];
+        decode_page(rd32(0x110A), raw);
+        snprintf(p, sizeof p, "%s/r%05u.bin", dump_dir, tick_no);
+        FILE *f = fopen(p, "wb"); if (f) { fwrite(raw, 1, sizeof raw, f); fclose(f); }
+    }
+    if (!lvl) hud_untrack();
+    if (!scene_enabled || !lvl) { S[rec_i].nspr = 0; S[rec_i].pool_used = 0; true_back = next_back; return; }
+    Scene *c = &S[rec_i];
+    c->t = scene_vtime + (double)machine_cur_line() / (double)machine_cur_lines() * scene_frame_dur;
+    { static int stretched; int pj = nclosed ? closed[nclosed - 1] : -1;                          /* el ultimo paso antes del marcador de fin de nivel llega 1 VBL despues del anterior (4 px en un fotograma): se retrasa a 3 VBL para que la interpolacion lo reparta (no si el paso anterior ya se retraso) */
+      if (pj >= 0 && S[pj].valid && c->t - S[pj].t > 0 && c->t - S[pj].t < 1.5 * scene_frame_dur && !stretched && !getenv("GODS_NOSTRETCH")) { c->t = S[pj].t + 3 * scene_frame_dur; stretched = 1; }
+      else stretched = 0; }
+    if (getenv("GODS_NSPRLOG") && getenv("GODS_NSPRLOG")[0] == 'a') fprintf(stderr, "[f%llu] sprites en el paso: %d cam %d,%d%c", (unsigned long long)frame_count, c->nspr, c->cx, c->cy, 10);
+    if (getenv("GODS_NSPRLOG") && c->nspr > 60) fprintf(stderr, "[f%llu] sprites en el paso: %d (pool %u)%c", (unsigned long long)frame_count, c->nspr, c->pool_used, 10);
+    marklog_init();
+    if (marklog) fprintf(marklog, "%llu F cx=%d cy=%d rdcx=%d hero=%d,%d st=%d%c", (unsigned long long)frame_count, have_cam ? bg_cx : (int)(int16_t)rd16(0x4D6), have_cam ? bg_cy : (int)(int16_t)rd16(0x4D8), (int)(int16_t)rd16(0x4D6), (int)(int16_t)rd16(0x35E), (int)(int16_t)rd16(0x360), (int)(int16_t)rd16(0x31A), 10);
+    c->hstate = (int16_t)rd16(0x31A); c->hx = (int16_t)rd16(0x35E); c->hy = (int16_t)rd16(0x360);
+    c->page = rd32(0x110A); c->frame = frame_count; c->cx = have_cam ? bg_cx : (int16_t)rd16(0x4D6); c->cy = have_cam ? bg_cy : (int16_t)rd16(0x4D8); have_cam = 0;
+    if (host_wide_req) {                                                  /* tras cambiar el tamano o cargar una partida el fondo del primer paso se dibuja con la camara de antes (mas de 24 px de la actual): se pasa todo a la camara actual para que no salga un fotograma con otra zona */
+        int rcx = (int16_t)rd16(0x4D6), rcy = (int16_t)rd16(0x4D8), dcx = c->cx - rcx, dcy = c->cy - rcy;
+        if (abs(dcx) > 24 || abs(dcy) > 24) { for (int i = 0; i < c->nspr; i++) { c->spr[i].x = (int16_t)(c->spr[i].x + dcx); c->spr[i].y = (int16_t)(c->spr[i].y + dcy); } c->cx = (int16_t)rcx; c->cy = (int16_t)rcy; }
+    }
+    fixed_step(c);
+    { static int cl = -1; if (cl < 0) cl = getenv("GODS_CAMLOG") != NULL; if (cl) fprintf(stderr, "[f%llu] escena grabada: t=%.4f camara del fondo %d,%d (RAM %d,%d) heroe %d,%d%c", (unsigned long long)frame_count, c->t, c->cx, c->cy, (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10); }
+    { int pv_i = nclosed ? closed[nclosed - 1] : -1;                    /* al reaparecer el heroe en otro punto (la camara salta) el primer paso aun dibuja a los enemigos del sitio anterior en sus mismas posiciones de pantalla: se quitan */
+      if (pv_i >= 0 && S[pv_i].valid) {
+          const Scene *pv = &S[pv_i];
+          if (abs(c->cx - pv->cx) > 24 || abs(c->cy - pv->cy) > 24 || abs(c->hx - pv->hx) > 48 || abs(c->hy - pv->hy) > 48) {
+              int w = 0;
+              for (int i = 0; i < c->nspr; i++) {
+                  const SprRec *r = &c->spr[i]; int stale = 0;
+                  if (r->kind <= 2 && r->ret != 0x01303E && r->ret != 0x019374 && r->ret != 0x01A6F4)                 /* un objeto del mundo no puede seguir casi en el mismo sitio de la pantalla si la camara salto */
+                      for (int j = 0; j < pv->nspr && !stale; j++) { const SprRec *q = &pv->spr[j]; stale = q->ret == r->ret && q->kind == r->kind && abs(q->x - r->x) <= 12 && abs(q->y - r->y) <= 12 && q->rows == r->rows; }
+                  if (!stale) c->spr[w++] = c->spr[i];
+              }
+              if (getenv("GODS_STALELOG") && w != c->nspr) fprintf(stderr, "[f%llu] reaparicion: %d sprites del sitio anterior quitados%c", (unsigned long long)frame_count, c->nspr - w, 10);
+              c->nspr = w;
+          }
+      }
+    }
+    static uint8_t full[SC_W * SC_H];
+    decode_page(c->page, full);
+    if (have_pre) {
+        memcpy(c->bg, pre_hud, SC_W * SC_H);
+        hud_mask(full, pre_hud, c->hud);
+        memcpy(c->bg + 192 * SC_W, full + 192 * SC_W, 8 * SC_W);
+    } else { memcpy(c->bg, full, SC_W * SC_H); memset(c->hud, 0xFF, sizeof c->hud); }
+    have_pre = 0; hud_untrack();
+    c->ids_cols = 0; c->hudn = 0;
+    if (host_wide_req) {                                                           /* partes del marcador: rectangulos de celdas de 8 x 8 conectadas (con huecos de hasta 2 celdas) */
+        static uint8_t g[24][40]; static int lab[24][40], stk[24 * 40 * 2]; memset(g, 0, sizeof g); memset(lab, 0, sizeof lab);
+        for (int y = 0; y < 192; y++) for (int x = 0; x < SC_W; x++) if (c->hud[y * SC_W + x] != 0xFF) g[y >> 3][x >> 3] = 1;
+        int nl = 0;
+        for (int cy = 0; cy < 24; cy++) for (int cx = 0; cx < 40; cx++) if (g[cy][cx] && !lab[cy][cx]) {
+            int sp = 0, x0 = cx, x1 = cx, y0 = cy, y1 = cy; lab[cy][cx] = ++nl; stk[sp++] = cy; stk[sp++] = cx;
+            while (sp) {
+                int px = stk[--sp], py = stk[--sp];
+                if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+                for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) { int qy = py + dy, qx = px + dx; if (qy >= 0 && qy < 24 && qx >= 0 && qx < 40 && g[qy][qx] && !lab[qy][qx]) { lab[qy][qx] = nl; stk[sp++] = qy; stk[sp++] = qx; } }
+            }
+            if (c->hudn < 32) { c->hudc[c->hudn].x0 = x0 * 8; c->hudc[c->hudn].y0 = y0 * 8; c->hudc[c->hudn].x1 = x1 * 8 + 8; c->hudc[c->hudn].y1 = y1 * 8 + 8; c->hudn++; }
+        }
+    }
+    if (getenv("GODS_HUDLOG") && (tick_no % 15) == 0) { fprintf(stderr, "hud t%u:", tick_no); for (int q = 0; q < c->hudn; q++) fprintf(stderr, " [%d,%d-%d,%d]", c->hudc[q].x0, c->hudc[q].y0, c->hudc[q].x1, c->hudc[q].y1); fprintf(stderr, "%c", 10); }
+    if (host_wide_req) capture_ids(c);
+    c->has_rgb = 0;
+    if (skin_mode || skin_map) { memset(c->bgrgb, 0, (size_t)SC_W * 192 * 4); c->has_rgb = skin_bg(c->bg, c->bgrgb, c->cx, c->cy); }                            /* piel de tiles (despues de separar el marcador, que se calculo con la pagina del juego) */
+    c->valid = 1;
+    if (getenv("GODS_BGCHECK")) {                                           /* prueba: el fondo propio (bgrender.c) contra el del juego */
+        static uint8_t mine[320 * 192]; static unsigned long tot, bad, skipped; static int shown;
+        bg_render(mine, c->cx, c->cy);
+        static uint8_t skipm[320 * 192]; memset(skipm, 0, sizeof skipm);       /* los tiles con id >= 124 no son de la tabla (son de la parte b) y no se comparan */
+        { int sx = -(c->cx & 31), sy = -(c->cy & 15);
+          for (int r = 0; r < 13; r++) for (int cc = 0; cc < 11; cc++) if (bg_map_id((c->cx >> 5) + cc, (c->cy >> 4) + r) >= 124)
+              for (int y = 0; y < 16; y++) for (int x = 0; x < 32; x++) { int yy = sy + r * 16 + y, xx = sx + cc * 32 + x; if (yy >= 0 && yy < 192 && xx >= 0 && xx < 320) skipm[yy * 320 + xx] = 1; } }
+        unsigned long b = 0, first = 0;
+        for (int i = 0; i < 320 * 192; i++) if (!skipm[i] && mine[i] != c->bg[i]) { if (!b) first = (unsigned long)i; b++; }
+        tot++; if (b) bad++;
+        if (b && shown < 6) { int r0 = 999, r1 = -1; for (int y = 0; y < 192; y++) for (int x = 0; x < 320; x++) if (mine[y * 320 + x] != c->bg[y * 320 + x]) { if (y < r0) r0 = y; if (y > r1) r1 = y; }
+                              fprintf(stderr, "   filas con diferencias %d..%d (cy&15=%d)%c", r0, r1, c->cy & 15, 10); }
+        if (b && shown < 12) { shown++; fprintf(stderr, "[f%llu] bgcheck cam=%d,%d distintos=%lu primero=(%lu,%lu) mio=%d juego=%d%c", (unsigned long long)frame_count, c->cx, c->cy, b, first % 320, first / 320, mine[first], c->bg[first], 10); }
+        if (tot % 50 == 0) fprintf(stderr, "[f%llu] bgcheck %lu pasos, %lu con diferencias, %lu sin contar (ids >= 124)%c", (unsigned long long)frame_count, tot, bad, skipped, 10);
+    }
+    { static uint8_t whole[SC_W * SC_H]; scene_compose(c, whole); encode_page(c->page, whole); }   /* la pagina del juego queda completa (con los sprites que no se pintaron): si el nivel termina, lo que se ve es correcto */
+    { int ci = rec_i, pi = nclosed ? closed[nclosed - 1] : -1;
+      memset(&g_vel[ci], 0, sizeof g_vel[ci]); g_prev_of[ci] = -1; for (int i = 0; i < SC_MAXSPR; i++) g_mprev[ci][i] = -1;
+      memset(g_alt[ci], 0, sizeof g_alt[ci]); memset(g_ddx[ci], 0, sizeof g_ddx[ci]); memset(g_ddy[ci], 0, sizeof g_ddy[ci]);
+      if (pi >= 0 && S[ci].t > S[pi].t && S[ci].t - S[pi].t <= 0.15 && !getenv("GODS_NOVEL")) {          /* GODS_NOVEL: prueba, sin la velocidad previa */
+          build_matches(&S[pi], &S[ci], &S[ci], &S[pi], g_mprev[ci], &g_vel[pi]); g_prev_of[ci] = pi;
+          for (int i = 0; i < S[ci].nspr; i++) if (g_mprev[ci][i] >= 0) {
+              const SprRec *r = &S[ci].spr[i], *q = &S[pi].spr[g_mprev[ci][i]];
+              int vx = (r->x + S[ci].cx) - (q->x + S[pi].cx), vy = (r->y + S[ci].cy) - (q->y + S[pi].cy);
+              if (abs(vx) + abs(vy) >= 6 && abs(vx) <= 40 && abs(vy) <= 40) { g_vel[ci].has[i] = 1; g_vel[ci].vx[i] = vx; g_vel[ci].vy[i] = vy; }
+              if (abs(vx) <= 40 && abs(vy) <= 40) {
+                  int j = g_mprev[ci][i], zero = !vx && !vy; g_ddx[ci][i] = (int16_t)vx; g_ddy[ci][i] = (int16_t)vy;
+                  if (g_prev_of[pi] >= 0 && g_mprev[pi][j] >= 0) {
+                      int px = g_ddx[pi][j], py = g_ddy[pi][j], pz = !px && !py;
+                      int mag = abs(vx) > abs(vy) ? abs(vx) : abs(vy), pmag = abs(px) > abs(py) ? abs(px) : abs(py);
+                      if (zero != pz && mag + pmag >= 3 && mag + pmag <= 12 && g_alt[pi][j] < 255) g_alt[ci][i] = (uint8_t)(g_alt[pi][j] + 1);
+                  }
+              }
+          }
+      }
+    }
+    prev_i = last_i; last_i = rec_i;
+    if (nclosed == NS - 1) { memmove(closed, closed + 1, (NS - 2) * sizeof closed[0]); nclosed--; }
+    closed[nclosed++] = rec_i;
+    { int used[NS] = { 0 }; for (int k = 0; k < nclosed; k++) used[closed[k]] = 1; int n = 0; while (used[n]) n++; rec_i = n; }
+    S[rec_i].nspr = 0; S[rec_i].pool_used = 0; S[rec_i].valid = 0;
+    true_back = next_back;
+    if (dump_dir) {
+        static uint8_t img[SC_W * SC_H]; char p[600];
+        scene_compose(&S[last_i], img);
+        snprintf(p, sizeof p, "%s/c%05u.bin", dump_dir, tick_no);
+        FILE *f = fopen(p, "wb"); if (f) { fwrite(img, 1, sizeof img, f); fclose(f); }
+    }
+}
+
+/* diagnostico (F9 en el juego): vuelca los ultimos pasos (camara, instante, sprites con su llamador, fondo y marcador) para estudiar un fallo de movimiento */
+int scene_dump_ring(const char *path)
+{
+    FILE *f = fopen(path, "wb");
+    if (!f) return -1;
+    fprintf(f, "GODSSCENE1 %d%c", nclosed, 10);
+    for (int q = 0; q < nclosed; q++) {
+        const Scene *c = &S[closed[q]];
+        fprintf(f, "T %.5f cam %d %d page %06X nspr %d%c", c->t, c->cx, c->cy, c->page, c->nspr, 10);
+        for (int i = 0; i < c->nspr; i++) { const SprRec *r = &c->spr[i]; fprintf(f, "S %d %d kind %d rows %d ret %06X dest %06X g %06X%c", r->x, r->y, r->kind, r->rows, r->ret, r->dest, r->gptr, 10); }
+        fwrite(c->bg, 1, SC_W * SC_H, f); fwrite(c->hud, 1, SC_W * SC_H, f); fputc(10, f);
+    }
+    fclose(f);
+    return 0;
+}
+
+const Scene *scene_last(void) { return last_i >= 0 && S[last_i].valid ? &S[last_i] : NULL; }
+const Scene *scene_prev(void) { return prev_i >= 0 && S[prev_i].valid ? &S[prev_i] : NULL; }
+
+/* dibuja un sprite sobre una imagen indexada de escala S (cada pixel del juego son SxS pixeles); (xs, ys) = posicion en subpixeles (x * S para una posicion entera) */
+static void draw_spr(const Scene *s, const SprRec *r, uint8_t *out, int S, int xs, int ys)
+{
+    const uint8_t *g = s->pool + r->goff;
+    if (r->kind == 3) {                                                  /* punto de 2x2 */
+        int W = SC_W * S;
+        for (int yy = ys; yy < ys + 2 * S; yy++) for (int xx = xs; xx < xs + 2 * S; xx++) if (yy >= 0 && yy < 192 * S && xx >= 0 && xx < W) out[yy * W + xx] = 7;
+        return;
+    }
+    int bpr = r->kind == 2 ? 8 : 16, w = r->kind == 2 ? 16 : 32, W = SC_W * S;
+    for (int row = 0; row < r->rows; row++) {
+        const uint8_t *p = g + row * bpr;
+        unsigned wd[8];
+        for (int k = 0; k < bpr / 2; k++) wd[k] = (p[2 * k] << 8) | p[2 * k + 1];
+        for (int i = 0; i < w; i++) {
+            int half = i >> 4, b = 15 - (i & 15), base = half * 4;
+            int c = (int)(((wd[base] >> b) & 1) | (((wd[base + 1] >> b) & 1) << 1) | (((wd[base + 2] >> b) & 1) << 2) | (((wd[base + 3] >> b) & 1) << 3));
+            if (!c && r->kind != 1) continue;
+            for (int sy = 0; sy < S; sy++) {
+                int yy = ys + row * S + sy;
+                if (yy < 0 || yy >= 192 * S) continue;
+                for (int sx = 0; sx < S; sx++) {
+                    int xx = xs + i * S + sx;
+                    if (xx >= 0 && xx < W) out[yy * W + xx] = (uint8_t)c;
+                }
+            }
+        }
+    }
+}
+
+void scene_compose(const Scene *s, uint8_t *out)
+{
+    memcpy(out, s->bg, SC_W * SC_H);
+    for (int i = 0; i < s->nspr; i++) if (s->spr[i].dest == s->page) draw_spr(s, &s->spr[i], out, 1, s->spr[i].x, s->spr[i].y);
+    for (int i = 0; i < SC_W * SC_H; i++) if (s->hud[i] != 0xFF) out[i] = s->hud[i];
+}
+
+
+static int16_t pin_cx, pin_cy, pin_hx, pin_hy; static int pin_active, pin_steps;   /* camara que se mantiene tras un hueco largo mientras el heroe no se mueva */
+void scene_pin_cam(void) { const Scene *l = scene_last(); pin_active = l != NULL; pin_steps = 0; if (l) { pin_cx = l->cx; pin_cy = l->cy; pin_hx = l->hx; pin_hy = l->hy; } }
+void scene_mark(uint32_t addr)
+{
+    if (addr == 0x18036 && pin_active) {                                  /* el juego ya recalculo la camara en este paso: mientras el heroe siga donde estaba, y la camara solo se ajuste unos pixeles (el heroe parado se queda a 204 de pantalla en vez de 208), se deja la de antes */
+        int16_t ncx = (int16_t)rd16(0x4D6), ncy = (int16_t)rd16(0x4D8);
+        if ((rd8(0x3A4) & 0x0F) || (int16_t)rd16(0x35E) != pin_hx || (int16_t)rd16(0x360) != pin_hy || ++pin_steps > 600 || abs(ncx - pin_cx) > 8 || abs(ncy - pin_cy) > 8) pin_active = 0;
+        else { wr16(0x4D6, (uint16_t)pin_cx); wr16(0x4D8, (uint16_t)pin_cy); }
+    }
+    if (addr == 0x18036) { int16_t nx = (int16_t)rd16(0x4D6), ny = (int16_t)rd16(0x4D8); if (have_cam && (nx != last_cx || ny != last_cy)) { old_cx = last_cx; old_cy = last_cy; old_ok = 1; } bg_cx = last_cx = nx; bg_cy = last_cy = ny; have_cam = 1; }
+    marklog_init();
+    if (marklog && in_level()) fprintf(marklog, "%llu M %06X ret=%06X%c", (unsigned long long)frame_count, addr, rd32(a7) & 0xFFFFFF, 10);
+}
+
+/* ------------------------------------------------------------------------------------------------ interpolacion */
+#define RANK_PEN 8                                      /* coste extra (px) de emparejar dos sprites que no ocupan el mismo puesto entre los de su llamador */
+#define MATCH_COST 24                                   /* desvio maximo (px) respecto a "se mueve con la camara" o "no se mueve" para emparejar dos sprites */
+
+/* Empareja los sprites de `main` con los de `other` (mismo llamador y tipo): asignacion voraz por menor coste, donde el coste es lo que se aparta el cambio de posicion de
+ * lo esperado para un objeto del mundo (se mueve con la camara) o de la pantalla (no se mueve). m[i] = indice en other o -1. */
+static void build_matches(const Scene *a, const Scene *b, const Scene *main, const Scene *other, int *m, const VelInfo *vi)
+{
+    typedef struct { int cost, i, j, pri; } Cand;
+    static Cand cand[SC_MAXSPR * 8];
+    int n = 0, dcx = b->cx - a->cx, dcy = b->cy - a->cy;
+    for (int i = 0; i < main->nspr; i++) m[i] = -1;
+    /* orden entre los sprites del mismo llamador: el juego pinta los objetos en el orden de su lista, asi que dos enemigos iguales que se cruzan siguen en el mismo orden relativo. Sin esto, al pasar
+     * uno junto al otro (se mueven 4 px por paso) el emparejamiento mas barato era intercambiarlos y los dos se quedaban parados un paso */
+    static int rkm[SC_MAXSPR], rko[SC_MAXSPR];
+    for (int i = 0; i < main->nspr; i++) { int k = 0; for (int h = 0; h < i; h++) k += main->spr[h].ret == main->spr[i].ret; rkm[i] = k; }
+    for (int j = 0; j < other->nspr; j++) { int k = 0; for (int h = 0; h < j; h++) k += other->spr[h].ret == other->spr[j].ret; rko[j] = k; }
+    for (int i = 0; i < main->nspr; i++) {
+        const SprRec *r = &main->spr[i];
+        for (int j = 0; j < other->nspr && n < (int)(sizeof cand / sizeof *cand); j++) {
+            const SprRec *q = &other->spr[j];
+            if (q->ret != r->ret || (q->kind != r->kind && (q->kind > 1 || r->kind > 1))) continue;                 /* el bloque opaco ($19634, kind 1) pasa a kind 0 al salirse por los lados (x > $120): es el mismo objeto */
+            if (r->kind == 3 && q->id != r->id) continue;                                                        /* los puntos tienen identidad propia */
+            const SprRec *ra = main == a ? r : q, *rb = main == a ? q : r;
+            int ddx = rb->x - ra->x, ddy = rb->y - ra->y;
+            int c1 = abs(ddx + dcx) + abs(ddy + dcy), c0 = abs(ddx) + abs(ddy), c = c1 < c0 ? c1 : c0;
+            int ia = main == a ? i : j;                                                                           /* indice de ra en A */
+            int pen = rkm[i] != rko[j] ? RANK_PEN : 0;
+            if (vi && vi->has[ia]) {                                                                              /* se mueve rapido: lo esperado es que siga con su velocidad, no que se quede; esos emparejamientos van primero */
+                int cv = abs(ddx + dcx - vi->vx[ia]) + abs(ddy + dcy - vi->vy[ia]) + pen;
+                if (cv <= MATCH_COST && n < (int)(sizeof cand / sizeof *cand)) { cand[n].cost = cv; cand[n].i = i; cand[n].j = j; cand[n].pri = 1; n++; }
+            }
+            c += pen;
+            if (c <= MATCH_COST && n < (int)(sizeof cand / sizeof *cand)) { cand[n].cost = c; cand[n].i = i; cand[n].j = j; cand[n].pri = 0; n++; }
+        }
+    }
+    /* ordena por coste (insercion: pocas candidatas) */
+    for (int k = 1; k < n; k++) { Cand t = cand[k]; int q = k - 1; while (q >= 0 && (cand[q].pri < t.pri || (cand[q].pri == t.pri && cand[q].cost > t.cost))) { cand[q + 1] = cand[q]; q--; } cand[q + 1] = t; }
+    unsigned char used[SC_MAXSPR]; memset(used, 0, sizeof used);
+    for (int k = 0; k < n; k++) if (m[cand[k].i] < 0 && !used[cand[k].j]) {
+        m[cand[k].i] = cand[k].j; used[cand[k].j] = 1;
+        if (getenv("GODS_MATCHCOST") && cand[k].cost > 6) fprintf(stderr, "matchcost ret=%06X cost=%d%c", main->spr[cand[k].i].ret, cand[k].cost, 10);
+    }
+}
+
+static int rnd(double v) { return (int)(v + (v >= 0 ? 0.5 : -0.5)); }
+
+/* Suavizado vertical (opcion, experimental). El juego mueve la camara vertical media distancia del exceso por paso (zona muerta de 32 a 112 px, $12D82..$12DFC) y al subir una escalera el heroe
+ * avanza 6 px cada DOS pasos: la camara da 4, 2, 4, 2 px (la horizontal da 4 siempre) y el heroe 6, 0, 6, 0, lo que se ve como un vaiven a 8 Hz aunque se interpole. Con la opcion, la camara de
+ * cada paso es la media de la suya y la del paso anterior (2, 2 -> 3, 3) y lo mismo la y del heroe cuando solo se mueve en vertical; el desfase (media - real) se aplica al fondo y a los
+ * sprites. Cuesta medio paso (30 ms) de retraso en lo vertical. Solo cuando el cambio de camara es pequeno (sin saltos de zona ni reapariciones). */
+int scene_smooth_vert;
+/* el suavizado vertical se desvanece con la velocidad (un paso que se mueve 28 px o mas ya no se suaviza): con el corte brusco a 12 px la imagen daba un salto de medio paso (7 px) al empezar a caer deprisa */
+static double smw(int d) { d = abs(d); return d <= 12 ? 1.0 : d >= 28 ? 0.0 : (28 - d) / 16.0; }
+static int near_other(const Scene *x, const Scene *y) { return x && y && abs(y->cx - x->cx) <= 24 && abs(y->hy - x->hy) <= 40 && abs(y->hx - x->hx) <= 48; }
+static int near_ok(const Scene *x, const Scene *y) { return x && y && abs(y->cy - x->cy) <= 12 && abs(y->cx - x->cx) <= 24 && abs(y->hy - x->hy) <= 24 && abs(y->hx - x->hx) <= 48; }
+static const SprRec *hero_spr(const Scene *s, const SprRec *like)
+{
+    if (!s) return NULL;
+    for (int i = 0; i < s->nspr; i++) if (s->spr[i].ret == 0x01303E && s->spr[i].kind == like->kind && s->spr[i].x == like->x) return &s->spr[i];
+    return NULL;
+}
+/* fila r (0..191) del fondo de una escena expandida a escala S: indices (0xFE si hay color real) y color real (0 = usar el indice) */
+static void expand_row(const Scene *sc, int r, int S, uint8_t *oi, uint32_t *oc)
+{
+    const uint8_t *bg = sc->bg + (size_t)r * SC_W; const uint32_t *rg = sc->has_rgb ? sc->bgrgb + (size_t)r * SC_W : NULL;
+    for (int x = 0; x < SC_W; x++) {
+        uint32_t v = rg ? rg[x] : 0; uint8_t i = v ? 0xFE : bg[x];
+        for (int k = 0; k < S; k++) { oi[x * S + k] = i; oc[x * S + k] = v; }
+    }
+}
+/* Los sprites de la imagen entre los pasos a y b (f de 0 a 1), en el orden del paso dominante: se dibujan en out (escala S) o, si wi != NULL, se anotan en wi (ruta de area ampliada, en GPU). */
+static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *pa, double camoff, int S, uint8_t *out, WideItems *wi)
+{
+    int dx = b->cx - a->cx, dy = b->cy - a->cy;
+    const Scene *main = f < 0.5 ? a : b, *other = f < 0.5 ? b : a;
+    static int match[SC_MAXSPR];
+    { int ai = (int)(a - scene_base()), bi = (int)(b - scene_base());
+      if (b != a && bi >= 0 && bi < NS && ai >= 0 && ai < NS && g_prev_of[bi] == ai) {                      /* emparejamiento guardado al cerrar el paso B */
+          for (int i = 0; i < main->nspr; i++) match[i] = -1;
+          if (main == b) { for (int i = 0; i < b->nspr; i++) match[i] = g_mprev[bi][i]; }
+          else for (int j = 0; j < b->nspr; j++) if (g_mprev[bi][j] >= 0 && g_mprev[bi][j] < a->nspr) match[g_mprev[bi][j]] = j;
+      } else build_matches(a, b, main, other, match, NULL);
+    }
+    for (int i = 0; i < main->nspr; i++) {
+        const SprRec *r = &main->spr[i];
+        double ix = r->x, iy = r->y;
+        if (match[i] >= 0) {
+            const SprRec *q = &other->spr[match[i]];
+            const SprRec *ra = f < 0.5 ? r : q, *rb = f < 0.5 ? q : r;           /* ra = del paso A, rb = del paso B */
+            ix = ra->x + (rb->x - ra->x) * f; iy = ra->y + (rb->y - ra->y) * f;
+            /* el heroe, al cambiar de postura (p. ej. disparar en una escalera: sube 4 px y vuelve, solo en vertical), se mueve de golpe en el juego: no se desliza */
+            if (r->ret == 0x01303E && a->hstate != b->hstate && rb->x == ra->x && abs(rb->y - ra->y) <= 5) { ix = r->x; iy = r->y; }
+            else if (scene_smooth_vert && r->ret == 0x01303E && ra->x == rb->x && b != a && near_other(a, b)) {          /* heroe que solo sube o baja: y del mundo suavizada con la del paso anterior (con el mismo desvanecimiento que la camara) */
+                double wa = ra->y + a->cy, wb = rb->y + b->cy, wp = wa;
+                const SprRec *hp = pa && near_other(pa, a) && pa->hstate == a->hstate ? hero_spr(pa, ra) : NULL;          /* no con el paso anterior si el heroe cambio de postura (sube 4 px de golpe al disparar en una escalera) */
+                if (hp) wp = hp->y + pa->cy;
+                double sa = wa + (wp - wa) / 2 * smw((int)(wa - wp)), sb = wb + (wa - wb) / 2 * smw((int)(wb - wa));
+                iy = sa + (sb - sa) * f - (a->cy + dy * f);
+            }
+        }
+        if (match[i] >= 0 && r->ret != 0x01303E && b != a) {                                                   /* objeto que se mueve a rafagas: media de dos posiciones consecutivas */
+            int ai = (int)(a - scene_base()), bi = (int)(b - scene_base());
+            int ia = main == a ? i : match[i], ib = main == a ? match[i] : i;
+            if (ai >= 0 && ai < NS && bi >= 0 && bi < NS && g_prev_of[bi] == ai && g_prev_of[ai] >= 0 && g_alt[bi][ib] >= 2) {
+                int pj = g_mprev[ai][ia]; const Scene *P = scene_base() + g_prev_of[ai];
+                if (pj >= 0 && pj < P->nspr && abs(g_ddx[ai][ia]) <= 12 && abs(g_ddx[bi][ib]) <= 12 && abs(g_ddy[ai][ia]) <= 12 && abs(g_ddy[bi][ib]) <= 12) {
+                    const SprRec *ra = &a->spr[ia], *rb = &b->spr[ib], *rp = &P->spr[pj];
+                    double wpx = rp->x + P->cx, wpy = rp->y + P->cy, wax = ra->x + a->cx, way = ra->y + a->cy, wbx = rb->x + b->cx, wby = rb->y + b->cy;
+                    double sax = (wpx + wax) / 2, say = (wpy + way) / 2, sbx = (wax + wbx) / 2, sby = (way + wby) / 2;
+                    ix = sax + (sbx - sax) * f - (a->cx + dx * f); iy = say + (sby - say) * f - (a->cy + dy * f);
+                }
+            }
+        }
+        if (scene_smooth_vert) iy -= camoff;
+        if (main->page != r->dest) continue;
+        if (r->ret == 0x01303E && getenv("GODS_HEROLOG")) fprintf(stderr, "H f=%.3f ix=%.3f iy=%.3f cam=%.3f camy=%.3f a=%d,%d b=%d,%d S=%d rows=%d hs=%d,%d m=%d%c", f, ix, iy, a->cx + f * dx, a->cy + f * dy + camoff, a->cx, a->cy, b->cx, b->cy, S, r->rows, a->hstate, b->hstate, match[i], 10);
+        if (r->ret != 0x01303E && getenv("GODS_SPRLOG") && (r->y < 100 || getenv("GODS_SPRLOG")[0] == 'a')) fprintf(stderr, "SP f=%.3f i=%d m=%d qx=%d mn=%d ret=%06X k=%d wx=%.2f wy=%.2f rx=%d ry=%d a=%d,%d b=%d,%d%c", f, i, match[i], match[i] >= 0 ? other->spr[match[i]].x : -1, main == a, r->ret, r->kind, ix + a->cx + f * dx, iy + a->cy + f * dy, r->x, r->y, a->cx, a->cy, b->cx, b->cy, 10);
+        if (wi) { if (wi->n < SC_MAXSPR) { wi->it[wi->n].spr = r; wi->it[wi->n].xs = rnd(ix * S); wi->it[wi->n].ys = rnd(iy * S); wi->n++; } }
+        else draw_spr(main, r, out, S, rnd(ix * S), rnd(iy * S));
+    }
+}
+static void scene_interp2(const Scene *a, const Scene *b, double f, int S, uint8_t *out, const Scene *pa);
+void scene_interp(const Scene *a, const Scene *b, double f, int S, uint8_t *out) { scene_interp2(a, b, f, S, out, NULL); }
+static void scene_interp2(const Scene *a, const Scene *b, double f, int S, uint8_t *out, const Scene *pa)
+{
+    if (f < 0) f = 0;
+    if (f > 1) f = 1;
+    int W = SC_W * S;
+    int dx = b->cx - a->cx, dy = b->cy - a->cy;
+    double oa = 0, ob = 0;                                              /* desfase vertical de la camara suavizada respecto a la real, en pixeles del juego */
+    if (scene_smooth_vert && b != a && near_other(a, b)) { ob = -dy / 2.0 * smw(dy); if (pa && near_other(pa, a)) oa = (pa->cy - a->cy) / 2.0 * smw(pa->cy - a->cy); }
+    double camoff = (1 - f) * oa + f * ob;                              /* camara mostrada - camara interpolada */
+    int jump = dx > 24 || dx < -24 || dy > 24 || dy < -24 || abs(b->hx - a->hx) > 48 || abs(b->hy - a->hy) > 48;               /* salto de camara (cambio de zona, reaparicion): corte seco, sin interpolar */
+    if (jump) { scene_interp2(f < 0.5 ? a : b, f < 0.5 ? a : b, 0, S, out, NULL); return; }
+    int sx = rnd(f * dx * S), sy = rnd((f * dy + camoff) * S);                       /* desplazamiento del fondo en subpixeles */
+    const Scene *main = f < 0.5 ? a : b, *other = f < 0.5 ? b : a;
+    if (getenv("GODS_MATCHLOG")) { static const Scene *lastb; if (lastb != b) { lastb = b; static int mm[SC_MAXSPR]; build_matches(a, b, b, a, mm, NULL); int m = 0; for (int i = 0; i < b->nspr; i++) if (mm[i] >= 0) m++; fprintf(stderr, "match: B=%d A=%d emparejados=%d%c", b->nspr, a->nspr, m, 10); } }
+    /* fondo: la ventana de A desplazada; lo que descubre sale de la ventana de B (que es la de A movida dx, dy) */
+    static uint32_t *plane; static size_t plane_n; int anyrgb = 0;                       /* plano de color real: ver machine_rgb_plane */
+    { size_t need = (size_t)W * SC_H * S; if (plane_n < need) { free(plane); plane = (uint32_t *)malloc(need * 4); plane_n = need; } }
+    {                                                                    /* por filas: cada fila de origen se expande una vez a escala S (sin divisiones por pixel) y se copia desplazada */
+        static uint8_t exAi[SC_W * 16], exBi[SC_W * 16]; static uint32_t exAc[SC_W * 16], exBc[SC_W * 16];
+        int ayc = -1, byc = -1, hasrgb = a->has_rgb || b->has_rgb;
+        for (int Y = 0; Y < 192 * S; Y++) {
+            uint8_t *o = out + (size_t)Y * W; uint32_t *pp = plane + (size_t)Y * W;
+            int ay = Y + sy, by = ay - dy * S, X0 = 0;
+            int okA = ay >= 0 && ay < 192 * S, okB = by >= 0 && by < 192 * S;
+            if (okA && ay / S != ayc) { ayc = ay / S; expand_row(a, ayc, S, exAi, exAc); }
+            if (okB && by / S != byc) { byc = by / S; expand_row(b, byc, S, exBi, exBc); }
+            for (int X = 0; X < W; X++) {
+                int ax = X + sx;
+                if (okA && ax >= 0 && ax < W) { o[X] = exAi[ax]; if (hasrgb) pp[X] = exAc[ax]; }
+                else {
+                    int bx = ax - dx * S;
+                    if (okB && bx >= 0 && bx < W) { o[X] = exBi[bx]; if (hasrgb) pp[X] = exBc[bx]; } else { o[X] = 0; if (hasrgb) pp[X] = 0; }
+                }
+            }
+            (void)X0;
+        }
+        anyrgb = hasrgb;
+    }
+    machine_rgb_plane = anyrgb ? plane : NULL;
+    for (int Y = 192 * S; Y < 200 * S; Y++) { uint8_t *o = out + Y * W; for (int X = 0; X < W; X++) o[X] = main->bg[(Y / S) * SC_W + X / S]; }
+    sprite_pass(a, b, f, pa, camoff, S, out, NULL);
+    for (int Y = 0; Y < SC_H * S; Y++) { const uint8_t *h = main->hud + (size_t)(Y / S) * SC_W; uint8_t *o = out + (size_t)Y * W; for (int x = 0; x < SC_W; x++) if (h[x] != 0xFF) for (int k = 0; k < S; k++) o[x * S + k] = h[x]; }
+}
+
+
+/* ------------------------------------------------------------------------------------------------ rotulo inferior (lineas 192-199)
+ * El juego lo mueve en cada VBL (no en cada paso de logica), asi que se interpola aparte, con los fotogramas de cada VBL: se mide cuanto se desplazo entre dos VBL y se reparte */
+#define TK 5
+#define TKW 1400
+typedef struct { uint8_t px[8 * SC_W]; double t; int shift; uint8_t w[8 * TKW]; int wvw, ws; } TickRow;       /* w: el rotulo en el area ampliada (ancho wvw): lo que el juego pinta (sus 320 px, pegados a la derecha) y, a la izquierda, lo que ya salio de ellos */
+static TickRow tk[TK]; static int tk_n;
+const uint8_t *machine_line_indices(int y);
+/* paleta por linea de los ultimos VBL (raster de colores de las ventanas): el presentador muestra el juego con 3 VBL de retraso, y con la paleta de "ahora" el raster se apagaba/movia 50 ms antes
+ * que la ventana a la que pertenece (se veia como un fallo del raster al caer) */
+#define PR 8
+static struct { double t; uint16_t pal[SC_H][16]; } palring[PR]; static int pr_n;
+void scene_ticker_push(double t)
+{
+    { int k = pr_n % PR; palring[k].t = t; machine_get_line_pal(palring[k].pal); pr_n++; }
+    TickRow n; n.t = t; n.shift = 0; long best_sad = 0;
+    for (int y = 0; y < 8; y++) memcpy(n.px + y * SC_W, machine_line_indices(192 + y), SC_W);
+    if (tk_n) {                                                       /* desplazamiento horizontal respecto al anterior: n(x) = prev(x + s) */
+        const TickRow *p = &tk[tk_n - 1];
+        long best = -1; int bs = 0;
+        for (int k2 = 0; k2 < 25; k2++) {                                  /* en orden 0, 1, -1, 2, -2...: con el rotulo liso (todos los desplazamientos empatan) gana 0 */
+            int s = k2 ? ((k2 + 1) / 2) * (k2 & 1 ? 1 : -1) : 0;
+            long sad = 0; int cnt = 0;
+            for (int y = 0; y < 8; y++) for (int x = 16; x < SC_W - 16; x++) { int xs = x + s; if (xs < 0 || xs >= SC_W) continue; sad += n.px[y * SC_W + x] != p->px[y * SC_W + xs]; cnt++; }
+            if (best < 0 || sad < best) { best = sad; bs = s; }
+        }
+        n.shift = bs; best_sad = best;
+    }
+    n.wvw = 0; n.ws = 0;
+    if (host_wide_req && host_vw > 320 && host_vw <= TKW) {                 /* el texto entra por el borde derecho de la ventana y sale por el izquierdo: la tira ancha se desplaza como el rotulo y a la derecha se escribe lo que pinta el juego */
+        int vw = host_vw, ex = vw - 320; n.wvw = vw;
+        const TickRow *p = tk_n && tk[tk_n - 1].wvw == vw ? &tk[tk_n - 1] : NULL;
+        static int drain, last_shift;
+        if (n.shift) { last_shift = n.shift; drain = ex / abs(n.shift) + 180; }                 /* con solo la linea lisa a la vista el desplazamiento no se puede medir (todos empatan): se sigue con el ultimo durante 3 s */
+        int hs = n.shift ? n.shift : (drain > 0 ? last_shift : 0);                 /* el texto que ya salio de los 320 px sigue su camino hasta el borde izquierdo aunque el juego haya dejado de moverlo */
+        if (!n.shift && drain > 0) drain--;
+        n.ws = hs;
+        int fresh = !p || best_sad > 460;                                           /* sin historia o rotulo repintado (ninguna posicion encaja): la tira es la del juego con su borde izquierdo repetido; con el rotulo quieto se conserva lo que ya salio (repetir el borde alargaba las lineas) */
+        for (int y = 0; y < 8; y++) {
+            uint8_t *o = n.w + y * TKW;
+            for (int x = 0; x < ex; x++) { int xs = x + hs; o[x] = fresh ? n.px[y * SC_W] : p->w[y * TKW + (xs < 0 ? 0 : xs >= vw ? vw - 1 : xs)]; }
+            memcpy(o + ex, n.px + y * SC_W, SC_W);
+        }
+    }
+    if (tk_n == TK) { memmove(tk, tk + 1, (TK - 1) * sizeof tk[0]); tk_n--; }
+    tk[tk_n++] = n;
+}
+/* escribe las 8 lineas del rotulo para el instante tt en out (escala S) */
+static void ticker_rows_ex(double tt, int S, uint8_t *out, int yoff)
+{
+    int W = SC_W * S;
+    if (tk_n < 1) return;
+    int k = tk_n - 1;
+    while (k > 0 && tk[k].t > tt) k--;
+    const TickRow *a = &tk[k], *b = k + 1 < tk_n ? &tk[k + 1] : NULL;
+    double f = 0; int sh = 0;
+    if (b && b->t - a->t < 0.1 && b->t > a->t) { f = (tt - a->t) / (b->t - a->t); if (f < 0) f = 0; if (f > 1) f = 1; sh = b->shift; }
+    int sx = rnd(f * sh * S);
+    for (int Y = 0; Y < 8 * S; Y++) {
+        uint8_t *o = out + (size_t)(yoff + Y) * W;
+        for (int X = 0; X < W; X++) {
+            int ax = X + sx;
+            if (ax >= 0 && ax < W) o[X] = a->px[(Y / S) * SC_W + ax / S];
+            else {
+                int bx = ax - sh * S;
+                o[X] = (b && bx >= 0 && bx < W) ? b->px[(Y / S) * SC_W + bx / S] : a->px[(Y / S) * SC_W + (X < W / 2 ? 0 : SC_W - 1)];
+            }
+        }
+    }
+}
+
+static void ticker_rows(double tt, int S, uint8_t *out) { ticker_rows_ex(tt, S, out, 192 * S); }
+/* el rotulo del area ampliada (vw x S de ancho, 8 S de alto): como ticker_rows_ex pero con las tiras anchas */
+static void ticker_rows_wide(double tt, int S, uint8_t *out, int vw)
+{
+    int W = vw * S;
+    if (tk_n < 1) return;
+    int k = tk_n - 1;
+    while (k > 0 && tk[k].t > tt) k--;
+    const TickRow *a = &tk[k], *b = k + 1 < tk_n ? &tk[k + 1] : NULL;
+    if (a->wvw != vw) { for (int Y = 0; Y < 8 * S; Y++) for (int X = 0; X < W; X++) { int ax = X / S - (vw - 320) / 2; out[(size_t)Y * W + X] = a->px[(Y / S) * SC_W + (ax < 0 ? 0 : ax >= SC_W ? SC_W - 1 : ax)]; } return; }
+    double f = 0; int sh = 0;
+    if (b && b->wvw == vw && b->t - a->t < 0.1 && b->t > a->t) { f = (tt - a->t) / (b->t - a->t); if (f < 0) f = 0; if (f > 1) f = 1; sh = b->ws; }
+    int sx = rnd(f * sh * S);
+    { static int tl = -1; if (tl < 0) tl = getenv("GODS_TICKLOG2") != NULL; if (tl && sh) fprintf(stderr, "rotulo tt=%.4f a.t=%.4f b.t=%.4f ws=%d f=%.3f sx=%d (S=%d)%c", tt, a->t, b->t, sh, f, sx, S, 10); }
+    for (int Y = 0; Y < 8 * S; Y++) {
+        uint8_t *o = out + (size_t)Y * W; const uint8_t *ra = a->w + (Y / S) * TKW, *rb = b && b->wvw == vw ? b->w + (Y / S) * TKW : NULL;
+        for (int X = 0; X < W; X++) {
+            int ax = X + sx;
+            if (ax >= 0 && ax < W) o[X] = ra[ax / S];
+            else { int bx = ax - sh * S; o[X] = (rb && bx >= 0 && bx < W) ? rb[bx / S] : ra[X < W / 2 ? 0 : vw - 1]; }
+        }
+    }
+}
+
+static void tick_crop(uint8_t *out, int S, int vw, int pvw)
+{
+    if (pvw >= vw) return;                                                  /* lienzo mas pequeno que la ventana logica (zoom hacia 1x): el rotulo es la parte derecha de la tira */
+    for (int Y = 0; Y < 8 * S; Y++) memmove(out + (size_t)Y * pvw * S, out + (size_t)Y * vw * S + (size_t)(vw - pvw) * S, (size_t)pvw * S);
+}
+
+/* la paleta por linea que corresponde a la imagen de td (anillo de paletas) */
+static void pal_select(double td)
+{
+    machine_pal_override = NULL;
+    if (pr_n > 0 && !getenv("GODS_NOPALLAG")) {                           /* la paleta del fotograma que termino en td + 1 VBL (el que se veria con la imagen de td) */
+        int best = -1; double bt = -1;
+        for (int i = 0; i < PR && i < pr_n; i++) if (palring[i].t <= td + scene_frame_dur + 1e-6 && palring[i].t > bt) { bt = palring[i].t; best = i; }
+        if (best >= 0 && td + scene_frame_dur - bt < 0.1) machine_pal_override = palring[best].pal;
+    }
+}
+static int scene_present_in(double td, int scale, uint8_t *out)
+{
+    pal_select(td);
+    int plog = getenv("GODS_PRESLOG") != NULL;
+    if (nclosed < 1) { if (plog) fprintf(stderr, "P td=%.3f sin escenas%c", td, 10); return 0; }
+    int k = -1;                                                        /* la escena mas reciente con t <= td */
+    for (int q = 0; q < nclosed; q++) if (S[closed[q]].t <= td) k = q;
+    if (k < 0) { if (plog) fprintf(stderr, "P td=%.3f ninguna escena anterior%c", td, 10); return 0; }
+    const Scene *a = &S[closed[k]], *b = NULL;
+    if (k + 1 < nclosed && S[closed[k + 1]].t - a->t <= 0.15) b = &S[closed[k + 1]];
+    double f = 0;
+    if (b) f = (td - a->t) / (b->t - a->t);
+    else if (td - a->t > 0.5 * 3 * scene_frame_dur && !(host_wide_mode == 0 && scene_page_unchanged())) { if (plog) fprintf(stderr, "P td=%.3f RAW (ultima escena t=%.3f cam=%d hero=%d)%c", td, a->t, a->cx, a->hx, 10); return 0; }           /* el juego dejo el bucle de nivel: se vuelve a la imagen del propio juego */
+    if (getenv("GODS_INTERPLOG")) fprintf(stderr, "td=%.4f tA=%.4f tB=%.4f f=%.2f%c", td, a->t, b ? b->t : 0.0, f, 10);
+    if (plog) fprintf(stderr, "P td=%.3f escena a=%.3f cam=%d b=%s%d f=%.2f%c", td, a->t, a->cx, b ? "" : "-", b ? b->cx : 0, f, 10);
+    scene_interp2(a, b ? b : a, f, scale, out, k > 0 ? &S[closed[k - 1]] : NULL);
+    ticker_rows(td + 2.0 * scene_frame_dur, scale, out);
+    return 1;
+}
+int scene_present(double td, int scale, uint8_t *out)
+{
+    int r = scene_present_in(td, scale, out);
+    /* imagen del propio juego: con la paleta del historial elegida para td (pal_select), como las escenas; con la de ahora el brillo saltaba en los fundidos al alternar escena e imagen del juego */
+    return r;
+}
+
+/* ------------------------------------------------------------------------------------------------ area ampliada (GPU)
+ * Lo mismo que scene_present_in / scene_interp2 pero sin pintar: devuelve en pl lo que hay que componer (el mapa de la escena a desplazado, los sprites y su posicion, el marcador de la escena dominante y las
+ * filas del rotulo). El fondo sale de los ids del mapa que se anotaron en cada paso (c->ids) y no de la pagina del juego, que solo tiene 320 px de ancho. */
+/* El juego sale del bucle de nivel un rato (fundidos de entrada y salida, muerte, marcador de fin de area) pero lo que se ve sigue siendo su nivel: se compone el mapa ampliado con la camara con que el juego dibujo el fondo
+ * y encima la imagen del propio juego (320 x 192, anclada a la izquierda como en el nivel; la pone el anfitrion en pl->rawpx), sin las partes del marcador de la ultima escena, que se colocan en las esquinas. Solo si esa imagen es
+ * un nivel (coincide con el mapa de esa camara): si no (titulo, tienda, pantallas de imagen) se queda la imagen del juego en 4:3. */
+static Scene snap; static int snap_ok;
+/* 1 si lo que se ve (la imagen del propio juego) es el nivel: coincide en >= 40 % con el mapa dibujado con la camara con que el juego dibujo el fondo (o la de la RAM si no hay escenas) */
+int last_level_match;
+static int page_match(int cx, int cy)
+{
+    static uint8_t mine[320 * 192];
+    bg_render(mine, cx, cy);
+    long eq = 0, n = 0;
+    for (int y = 0; y < 192; y += 2) { const uint8_t *r = machine_line_indices(y); for (int x = 0; x < 320; x += 2) { n++; eq += r[x] == mine[y * 320 + x]; } }
+    return (int)(eq * 100 / n);
+}
+int scene_page_is_level(void)
+{
+    int w = rd16(0x352);
+    if (w < 1 || w > 4 || !rd32(0xE30)) return 0;
+    int cx = nclosed ? last_cx : (int16_t)rd16(0x4D6), cy = nclosed ? last_cy : (int16_t)rd16(0x4D8);
+    int m = page_match(cx, cy); page_cx = (int16_t)cx; page_cy = (int16_t)cy;
+    if (m * 100 < 40 * 100 && nclosed && old_ok && (old_cx != cx || old_cy != cy)) { int m2 = page_match(old_cx, old_cy); if (m2 > m) { m = m2; page_cx = old_cx; page_cy = old_cy; } }
+    last_level_match = m;
+    { static int gl = -1; if (gl < 0) gl = getenv("GODS_GATELOG") != NULL; if (gl) fprintf(stderr, "coincidencia con el mapa: %d %% (camara %d,%d; anterior %d,%d ok=%d; elegida %d,%d; RAM %d,%d)%c", last_level_match, cx, cy, old_cx, old_cy, old_ok, page_cx, page_cy, (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), 10); }
+    return m >= 40;
+}
+static uint8_t lvl_page[320 * 192]; static int lvl_page_ok;
+void scene_snapshot_page(void)                                                   /* la imagen del juego en el ultimo paso de nivel (para saber que dibuja la pantalla de puntuacion encima) */
+{
+    for (int y = 0; y < 192; y++) memcpy(lvl_page + y * 320, machine_line_indices(y), 320);
+    lvl_page_ok = 1;
+}
+int scene_page_unchanged(void)                                                   /* la imagen del juego sigue siendo la del ultimo paso de nivel (fundido de salida de una puerta: la RAM ya tiene otra camara y otro mapa, pero lo que se ve es lo de antes) */
+{
+    if (!lvl_page_ok) return 0;
+    long eq = 0, n = 0;
+    for (int y = 0; y < 192; y += 2) { const uint8_t *r = machine_line_indices(y); for (int x = 0; x < 320; x += 2) { n++; eq += r[x] == lvl_page[y * 320 + x]; } }
+    return eq * 100 >= n * 97;
+}
+static int wide_raw_level(double td, int Sc, WidePlan *pl, const Scene *a)
+{
+    if (!snap_ok) { snap.ids = (uint8_t *)calloc(WG_MAXCOLS * WG_MAXROWS, 1); snap.skin_kind = (uint8_t *)calloc(WG_MAXCOLS * WG_MAXROWS, 1); snap.skin_tile = (uint8_t *)calloc(WG_MAXCOLS * WG_MAXROWS, 1); memset(snap.hud, 0xFF, sizeof snap.hud); snap_ok = 1; }
+    if (!pl || !scene_page_is_level()) return 0;
+    int cx = page_cx, cy = page_cy;                                              /* la camara de la imagen (scene_page_is_level); sin escenas (justo tras cargar una partida) la camara es la de la RAM */
+    { static int dl = -1; if (dl < 0) dl = getenv("GODS_PRESWR") != NULL; if (dl) fprintf(stderr, "[f%llu] nivel en bruto: camara %d,%d (ultima escena %d,%d, RAM %d,%d, oculta %d,%d)%c", (unsigned long long)frame_count, cx, cy, last_cx, last_cy, (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), (int16_t)rd16(0x3FFF20), (int16_t)rd16(0x3FFF22), 10); }
+    int vcx = (int16_t)rd16(0x4D6), vcy = (int16_t)rd16(0x4D8);                  /* el mapa ampliado se dibuja con la camara ampliada de ahora; la imagen del juego (320 x 192, dibujada con la camara cx, cy: en los fundidos tras morir o cambiar de zona puede ser la de 1x) va donde esta en el mundo respecto a ella */
+    if (cx - vcx <= -320 || cx - vcx >= host_vw || cy - vcy <= -192 || cy - vcy >= host_vh) { vcx = cx; vcy = cy; }   /* la camara de la RAM ya es la de otra zona (el heroe cruza una puerta y se mueve antes de que el juego redibuje): la imagen del juego, que sigue siendo la de antes, quedaria fuera de la ventana; el mapa se dibuja con la camara de esa imagen (el fundido de salida se ve en la zona de origen) */
+    snap.cx = vcx; snap.cy = vcy; snap.t = td; snap.frame = 0;
+    capture_ids(&snap);
+    snap.nspr = 0; snap.hudn = 0;
+    const Scene *m = &snap;
+    if (a && td - a->t < 6.0 && !host_score_screen) m = a;                      /* el marcador de la ultima escena (si es reciente) va a sus zonas y se tapa en la imagen del juego (en la pantalla de puntuacion el marcador va dentro de la imagen del juego) */
+    static uint8_t fg[320 * 192];
+    pl->fg = NULL;
+    if (host_score_screen) {                                                    /* pantalla de puntuacion: solo lo que el juego dibuja encima del nivel (texto, iconos, marcador) = lo que no coincide con el mapa dibujado con la camara del fondo */
+        static uint8_t mine[320 * 192];
+        { extern int bg_no_extra; bg_no_extra = 1; bg_render(mine, cx, cy); bg_no_extra = 0; }          /* el fondo tal como lo dibuja el juego (en las casillas sin grafico, su basura): lo que difiere de el es lo que la puntuacion dibuja encima */
+        static uint8_t tmp[320 * 192], inr[320 * 192]; memset(inr, 0, sizeof inr);          /* zona de lo que dibuja la puntuacion: rectangulos de sus primitivas de dibujo */
+        for (int k = 0; k < sc_n; k++) for (int y = sc_r[k].y; y < sc_r[k].y + sc_r[k].h; y++) for (int x = sc_r[k].x; x < sc_r[k].x + sc_r[k].w; x++) if (y >= 0 && y < 192 && x >= 0 && x < 320) inr[y * 320 + x] = 1;
+        for (int k = 0; k < 3; k++) for (int y = 60 + 24 * k; y < 84 + 24 * k; y++) for (int x = 48; x < 72; x++) inr[y * 320 + x] = 1;          /* los tres iconos (vidas, llaves, pociones): los copia el juego de una vez, sin pasar por las primitivas de sprites; su sitio en la pantalla de puntuacion es fijo (24 x 24 desde x = 48, y = 60) */
+        for (int y = 0; y < 192; y++) {                                       /* dentro de esas zonas, lo que no es el fondo que dibuja el juego, mas las zonas del marcador de la ultima escena (vidas, pocion, puntos) */
+            const uint8_t *r = machine_line_indices(y);
+            for (int x = 0; x < 320; x++) fg[y * 320 + x] = (inr[y * 320 + x] && r[x] != mine[y * 320 + x] && (!lvl_page_ok || r[x] != lvl_page[y * 320 + x])) || (a && a->hud[y * SC_W + x] != 0xFF);
+        }
+        for (int pass = 0; pass < 2; pass++) {                                /* cierre de 1 pixel (dilatar y luego erosionar): tapa los pixeles del texto que casualmente coinciden con el fondo */
+            for (int y = 0; y < 192; y++) for (int x = 0; x < 320; x++) {
+                int any = 0, all = 1;
+                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int yy = y + dy, xx = x + dx, f = yy >= 0 && yy < 192 && xx >= 0 && xx < 320 ? fg[yy * 320 + xx] : pass; any |= f; all &= f; }
+                tmp[y * 320 + x] = (uint8_t)(pass == 0 ? any : all);
+            }
+            memcpy(fg, tmp, sizeof tmp);
+        }
+        pl->fg = fg;
+        { static int sd = -1, done, cnt; if (sd < 0) sd = getenv("GODS_SCOREDUMP") != NULL; if (sd && !done && ++cnt == 100) { done = 1; FILE *f = fopen("scoredump.bin", "wb"); if (f) { fwrite(lvl_page, 1, sizeof lvl_page, f); for (int y = 0; y < 192; y++) fwrite(machine_line_indices(y), 1, 320, f); fwrite(mine, 1, sizeof mine, f); fwrite(fg, 1, sizeof fg, f); fclose(f); } } }
+    }
+    pl->S = Sc; pl->bg = &snap; pl->bgx = (snap.ids_c0 * 32 - snap.cx) * Sc; pl->bgy = (snap.ids_r0 * 16 - snap.cy) * Sc;
+    pl->rox = cx - vcx; pl->roy = cy - vcy;
+    pl->main = m; pl->items.n = 0; pl->raw = 1; pl->rawpx = NULL; pl->score = host_score_screen;
+    static uint8_t *tick; static int tick_cap; int vw = host_vw;
+    if (tick_cap < vw * Sc * 8 * Sc) { free(tick); tick_cap = vw * Sc * 8 * Sc; tick = (uint8_t *)malloc(tick_cap); }
+    ticker_rows_wide(td + 2.0 * scene_frame_dur, Sc, tick, vw); { int pvw = host_pvw > 0 && host_pvw < vw ? host_pvw : vw; tick_crop(tick, Sc, vw, pvw); pl->tickw = pvw; } pl->tick = tick;
+    return 2;
+}
+static double hold_t0 = -1, ramp_t0 = -1;                                      /* espera en negro tras una parada del bucle y fundido de entrada propio desde la primera escena nueva */
+static void pal_scale(double k)                                                /* la paleta de ahora (o la que se esta usando) con el brillo multiplicado por k (0..1) */
+{
+    static uint16_t live[SC_H][16], out[SC_H][16];
+    const uint16_t (*src)[16] = machine_pal_override;
+    if (!src) { machine_get_line_pal(live); src = live; }
+    for (int y = 0; y < SC_H; y++) for (int c = 0; c < 16; c++) {
+        uint16_t w = src[y][c], r = 0;
+        for (int sh = 0; sh <= 8; sh += 4) { int n = (w >> sh) & 15, l = ((n & 7) << 1) | (n >> 3); l = (int)(l * k + 0.5); r |= (uint16_t)((((l >> 1) & 7) | ((l & 1) << 3)) << sh); }
+        out[y][c] = r;
+    }
+    machine_pal_override = out;
+}
+extern int bg_tiles_hold(void);
+int scene_present_wide(double td, int Sc, WidePlan *pl)
+{
+    { static int nh; if (!bg_tiles_hold()) nh = 0; else if (++nh < 180) return -1; }          /* (como mucho 180 imagenes, ~3 s: por si el estado se quedase atascado)
+                                          /* el juego carga al guardian (usa los tiles y la paleta de borrador): se mantiene la ultima imagen */
+    pal_select(td);
+    static int plog = -1; if (plog < 0) plog = getenv("GODS_PRESLOG") != NULL;
+    if (nclosed < 1) { if (plog) fprintf(stderr, "W td=%.3f sin escenas%c", td, 10); machine_pal_override = NULL; return wide_raw_level(td, Sc, pl, NULL); }
+    int k = -1;
+    for (int q = 0; q < nclosed; q++) if (S_(closed[q])->t <= td) k = q;
+    if (k < 0) {                                                          /* la primera escena tras cargar o empezar un nivel llega unos pasos despues del primer fotograma: se muestra ya (en vez de la imagen del juego en 4:3) */
+        if (S_(closed[0])->t - td < 0.2) k = 0;
+        else { if (plog) fprintf(stderr, "W td=%.3f ninguna escena anterior%c", td, 10); machine_pal_override = NULL; return 0; }
+    }
+    if (k + 1 < nclosed && td - S_(closed[k])->t > 0.5 && S_(closed[k + 1])->t - td < 0.2) k++;          /* la escena anterior es de mucho antes (antes de la puntuacion, con la tabla de tiles de la otra parte) y la siguiente esta a punto: se usa ya la siguiente */
+    const Scene *a = S_(closed[k]), *b = NULL;
+    if (k + 1 < nclosed && S_(closed[k + 1])->t - a->t <= 0.15) b = S_(closed[k + 1]);
+    double f = 0;
+    if (b) f = (td - a->t) / (b->t - a->t);
+    else if ((a->w1x && host_wide_mode == 0) || (td - a->t > 0.5 * 3 * scene_frame_dur && !(host_wide_mode == 0 && scene_page_unchanged()))) {
+        if (plog) fprintf(stderr, "W td=%.3f RAW (ultima escena t=%.3f cam=%d)%c", td, a->t, a->cx, 10);
+        { extern int host_after_score; if (host_after_score) return -1; }          /* tras la puntuacion: la imagen del juego aun es la puntuacion (sin ampliar) o el cambio de tiles a medias; se mantiene la ultima imagen hasta la primera escena del nivel */
+        int r = wide_raw_level(td, Sc, pl, a);          /* paleta: la del historial para td (pal_select), como las escenas */
+        if (r == 2 && !host_score_screen && (a->w1x || abs(a->cx - (int16_t)rd16(0x4D6)) > 24 || abs(a->cy - (int16_t)rd16(0x4D8)) > 24)) { if (hold_t0 < 0) hold_t0 = a->t; if (td - hold_t0 < 2.0) pal_scale(0); }          /* el juego redibujo la pantalla (puerta, reaparicion) pero aun no ha reanudado el bucle: los objetos y enemigos de la zona ampliada no existen hasta su primer paso; se espera en negro a esa primera escena */
+        return r;
+    }
+    const Scene *pa = k > 0 ? S_(closed[k - 1]) : NULL; if (!b) b = a;
+    if (!a->ids_cols || !b->ids_cols || a->cap_w != host_vw || a->cap_h != host_vh || b->cap_w != host_vw || b->cap_h != host_vh) { machine_pal_override = NULL; return -1; }          /* escenas de antes de cambiar el tamano (o de 1x): aun no sirven para componer la imagen ampliada */
+    if (f < 0) f = 0; if (f > 1) f = 1;
+    int dx = b->cx - a->cx, dy = b->cy - a->cy;
+    double oa = 0, ob = 0;
+    if (scene_smooth_vert && b != a && near_other(a, b)) { ob = -dy / 2.0 * smw(dy); if (pa && near_other(pa, a)) oa = (pa->cy - a->cy) / 2.0 * smw(pa->cy - a->cy); }
+    double camoff = (1 - f) * oa + f * ob;
+    int jump = dx > 24 || dx < -24 || dy > 24 || dy < -24 || abs(b->hx - a->hx) > 48 || abs(b->hy - a->hy) > 48;
+    if (jump) { const Scene *m = f < 0.5 ? a : b; a = b = m; f = 0; pa = NULL; dx = dy = 0; camoff = 0; }
+    int sx = rnd(f * dx * Sc), sy = rnd((f * dy + camoff) * Sc);
+    if (plog) fprintf(stderr, "W td=%.3f escena a=%.3f cam=%d f=%.2f%c", td, a->t, a->cx, f, 10);
+    pl->raw = 0; pl->rawpx = NULL;
+    pl->S = Sc; pl->bg = a; pl->bgx = (a->ids_c0 * 32 - a->cx) * Sc - sx; pl->bgy = (a->ids_r0 * 16 - a->cy) * Sc - sy;
+    pl->main = f < 0.5 ? a : b;
+    pl->items.n = 0; sprite_pass(a, b, f, pa, camoff, Sc, NULL, &pl->items);
+    if (hold_t0 >= 0 && a->t > hold_t0 + 1e-6) { if (ramp_t0 < 0) ramp_t0 = td; hold_t0 = -1; }          /* primera escena nueva tras la espera: fundido de entrada de 12 fotogramas */
+    if (ramp_t0 >= 0) { double k = (td - ramp_t0) / (12 * scene_frame_dur); if (k >= 1) ramp_t0 = -1; else pal_scale(k < 0 ? 0 : k); }
+    static uint8_t *tick; static int tick_cap; int vw = host_vw;
+    if (tick_cap < vw * Sc * 8 * Sc) { free(tick); tick_cap = vw * Sc * 8 * Sc; tick = (uint8_t *)malloc(tick_cap); }
+    ticker_rows_wide(td + 2.0 * scene_frame_dur, Sc, tick, vw); { int pvw = host_pvw > 0 && host_pvw < vw ? host_pvw : vw; tick_crop(tick, Sc, vw, pvw); pl->tickw = pvw; } pl->tick = tick;
+    return 1;
+}
+void scene_wide_palette(uint32_t *out)
+{
+    static uint8_t idx[SC_W * SC_H]; static uint32_t col[SC_W * SC_H];
+    for (int y = 0; y < SC_H; y++) for (int x = 0; x < SC_W; x++) idx[y * SC_W + x] = (uint8_t)(x & 15);
+    machine_rgb_plane = NULL; machine_resolve_indexed(idx, 1, col);
+    for (int y = 0; y < SC_H; y++) for (int x = 0; x < 16; x++) out[y * 16 + x] = col[y * SC_W + x];
+}

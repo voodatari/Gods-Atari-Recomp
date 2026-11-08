@@ -1,0 +1,326 @@
+/*
+ * widegl.c - composicion en GPU del area de juego ampliada (16:9, y mas adelante el zoom). Ruta aparte del presentador por CPU (scene.c, scene_interp2): solo se usa con la opcion de area ampliada.
+ *
+ * scene_present_wide() (scene.c) hace el calculo de la interpolacion (que escena, desplazamiento del mapa, posicion de cada sprite) y aqui solo se pinta, en una textura RGBA de (ancho S) x (200 S) que
+ * el dibujo final (video.c) usa como imagen de origen en lugar de la subida por CPU:
+ *   1. mapa: un cuadrilatero de 32 x 16 por casilla con el tile de la tabla del juego ($F1A) en un atlas de indices (R8);
+ *   2. sprites: cada escena decodifica sus graficos planares a indices (R8, 32 px de ancho, una banda por sprite); un cuadrilatero por sprite, el indice 0 es transparente (salvo el bloque opaco);
+ *   3. marcador (capa de indices de 320 x 200, 0xFF = nada) en dos mitades: la izquierda pegada al borde izquierdo y la derecha al derecho;
+ *   4. rotulo inferior (8 filas) centrado, con sus bordes extendidos a los lados.
+ * El color sale de la paleta de CADA LINEA (tabla de 16 x 200 que da scene_wide_palette), que es lo que hace el raster de colores de las ventanas: el fragmento sabe su linea de juego.
+ */
+#ifdef _WIN32
+#include <windows.h>
+#include <GL/gl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include "scene.h"
+#include "bgrender.h"
+#include "skin.h"
+
+typedef char GLchar_;
+typedef ptrdiff_t GLsizeiptr_;
+#define GL_FRAGMENT_SHADER 0x8B30
+#define GL_VERTEX_SHADER   0x8B31
+#define GL_COMPILE_STATUS  0x8B81
+#define GL_LINK_STATUS     0x8B82
+#define GL_FRAMEBUFFER     0x8D40
+#define GL_COLOR_ATTACHMENT0 0x8CE0
+#define GL_FRAMEBUFFER_COMPLETE 0x8CD5
+#define GL_TEXTURE0        0x84C0
+#define GL_TEXTURE1        0x84C1
+#define GL_R8              0x8229
+#define GL_RED             0x1903
+#define GL_CLAMP_TO_EDGE   0x812F
+#define GL_RGBA8           0x8058
+#define GL_BGRA            0x80E1
+#define GLFN(ret, name, args) typedef ret(APIENTRY *PFN_##name) args; static PFN_##name p_##name
+GLFN(GLuint, glCreateShader, (GLenum));
+GLFN(void, glShaderSource, (GLuint, GLsizei, const GLchar_ **, const GLint *));
+GLFN(void, glCompileShader, (GLuint));
+GLFN(void, glGetShaderiv, (GLuint, GLenum, GLint *));
+GLFN(void, glGetShaderInfoLog, (GLuint, GLsizei, GLsizei *, GLchar_ *));
+GLFN(GLuint, glCreateProgram, (void));
+GLFN(void, glAttachShader, (GLuint, GLuint));
+GLFN(void, glLinkProgram, (GLuint));
+GLFN(void, glGetProgramiv, (GLuint, GLenum, GLint *));
+GLFN(void, glGetProgramInfoLog, (GLuint, GLsizei, GLsizei *, GLchar_ *));
+GLFN(void, glUseProgram, (GLuint));
+GLFN(GLint, glGetUniformLocation, (GLuint, const GLchar_ *));
+GLFN(void, glUniform1i, (GLint, GLint));
+GLFN(void, glUniform1f, (GLint, GLfloat));
+GLFN(void, glUniform2f, (GLint, GLfloat, GLfloat));
+GLFN(void, glActiveTexture, (GLenum));
+GLFN(void, glGenFramebuffers, (GLsizei, GLuint *));
+GLFN(void, glBindFramebuffer, (GLenum, GLuint));
+GLFN(void, glFramebufferTexture2D, (GLenum, GLenum, GLenum, GLuint, GLint));
+GLFN(GLenum, glCheckFramebufferStatus, (GLenum));
+GLFN(void, glBindVertexArray, (GLuint));
+
+static const char *VS =
+    "#version 330 compatibility\n"
+    "uniform vec2 uView;\n"
+    "out vec2 vuv; out float vop;\n"
+    "void main() { vec2 p = gl_Vertex.xy / uView * 2.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); vuv = gl_MultiTexCoord0.xy; vop = gl_Color.r; }\n";
+/* uMode: 0 indices (el 0 es transparente salvo vop > 0.5), 1 capa del marcador (0xFF transparente), 2 indice constante uConst, 3 color directo (imagen del propio juego) */
+static const char *FS =
+    "#version 330 compatibility\n"
+    "uniform sampler2D uTex; uniform sampler2D uPal; uniform int uMode; uniform int uConst; uniform float uS; uniform float uVH; uniform float uOff;\n"
+    "in vec2 vuv; in float vop; out vec4 fragColor;\n"
+    "void main() {\n"
+    "  if (uMode == 3) { fragColor = vec4(texture(uTex, vuv).rgb, 1.0); return; }\n"
+    "  if (uMode == 4) { vec4 c = texture(uTex, vuv); if (c.a < 0.5) discard; fragColor = vec4(c.rgb, 1.0); return; }\n"
+    "  int idx = uConst;\n"
+    "  if (uMode < 2) { idx = int(texture(uTex, vuv).r * 255.0 + 0.5);\n"
+    "    if (uMode == 0 && idx == 0 && vop < 0.5) discard;\n"
+    "    if (uMode == 1 && idx >= 255) discard; }\n"
+    "  float yg = gl_FragCoord.y / uS;\n"
+    "  float ly = uOff < 0.0 ? floor(yg * 192.0 / uVH) : floor(yg - uOff);\n  int line = yg >= uVH ? int(yg - uVH + 192.0) : (ly < 0.0 || ly > 191.0) ? 0 : int(ly);\n"   /* paleta por linea del juego: uOff < 0 = la linea es la de la pantalla de 1x a la misma altura relativa (el degradado del raster abarca toda la ventana); si no, la fila menos uOff (el marcador, el suyo propio); el rotulo inferior usa las lineas 192-199 */
+    "  fragColor = vec4(texelFetch(uPal, ivec2(idx & 15, line), 0).rgb, 1.0);\n"
+    "}\n";
+
+extern int host_att_dy, host_wide_mode;                                                       /* camara original - camara actual (hostfns.c) */
+static GLuint prog, u_view, u_tex, u_pal, u_mode, u_const, u_s, u_vh, u_off;
+static GLuint fbo, fbo_tex; static int fbo_w, fbo_h;
+static GLuint tex_tiles, tex_pal, tex_hud, tex_tick, tex_raw, tex_sk_idx, tex_sk_rgb; static unsigned sk_gen = 0xFFFFFFFFu;
+#define NSLOT 8
+static struct { GLuint tex; const void *key; uint64_t frame; int h; int y0[SC_MAXSPR]; } slot[NSLOT]; static int slot_next;
+static uint8_t tile_cache[256][512]; static uint8_t tile_have[256];
+static int ready = -1;
+
+static GLuint compile(GLenum type, const char *src)
+{
+    GLuint s = p_glCreateShader(type); p_glShaderSource(s, 1, &src, NULL); p_glCompileShader(s);
+    GLint ok = 0; p_glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (!ok) { char log[1024]; p_glGetShaderInfoLog(s, sizeof log, NULL, log); fprintf(stderr, "widegl: shader: %s\n", log); return 0; }
+    return s;
+}
+static GLuint tex_new(int filter)
+{
+    GLuint t; glGenTextures(1, &t); glBindTexture(GL_TEXTURE_2D, t);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    return t;
+}
+
+static int max_tex = 2048;
+int widegl_max_tex(void) { return max_tex; }
+int widegl_init(void)
+{
+    if (ready >= 0) return ready;
+    ready = 0;
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+#define LOAD(n) do { p_##n = (PFN_##n)wglGetProcAddress(#n); if (!p_##n) return 0; } while (0)
+    LOAD(glCreateShader); LOAD(glShaderSource); LOAD(glCompileShader); LOAD(glGetShaderiv); LOAD(glGetShaderInfoLog); LOAD(glCreateProgram); LOAD(glAttachShader); LOAD(glLinkProgram);
+    LOAD(glGetProgramiv); LOAD(glGetProgramInfoLog); LOAD(glUseProgram); LOAD(glGetUniformLocation); LOAD(glUniform1i); LOAD(glUniform1f); LOAD(glUniform2f); LOAD(glActiveTexture);
+    LOAD(glGenFramebuffers); LOAD(glBindFramebuffer); LOAD(glFramebufferTexture2D); LOAD(glCheckFramebufferStatus); LOAD(glBindVertexArray);
+    GLuint v = compile(GL_VERTEX_SHADER, VS), f = compile(GL_FRAGMENT_SHADER, FS);
+    if (!v || !f) return 0;
+    prog = p_glCreateProgram(); p_glAttachShader(prog, v); p_glAttachShader(prog, f); p_glLinkProgram(prog);
+    GLint ok = 0; p_glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+    if (!ok) { char log[1024]; p_glGetProgramInfoLog(prog, sizeof log, NULL, log); fprintf(stderr, "widegl: enlace: %s\n", log); return 0; }
+    u_view = (GLuint)p_glGetUniformLocation(prog, "uView"); u_tex = (GLuint)p_glGetUniformLocation(prog, "uTex"); u_pal = (GLuint)p_glGetUniformLocation(prog, "uPal");
+    u_mode = (GLuint)p_glGetUniformLocation(prog, "uMode"); u_const = (GLuint)p_glGetUniformLocation(prog, "uConst"); u_s = (GLuint)p_glGetUniformLocation(prog, "uS"); u_vh = (GLuint)p_glGetUniformLocation(prog, "uVH"); u_off = (GLuint)p_glGetUniformLocation(prog, "uOff");
+    tex_tiles = tex_new(GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 32, 16 * 256, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
+    tex_pal = tex_new(GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 16, 200, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
+    tex_hud = tex_new(GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 320, 200, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
+    tex_tick = tex_new(GL_NEAREST); tex_raw = tex_new(GL_NEAREST);
+    tex_sk_idx = tex_new(GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 32, 16 * 256, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
+    tex_sk_rgb = tex_new(GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 32, 16 * 256, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
+    for (int i = 0; i < NSLOT; i++) { slot[i].tex = tex_new(GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 32, 8192, 0, GL_RED, GL_UNSIGNED_BYTE, NULL); }
+    p_glGenFramebuffers(1, &fbo);
+    { GLint mt = 0; glGetIntegerv(GL_MAX_TEXTURE_SIZE, &mt); max_tex = mt > 0 ? mt : 2048; }
+    ready = 1;
+    return 1;
+}
+
+static void fbo_size(int w, int h)
+{
+    if (fbo_w == w && fbo_h == h) return;
+    if (!fbo_tex) fbo_tex = tex_new(GL_NEAREST);
+    glBindTexture(GL_TEXTURE_2D, fbo_tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, fbo_tex, 0);
+    if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) fprintf(stderr, "widegl: framebuffer incompleto (%dx%d)\n", w, h);
+    fbo_w = w; fbo_h = h;
+}
+
+static void quad(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, float op)
+{
+    glColor3f(op, 0, 0);
+    glBegin(GL_QUADS);
+    glTexCoord2f(u0, v0); glVertex2f(x0, y0);
+    glTexCoord2f(u1, v0); glVertex2f(x1, y0);
+    glTexCoord2f(u1, v1); glVertex2f(x1, y1);
+    glTexCoord2f(u0, v1); glVertex2f(x0, y1);
+    glEnd();
+}
+static void tbind(int unit, GLuint t) { p_glActiveTexture(GL_TEXTURE0 + unit); glBindTexture(GL_TEXTURE_2D, t); }
+
+/* la banda de graficos de la escena: todos sus sprites decodificados a indices (32 de ancho) uno debajo de otro */
+static int sprite_slot(const Scene *sc)
+{
+    for (int i = 0; i < NSLOT; i++) if (slot[i].key == sc && slot[i].frame == sc->frame) return i;
+    int s = slot_next; slot_next = (slot_next + 1) % NSLOT;
+    static uint8_t buf[32 * 8192];
+    int y = 0;
+    for (int n = 0; n < sc->nspr; n++) {
+        const SprRec *r = &sc->spr[n];
+        slot[s].y0[n] = -1;
+        if (r->kind == 3 || y + (int)r->rows > 8192) continue;
+        const uint8_t *g = sc->pool + r->goff;
+        int bpr = r->kind == 2 ? 8 : 16, w = r->kind == 2 ? 16 : 32;
+        for (int row = 0; row < (int)r->rows; row++) {
+            const uint8_t *p = g + row * bpr; unsigned wd[8];
+            for (int k = 0; k < bpr / 2; k++) wd[k] = (unsigned)((p[2 * k] << 8) | p[2 * k + 1]);
+            uint8_t *o = buf + (size_t)(y + row) * 32;
+            for (int i = 0; i < w; i++) {
+                int half = i >> 4, b = 15 - (i & 15), base = half * 4;
+                o[i] = (uint8_t)(((wd[base] >> b) & 1) | (((wd[base + 1] >> b) & 1) << 1) | (((wd[base + 2] >> b) & 1) << 2) | (((wd[base + 3] >> b) & 1) << 3));
+            }
+        }
+        slot[s].y0[n] = y; y += r->rows;
+    }
+    slot[s].key = sc; slot[s].frame = sc->frame; slot[s].h = y;
+    glBindTexture(GL_TEXTURE_2D, slot[s].tex);
+    if (y) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 32, y, GL_RED, GL_UNSIGNED_BYTE, buf);
+    return s;
+}
+
+static void begin(int W, int H, int S, int vh)
+{
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    fbo_size(W, H);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, W, H);
+    glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_SCISSOR_TEST);
+    p_glBindVertexArray(0);
+    p_glUseProgram(prog);
+    p_glUniform2f((GLint)u_view, (float)W, (float)H); p_glUniform1i((GLint)u_tex, 0); p_glUniform1i((GLint)u_pal, 1); p_glUniform1f((GLint)u_s, (float)S); p_glUniform1f((GLint)u_vh, (float)vh); p_glUniform1f((GLint)u_off, 0.0f);
+    uint32_t pal[200 * 16]; scene_wide_palette(pal);
+    { static int pl_ = -1, cnt; if (pl_ < 0) pl_ = getenv("GODS_PALLOG") != NULL; if (pl_ && (cnt++ % 120) == 0) fprintf(stderr, "paleta color 1 por linea: 0=%06X 60=%06X 90=%06X 120=%06X 150=%06X 191=%06X (att_dy %d vh %d)\n", pal[1] & 0xFFFFFF, pal[60 * 16 + 1] & 0xFFFFFF, pal[90 * 16 + 1] & 0xFFFFFF, pal[120 * 16 + 1] & 0xFFFFFF, pal[150 * 16 + 1] & 0xFFFFFF, pal[191 * 16 + 1] & 0xFFFFFF, host_att_dy, vh); }
+    tbind(1, tex_pal); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 16, 200, GL_BGRA, GL_UNSIGNED_BYTE, pal);
+    p_glActiveTexture(GL_TEXTURE0);
+}
+
+/* pinta la imagen del plan (area ampliada, ancho logico vw) y devuelve la textura y su tamano */
+unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
+{
+    if (!widegl_init()) return 0;
+    int S = pl->S, W = vw * S, H = (vh + 8) * S;
+    begin(W, H, S, vh);
+    { static int old = -1; if (old < 0) old = getenv("GODS_OLDRASTER") != NULL; p_glUniform1f((GLint)u_off, old ? (pl->raw && !pl->score ? (float)pl->roy : (float)host_att_dy) : -1.0f); }          /* el degradado del raster (el color 1 cambia con la linea de pantalla: el cielo) abarca TODA la altura de la ventana, como en la pantalla de 1x; GODS_OLDRASTER=1: anclado a la ventana original, que dejaba plano casi todo y mostraba los tiles bajo ella con la ultima banda */
+    p_glUniform1i((GLint)u_mode, 2); p_glUniform1i((GLint)u_const, 0);
+    quad(0, 0, (float)W, (float)H, 0, 0, 1, 1, 0);                                   /* color 0 de la paleta de cada linea (lo que queda sin mapa) */
+    /* mapa */
+    const Scene *bg = pl->bg;
+    tbind(0, tex_tiles);
+    for (int r = 0; r < bg->ids_rows; r++) for (int c = 0; c < bg->ids_cols; c++) {
+        int id = bg->ids[r * WG_MAXCOLS + c];
+        if (!id) continue;
+        if (!tile_have[id] || (1)) {
+            uint8_t t[512]; bg_tile_indices((uint32_t)id, t);
+            if (!tile_have[id] || memcmp(t, tile_cache[id], 512)) { memcpy(tile_cache[id], t, 512); tile_have[id] = 1; glTexSubImage2D(GL_TEXTURE_2D, 0, 0, id * 16, 32, 16, GL_RED, GL_UNSIGNED_BYTE, t); }
+        }
+    }
+    glEnable(GL_SCISSOR_TEST); glScissor(0, 0, W, vh * S);
+    if (bg->skin_on && bg->skin_gen != sk_gen) {                                   /* la piel de tiles: sus tiles a la GPU (indices y color real) */
+        sk_gen = bg->skin_gen;
+        static uint32_t rgbbuf[32 * 16];
+        for (int id = 1; id < 256; id++) {
+            tbind(0, tex_sk_idx); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, id * 16, 32, 16, GL_RED, GL_UNSIGNED_BYTE, skin_wide_idx(id));
+            memcpy(rgbbuf, skin_wide_rgb(id), sizeof rgbbuf);
+            tbind(0, tex_sk_rgb); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, id * 16, 32, 16, GL_BGRA, GL_UNSIGNED_BYTE, rgbbuf);
+        }
+    }
+    for (int pass = 0; pass < 3; pass++) {                                           /* 0 tiles del juego, 1 tiles de la piel (indices), 2 tiles de la piel (color real) */
+        tbind(0, pass == 0 ? tex_tiles : pass == 1 ? tex_sk_idx : tex_sk_rgb);
+        p_glUniform1i((GLint)u_mode, pass == 2 ? 3 : 0);
+        for (int r = 0; r < bg->ids_rows; r++) for (int c = 0; c < bg->ids_cols; c++) {
+            int id = bg->ids[r * WG_MAXCOLS + c], kd = bg->skin_on ? bg->skin_kind[r * WG_MAXCOLS + c] : 0;
+            if (!id || (kd == 0) != (pass == 0) || (kd && kd != pass)) continue;
+            if (kd) id = bg->skin_tile[r * WG_MAXCOLS + c];
+            float x = (float)(pl->bgx + c * 32 * S), y = (float)(pl->bgy + r * 16 * S);
+            if (x >= W || y >= vh * S || x + 32 * S <= 0 || y + 16 * S <= 0) continue;
+            quad(x, y, x + 32 * S, y + 16 * S, 0, (float)(id * 16) / 4096.0f, 1, (float)(id * 16 + 16) / 4096.0f, 1);      /* los tiles son opacos (el indice 0 tambien se pinta) */
+        }
+    }
+    if (pl->raw && pl->rawpx) {                                                       /* fuera del bucle de nivel: la imagen del propio juego (320 x 192) sobre el mapa, sin las partes del marcador que se colocan en las esquinas */
+        static uint32_t *rb; static size_t rb_cap;
+        size_t n = (size_t)320 * S * 192 * S; if (rb_cap < n) { free(rb); rb = (uint32_t *)malloc(n * 4); rb_cap = n; }
+        const Scene *hm = pl->main;
+        for (int y = 0; y < 192 * S; y++) {
+            const uint8_t *h = hm->hud + (size_t)(y / S) * SC_W, *g = pl->fg ? pl->fg + (size_t)(y / S) * 320 : NULL; const uint32_t *src = pl->rawpx + (size_t)y * 320 * S; uint32_t *dst = rb + (size_t)y * 320 * S;
+            for (int x = 0; x < 320 * S; x++) dst[x] = g ? (g[x / S] ? src[x] | 0xFF000000u : 0u) : (hm->hudn && h[x / S] != 0xFF) ? 0u : (src[x] | 0xFF000000u);
+        }
+        tbind(0, tex_raw); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 320 * S, 192 * S, 0, GL_BGRA, GL_UNSIGNED_BYTE, rb);
+        p_glUniform1i((GLint)u_mode, 4);
+        if (pl->score) {                                                              /* pantalla de puntuacion: solo lo que dibuja el juego sobre el nivel (texto, iconos, marcador), con el tamano y el sitio que tendria a 1x: de alto, toda la ventana, y centrado */
+            float z = (float)vh / 192.0f, x0 = ((float)vw - 320.0f * z) * 0.5f * S;
+            quad(x0, 0, x0 + 320.0f * z * S, (float)vh * S, 0, 0, 1, 1, 0);
+        } else quad((float)(pl->rox * S), (float)(pl->roy * S), (float)((pl->rox + 320) * S), (float)((pl->roy + 192) * S), 0, 0, 1, 1, 0);
+    }
+    p_glUniform1i((GLint)u_mode, 0);
+    /* sprites */
+    const Scene *m = pl->main; int s = sprite_slot(m);
+    for (int n = 0; n < pl->items.n; n++) {
+        const SprRec *r = pl->items.it[n].spr; int idx = (int)(r - m->spr);
+        float x = (float)pl->items.it[n].xs, y = (float)pl->items.it[n].ys;
+        if (r->kind == 3) { p_glUniform1i((GLint)u_mode, 2); p_glUniform1i((GLint)u_const, 7); tbind(0, tex_tiles); quad(x, y, x + 2 * S, y + 2 * S, 0, 0, 1, 1, 0); p_glUniform1i((GLint)u_mode, 0); continue; }
+        if (idx < 0 || idx >= m->nspr || slot[s].y0[idx] < 0) continue;
+        int w = r->kind == 2 ? 16 : 32;
+        if (x >= W || y >= vh * S || x + w * S <= 0 || y + r->rows * S <= 0) continue;
+        tbind(0, slot[s].tex);
+        float v0 = (float)slot[s].y0[idx] / 8192.0f, v1 = (float)(slot[s].y0[idx] + r->rows) / 8192.0f;
+        quad(x, y, x + w * S, y + r->rows * S, 0, v0, (float)w / 32.0f, v1, r->kind == 1 ? 1.0f : 0.0f);
+    }
+    glDisable(GL_SCISSOR_TEST);
+    /* marcador: dos mitades (izquierda y derecha) */
+    tbind(0, tex_hud);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 320, 200, GL_RED, GL_UNSIGNED_BYTE, m->hud);
+    p_glUniform1i((GLint)u_mode, 1);
+    for (int n = 0; n < m->hudn; n++) {                                                               /* cada parte del marcador, pegada a la izquierda, al centro o a la derecha y arriba o abajo segun donde estaba: zonas x < 96, 96..224 (los 4 huecos del inventario) y >= 224 (la puntuacion) */
+        int x0 = m->hudc[n].x0, y0 = m->hudc[n].y0, x1 = m->hudc[n].x1, y1 = m->hudc[n].y1, cxm = (x0 + x1) / 2;
+        static const int zlo[3] = { 0, 96, 224 }, zhi[3] = { 96, 224, 320 };
+        int whole = cxm >= 136 && cxm <= 184;                                                          /* simetrico respecto al centro (inventario, mensajes): entero y centrado */
+        for (int z = 0; z < 3; z++) {
+            int a0 = whole ? x0 : (x0 > zlo[z] ? x0 : zlo[z]), a1 = whole ? x1 : (x1 < zhi[z] ? x1 : zhi[z]);
+            if (whole && z) break;
+            if (a0 >= a1) continue;
+            int ox = whole ? (vw - 320) / 2 : z == 0 ? 0 : z == 2 ? vw - 320 : (vw - 320) / 2, oy = (y0 + y1) / 2 < 96 ? 0 : vh - 192;
+            p_glUniform1f((GLint)u_off, (float)oy);
+            quad((float)((a0 + ox) * S), (float)((y0 + oy) * S), (float)((a1 + ox) * S), (float)((y1 + oy) * S), a0 / 320.0f, y0 / 200.0f, a1 / 320.0f, y1 / 200.0f, 0);
+        }
+    }
+    /* rotulo inferior, centrado y con los bordes extendidos */
+    tbind(0, tex_tick);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, pl->tickw * S, 8 * S, 0, GL_RED, GL_UNSIGNED_BYTE, pl->tick);
+    quad(0, (float)(vh * S), (float)W, (float)H, 0, 0, 1, 1, 0);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    p_glUseProgram(0);
+    *outw = W; *outh = H;
+    return fbo_tex;
+}
+
+/* la imagen del propio juego (320 S x 200 S, ARGB) centrada en el area ampliada (fuera del nivel: titulo, tienda, marcadores) */
+unsigned widegl_render_raw(const uint32_t *px, int S, int vw, int vh, int *outw, int *outh)
+{
+    if (!widegl_init()) return 0;
+    int W = vw * S, H = (vh + 8) * S;
+    begin(W, H, S, vh);
+    p_glUniform1i((GLint)u_mode, 2); p_glUniform1i((GLint)u_const, 0);
+    p_glUniform1i((GLint)u_mode, 3);
+    glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
+    tbind(0, tex_raw);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 320 * S, 200 * S, 0, GL_BGRA, GL_UNSIGNED_BYTE, px);
+    float x0 = (float)((vw - 320) / 2 * S), y0 = (float)((vh + 8 - 200) / 2 * S);
+    quad(x0, y0, x0 + 320.0f * S, y0 + 200.0f * S, 0, 0, 1, 1, 0);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    p_glUseProgram(0);
+    *outw = W; *outh = H;
+    return fbo_tex;
+}
+#endif
