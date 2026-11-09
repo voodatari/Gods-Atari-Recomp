@@ -266,17 +266,13 @@ void scene_flip(void)
     scene_active = 0;
 }
 /* area ampliada: los ids de tile del mapa de la ventana (columna y fila de partida una por delante de la camara: la imagen se desplaza hasta 24 px entre dos pasos) y, con piel, lo que dibuja cada casilla */
-extern const uint8_t *bg_extra_tile(uint32_t id);
 static void capture_ids(Scene *c)
 {
     c->ids_c0 = (c->cx >> 5) - 1; c->ids_r0 = (c->cy >> 4) - 1; c->cap_w = host_vw; c->cap_h = host_vh; c->w1x = !host_wide;            /* w1x: el paso se ejecuto con la ventana original (el gate estaba en modo 1x: la camara es la original, no la ampliada) */
     c->ids_cols = (host_vw + 24 + 64) / 32 + 2; c->ids_rows = (host_vh + 24 + 32) / 16 + 2;
     if (c->ids_cols > WG_MAXCOLS) c->ids_cols = WG_MAXCOLS;
     if (c->ids_rows > WG_MAXROWS) c->ids_rows = WG_MAXROWS;
-    extern int bg_tiles_loaded(void);
-    int ntiles = bg_tiles_loaded();                  /* $F58 = fin de los tiles cargados de este mundo y parte (95 o 96 tiles): los ids siguientes del mapa (habitaciones de la parte siguiente, cuadros, puertas) no tienen grafico cargado y el juego los dibuja con lo que haya en la RAM (basura que cambia con el scroll); aqui se dejan vacios */
-    if (ntiles < 32 || ntiles > 255) ntiles = 256;
-    for (int r = 0; r < c->ids_rows; r++) for (int q = 0; q < c->ids_cols; q++) { int id = bg_map_id(c->ids_c0 + q, c->ids_r0 + r); c->ids[r * WG_MAXCOLS + q] = (uint8_t)(id >= ntiles && !bg_extra_tile((uint32_t)id) ? 0 : id); }
+    for (int r = 0; r < c->ids_rows; r++) for (int q = 0; q < c->ids_cols; q++) c->ids[r * WG_MAXCOLS + q] = (uint8_t)bg_map_id(c->ids_c0 + q, c->ids_r0 + r);      /* mapa del mundo (bgrender.c): parte * 128 + id; los ids sin grafico salen vacios */
     c->skin_on = 0;
     if (skin_mode || skin_map) {
         unsigned gen = 0;

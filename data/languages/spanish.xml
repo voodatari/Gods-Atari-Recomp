@@ -273,7 +273,7 @@
   <string id="mark.saved">%d tiles apuntados en tiles_marcados.txt</string>
   <string id="mark.g0">vacio</string>
   <string id="mark.g1">grafico cargado</string>
-  <string id="mark.g2">del catalogo</string>
+  <string id="mark.g2">de la otra parte</string>
   <string id="mark.g3">SIN GRAFICO</string>
   <string id="ctl.key.quick_grenade">Granada rápida</string>
   <string id="ctl.key.quick_grenade.hint">Cambia a las granadas y vuelve. Sin asignar por defecto.</string>

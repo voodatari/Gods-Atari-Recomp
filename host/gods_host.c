@@ -850,6 +850,7 @@ static void mark_update(const PadRead *pr, int npads, double now)
     { static const char *tp = NULL; static int ti, tn, tk; static char buf[400]; static int tinit;
       if (!tinit) { tinit = 1; const char *e = getenv("GODS_MARKPOS"); if (e) { snprintf(buf, sizeof buf, "%s", e); tp = buf; } }        /* prueba: GODS_MARKPOS="x,y;x,y" (o "v:dx,dy" para desplazar la vista en pixeles): cada 4 vueltas se ejecuta el siguiente paso; al acabar la lista sale */
       if (tp && (tk++ % 4) == 3) { int x, y, k = 0; const char *q = tp; while (*q && k < ti) { q = strchr(q, ';'); if (!q) break; q++; k++; }
+          if (tk > 4 && getenv("GODS_SHOTDIR")) { char pth[900]; snprintf(pth, sizeof pth, "%s/m%02d.png", getenv("GODS_SHOTDIR"), ti); video_screenshot(pth); }      /* prueba: captura de la vista antes de cada paso (m00 = la primera) */
           if (q && *q && !strncmp(q, "v:", 2) && sscanf(q + 2, "%d,%d", &x, &y) == 2) { view_x += x; view_y += y; mark_clamp_view(); mark_rev++; ti++; }
           else if (q && *q && sscanf(q, "%d,%d", &x, &y) == 2) { mark_center = 0; mark_put_cursor_at_window(x, y); mark_toggle_at(mark_col, mark_row); ti++; }
           else if (++tn == 3) { mark_leave(); return; } } }

@@ -273,7 +273,7 @@
   <string id="mark.saved">%d tiles recorded in tiles_marcados.txt</string>
   <string id="mark.g0">empty</string>
   <string id="mark.g1">graphic loaded</string>
-  <string id="mark.g2">from catalogue</string>
+  <string id="mark.g2">from the other part</string>
   <string id="mark.g3">NO GRAPHIC</string>
   <string id="ctl.key.quick_grenade">Quick grenade</string>
   <string id="ctl.key.quick_grenade.hint">Switches to the grenades and back. Not assigned by default.</string>
