@@ -273,7 +273,8 @@ static void capture_ids(Scene *c)
     c->ids_cols = (host_vw + 24 + 64) / 32 + 2; c->ids_rows = (host_vh + 24 + 32) / 16 + 2;
     if (c->ids_cols > WG_MAXCOLS) c->ids_cols = WG_MAXCOLS;
     if (c->ids_rows > WG_MAXROWS) c->ids_rows = WG_MAXROWS;
-    int ntiles = (int)(((int32_t)rd32(0xF58) - (int32_t)rd32(0xF1A)) / 0x580);                  /* $F58 = fin de los tiles cargados de este mundo y parte (95 o 96 tiles): los ids siguientes del mapa (habitaciones de la parte siguiente, cuadros, puertas) no tienen grafico cargado y el juego los dibuja con lo que haya en la RAM (basura que cambia con el scroll); aqui se dejan vacios */
+    extern int bg_tiles_loaded(void);
+    int ntiles = bg_tiles_loaded();                  /* $F58 = fin de los tiles cargados de este mundo y parte (95 o 96 tiles): los ids siguientes del mapa (habitaciones de la parte siguiente, cuadros, puertas) no tienen grafico cargado y el juego los dibuja con lo que haya en la RAM (basura que cambia con el scroll); aqui se dejan vacios */
     if (ntiles < 32 || ntiles > 255) ntiles = 256;
     for (int r = 0; r < c->ids_rows; r++) for (int q = 0; q < c->ids_cols; q++) { int id = bg_map_id(c->ids_c0 + q, c->ids_r0 + r); c->ids[r * WG_MAXCOLS + q] = (uint8_t)(id >= ntiles && !bg_extra_tile((uint32_t)id) ? 0 : id); }
     c->skin_on = 0;
@@ -763,6 +764,8 @@ static void pal_select(double td)
         if (best >= 0 && td + scene_frame_dur - bt < 0.1) machine_pal_override = palring[best].pal;
     }
 }
+static double mk_ox, mk_oy; static int mk_ok;                                  /* esquina superior izquierda de la ultima imagen presentada, en coordenadas del mundo (marcar tiles) */
+int scene_mark_origin(double *ox, double *oy) { if (!mk_ok) return 0; *ox = mk_ox; *oy = mk_oy; return 1; }
 static int scene_present_in(double td, int scale, uint8_t *out)
 {
     pal_select(td);
@@ -780,6 +783,7 @@ static int scene_present_in(double td, int scale, uint8_t *out)
     if (plog) fprintf(stderr, "P td=%.3f escena a=%.3f cam=%d b=%s%d f=%.2f%c", td, a->t, a->cx, b ? "" : "-", b ? b->cx : 0, f, 10);
     scene_interp2(a, b ? b : a, f, scale, out, k > 0 ? &S[closed[k - 1]] : NULL);
     ticker_rows(td + 2.0 * scene_frame_dur, scale, out);
+    mk_ox = a->cx + f * ((b ? b : a)->cx - a->cx); mk_oy = a->cy + f * ((b ? b : a)->cy - a->cy); mk_ok = 1;          /* esquina de la imagen en el mundo (marcar tiles) */
     return 1;
 }
 int scene_present(double td, int scale, uint8_t *out)
@@ -798,10 +802,11 @@ int scene_present(double td, int scale, uint8_t *out)
 static Scene snap; static int snap_ok;
 /* 1 si lo que se ve (la imagen del propio juego) es el nivel: coincide en >= 40 % con el mapa dibujado con la camara con que el juego dibujo el fondo (o la de la RAM si no hay escenas) */
 int last_level_match;
+extern void bg_view_set(int); extern int bg_view_old(void), bg_snap_differs(void);
 static int page_match(int cx, int cy)
 {
-    static uint8_t mine[320 * 192];
-    bg_render(mine, cx, cy);
+    static uint8_t mine[320 * 192]; extern int bg_no_extra;
+    bg_no_extra = 1; bg_render(mine, cx, cy); bg_no_extra = 0;                 /* el fondo tal como lo pinta el juego: sin el catalogo ni las casillas que toman el tile de otra parte */
     long eq = 0, n = 0;
     for (int y = 0; y < 192; y += 2) { const uint8_t *r = machine_line_indices(y); for (int x = 0; x < 320; x += 2) { n++; eq += r[x] == mine[y * 320 + x]; } }
     return (int)(eq * 100 / n);
@@ -812,7 +817,11 @@ int scene_page_is_level(void)
     if (w < 1 || w > 4 || !rd32(0xE30)) return 0;
     int cx = nclosed ? last_cx : (int16_t)rd16(0x4D6), cy = nclosed ? last_cy : (int16_t)rd16(0x4D8);
     int m = page_match(cx, cy); page_cx = (int16_t)cx; page_cy = (int16_t)cy;
-    if (m * 100 < 40 * 100 && nclosed && old_ok && (old_cx != cx || old_cy != cy)) { int m2 = page_match(old_cx, old_cy); if (m2 > m) { m = m2; page_cx = old_cx; page_cy = old_cy; } }
+    if (m < 40 && nclosed && old_ok && (old_cx != cx || old_cy != cy)) { int m2 = page_match(old_cx, old_cy); if (m2 > m) { m = m2; page_cx = old_cx; page_cy = old_cy; } }
+    if (m < 40) {                                                             /* no coincide con el nivel de la RAM: puede ser el nivel anterior (copia del ultimo paso) o al reves */
+        int was = bg_view_old(); bg_view_set(!was);
+        if (bg_view_old() != was) { int m3 = page_match(cx, cy); if (m3 > m && m3 >= 40) { m = m3; page_cx = (int16_t)cx; page_cy = (int16_t)cy; } else bg_view_set(was); }
+    }
     last_level_match = m;
     { static int gl = -1; if (gl < 0) gl = getenv("GODS_GATELOG") != NULL; if (gl) fprintf(stderr, "coincidencia con el mapa: %d %% (camara %d,%d; anterior %d,%d ok=%d; elegida %d,%d; RAM %d,%d)%c", last_level_match, cx, cy, old_cx, old_cy, old_ok, page_cx, page_cy, (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), 10); }
     return m >= 40;
@@ -874,6 +883,26 @@ static int wide_raw_level(double td, int Sc, WidePlan *pl, const Scene *a)
     ticker_rows_wide(td + 2.0 * scene_frame_dur, Sc, tick, vw); { int pvw = host_pvw > 0 && host_pvw < vw ? host_pvw : vw; tick_crop(tick, Sc, vw, pvw); pl->tickw = pvw; } pl->tick = tick;
     return 2;
 }
+
+/* Camara libre (modo marcar tiles): el mapa del nivel con la camara (cx, cy) en coordenadas del mundo, sin sprites ni marcador; lw = ancho logico del lienzo. Lo compone widegl_render. */
+int scene_free_view(int cx, int cy, int Sc, int lw, WidePlan *pl)
+{
+    if (!snap_ok) { snap.ids = (uint8_t *)calloc(WG_MAXCOLS * WG_MAXROWS, 1); snap.skin_kind = (uint8_t *)calloc(WG_MAXCOLS * WG_MAXROWS, 1); snap.skin_tile = (uint8_t *)calloc(WG_MAXCOLS * WG_MAXROWS, 1); memset(snap.hud, 0xFF, sizeof snap.hud); snap_ok = 1; }
+    if (!pl || !rd32(0xE30)) return 0;
+    bg_view_set(0);
+    if (cx < 0) cx = 0;
+    if (cy < 0) cy = 0;
+    snap.cx = (int16_t)cx; snap.cy = (int16_t)cy; snap.t = 0; snap.frame = 0;
+    capture_ids(&snap);
+    snap.nspr = 0; snap.hudn = 0;
+    pl->S = Sc; pl->bg = &snap; pl->bgx = (snap.ids_c0 * 32 - cx) * Sc; pl->bgy = (snap.ids_r0 * 16 - cy) * Sc;
+    pl->rox = pl->roy = 0; pl->main = &snap; pl->items.n = 0; pl->raw = 1; pl->rawpx = NULL; pl->score = 0; pl->fg = NULL;
+    static uint8_t *tick; static int tick_cap; int need = lw * Sc * 8 * Sc;
+    if (tick_cap < need) { free(tick); tick_cap = need; tick = (uint8_t *)malloc((size_t)tick_cap); }
+    memset(tick, 0, (size_t)need); pl->tick = tick; pl->tickw = lw;
+    mk_ox = cx; mk_oy = cy; mk_ok = 1;
+    return 1;
+}
 static double hold_t0 = -1, ramp_t0 = -1;                                      /* espera en negro tras una parada del bucle y fundido de entrada propio desde la primera escena nueva */
 static void pal_scale(double k)                                                /* la paleta de ahora (o la que se esta usando) con el brillo multiplicado por k (0..1) */
 {
@@ -888,7 +917,16 @@ static void pal_scale(double k)                                                /
     machine_pal_override = out;
 }
 extern int bg_tiles_hold(void);
+static int scene_present_wide_in(double td, int Sc, WidePlan *pl);
+extern int host_level_running(void);
 int scene_present_wide(double td, int Sc, WidePlan *pl)
+{
+    bg_view_set(!host_level_running() && bg_snap_differs());                  /* el bucle esta parado y la RAM ya es otro nivel: se dibuja el de la copia */
+    int r = scene_present_wide_in(td, Sc, pl);
+    if ((r == 1 || r == 2) && pl->bg && Sc > 0) { mk_ox = pl->bg->ids_c0 * 32.0 - pl->bgx / (double)Sc; mk_oy = pl->bg->ids_r0 * 16.0 - pl->bgy / (double)Sc; mk_ok = 1; }
+    return r;
+}
+static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
 {
     { static int nh; if (!bg_tiles_hold()) nh = 0; else if (++nh < 180) return -1; }          /* (como mucho 180 imagenes, ~3 s: por si el estado se quedase atascado)
                                           /* el juego carga al guardian (usa los tiles y la paleta de borrador): se mantiene la ultima imagen */

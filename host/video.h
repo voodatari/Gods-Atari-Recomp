@@ -43,6 +43,9 @@ void video_overlay(const uint8_t *rgba, int w, int h); /* NULL removes it */
 void video_rect(int *x, int *y, int *w, int *h);       /* rectangle of the image inside the window */
 void video_draw(void);                                 /* draws and presents (with vsync) */
 void video_size(int *w, int *h);
+int video_mouse(int *x, int *y, int *left);          /* cursor in the client area + left button; 0 if the window is not active or the cursor is outside */
+void video_show_cursor(int on);
+void video_logical(int *lw, int *lh);                 /* logical size of the shown image (without the 8 caption rows) */
 void video_set_fullscreen(int on);
 int video_is_fullscreen(void);
 void video_title(const char *t);

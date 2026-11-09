@@ -34,6 +34,7 @@ static const struct {
     {"key_wide", "ctl.key.wide", "ctl.key.wide.hint", VK_F9},
     {"key_zoomin", "ctl.key.zoom_in", "ctl.key.zoom_in.hint", VK_PRIOR},
     {"key_zoomout", "ctl.key.zoom_out", "ctl.key.zoom_out.hint", VK_NEXT},
+    {"key_mark", "ctl.key.mark", "ctl.key.mark.hint", VK_F4},
 };
 const char *key_act_label(int a) {
     return tr(KEY_ACTIONS[a].label);
@@ -303,6 +304,7 @@ static const struct {
     {"pad_wide", "ctl.pad.wide", "ctl.pad.wide.hint", 0},
     {"pad_zoomin", "ctl.pad.zoom_in", "ctl.pad.zoom_in.hint", 0},
     {"pad_zoomout", "ctl.pad.zoom_out", "ctl.pad.zoom_out.hint", 0},
+    {"pad_mark", "ctl.pad.mark", "ctl.pad.mark.hint", PB_LT},
 };
 const char *pad_act_label(int a) {
     return tr(PAD_ACTIONS[a].label);
@@ -497,6 +499,7 @@ int pads_read(PadRead out[2]) {
         if (pad_bind[PBA_WIDE] && (raw & pad_bind[PBA_WIDE])) out[idx].acts |= PA_WIDE;
         if (pad_bind[PBA_ZOOMIN] && (raw & pad_bind[PBA_ZOOMIN])) out[idx].acts |= PA_ZOOMIN;
         if (pad_bind[PBA_ZOOMOUT] && (raw & pad_bind[PBA_ZOOMOUT])) out[idx].acts |= PA_ZOOMOUT;
+        if (pad_bind[PBA_MARK] && (raw & pad_bind[PBA_MARK])) out[idx].acts |= PA_MARK;
         idx++;
     }
     return idx;

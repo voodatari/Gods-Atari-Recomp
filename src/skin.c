@@ -277,6 +277,38 @@ static void build_xlat(int skin, int world, int part, uint8_t *a2s, uint8_t *s2a
     }
 }
 
+/* Parte (0 = a, 1 = b) de los tiles que hay de verdad en la RAM, por el dibujo de la tabla de tiles; -1 si no se sabe. $3E4 no sirve durante el paso de una parte a otra: el juego lo cambia (pantalla de puntuacion
+ * del 1-2 al 1-3) mientras la RAM sigue con los tiles y el mapa de la parte anterior. Se calcula una vez por fotograma. */
+int skin_ram_part(void)
+{
+    static uint64_t last_f = ~0ull; static int last_p = -1, last_w = -1;
+    extern uint64_t frame_count;
+    int world = rd16(0x352);
+    if (frame_count == last_f && world == last_w) return last_p;
+    last_f = frame_count; last_w = world; last_p = -1;
+    uint32_t s32 = 0; const uint8_t *sd = tos_disk(1, &s32);
+    if (!sd || world < 1 || world > 4 || !rd32(0xF1A)) return -1;
+    static uint8_t pi1[40000]; int score[2] = { 0, 0 }; uint32_t base = rd32(0xF1A);
+    for (int p = 0; p < 2; p++) {
+        char nm[32]; snprintf(nm, sizeof nm, "cbits%d%c.pi1", world, p ? 'b' : 'a');
+        static int have_w[2] = { -1, -1 };                                                     /* hoja ya descomprimida de este mundo y parte */
+        static uint8_t sheet[2][40000];
+        if (have_w[p] != world) { if (load_file(sd, s32, nm, sheet[p], sizeof sheet[p]) < 32034) { have_w[p] = -1; continue; } have_w[p] = world; }
+        for (int id = 1; id <= 60; id++) {
+            uint8_t t[512]; decode_cell(sheet[p], id, t);
+            int same = 1, any = 0;
+            for (int y = 0; y < 16 && same; y++) for (int g = 0; g < 2 && same; g++) {
+                uint32_t a = base + (uint32_t)id * 0x580 + (uint32_t)y * 16 + (uint32_t)g * 8;
+                unsigned w0 = rd16(a), w1 = rd16(a + 2), w2 = rd16(a + 4), w3 = rd16(a + 6);
+                for (int i = 0; i < 16; i++) { int b = 15 - i; int v = (int)(((w0 >> b) & 1) | (((w1 >> b) & 1) << 1) | (((w2 >> b) & 1) << 2) | (((w3 >> b) & 1) << 3)); if (v != t[y * 32 + g * 16 + i]) { same = 0; break; } if (v) any = 1; }
+            }
+            if (same && any) score[p]++;
+        }
+    }
+    if (score[0] + score[1] < 5) return last_p = -1;
+    return last_p = score[1] > score[0];
+}
+
 static int load_all(int world, int part, int tiles_src, int map_src)
 {
     ld_world = world; ld_part = part; ld_tiles = tiles_src; ld_map = map_src; ld_ok = 0; g_status[0] = 0;
@@ -329,12 +361,50 @@ static void animated_scan(int cx, int cy, int ncols, int nrows)
     }
 }
 
+extern int bg_world(void), bg_use_snap(void), bg_part(void), bg_map_id_raw(int, int);
+/* EXPERIMENTO: casillas que toman el tile de la otra parte (cells_extra.bin, ver bgrender.c): su id virtual (>= 200) lleva en esta piel el grafico de esa parte */
+extern int bg_cell_override(int c, int r);
+extern int bg_override_list(int w, int pt, int *vid, int *idb, int *kind, int max);
+extern const uint8_t *bg_extra_tile(uint32_t id);
+static void override_tiles(int world, int part, int tiles_src, int map_src, TileSet *own)
+{
+    /* Las copias de tiles (ids virtuales unicos >= 200) de las dos partes del mundo: las escenas guardadas de la parte anterior siguen apuntando a ellas al cargar la siguiente, asi que se cargan todas */
+    static uint8_t st_k[64], st_i[64][32 * 16]; static uint32_t st_r[64][32 * 16]; static int st_v[64]; int ns = 0;
+    for (int pr = 0; pr < 2; pr++) {
+        int vid[64], idb[64], kind[64], n = bg_override_list(world, pr, vid, idb, kind, 64);
+        if (n <= 0) continue;
+        if (tiles_src > 0) {                                                                 /* graficos de la piel */
+            int needg = 0, needh = 0; for (int k = 0; k < n; k++) { if (kind[k] & 1) needh = 1; else needg = 1; }
+            for (int pass = 0; pass < 2; pass++) {
+                if (pass == 0 && !needg) continue;
+                if (pass == 1 && !needh) continue;
+                load_all(world, pass == 0 ? 1 - pr : pr, tiles_src, map_src);                /* G: el tile es de la otra parte (a2t da el de la piel que corresponde al id del Atari); H: es de la hoja Amiga de esta parte */
+                for (int k = 0; k < n && ns < 64; k++) {
+                    if ((kind[k] & 1) != pass) continue;
+                    int t = pass == 0 ? a2t[idb[k] & 255] : idb[k];
+                    if (t > 0 && t < 200 && ts_skin.kind[t] && vid[k] >= 200 && vid[k] < NTILE) { st_v[ns] = vid[k]; st_k[ns] = ts_skin.kind[t]; memcpy(st_i[ns], ts_skin.idx[t], 512); memcpy(st_r[ns], ts_skin.rgb[t], sizeof st_r[ns]);
+                        if ((kind[k] & 2) && ts_skin.kind[t] == 1) for (int q = 0; q < 512; q++) if (st_i[ns][q] == 1) st_i[ns][q] = 15;          /* variante oscura: el color 1 (raster) pasa a negro */
+                        ns++; }
+                }
+            }
+        } else {
+            for (int k = 0; k < n; k++) { if (vid[k] < 200 || vid[k] >= NTILE) continue; const uint8_t *g = bg_extra_tile((uint32_t)vid[k]); if (!g) continue; ts_atari.kind[vid[k]] = 1; memcpy(ts_atari.idx[vid[k]], g, 512); }
+        }
+    }
+    if (tiles_src > 0) {
+        load_all(world, part, tiles_src, map_src);
+        for (int k = 0; k < ns; k++) { ts_skin.kind[st_v[k]] = st_k[k]; memcpy(ts_skin.idx[st_v[k]], st_i[k], 512); memcpy(ts_skin.rgb[st_v[k]], st_r[k], sizeof st_r[k]); }
+    }
+    (void)own;
+}
+
 /* tile con que se dibuja la casilla (col, row) del mapa: 0 = el que ya dibujo el juego, 1 = tile de indices de ts, 2 = de color real; *oid = su id en ts */
 static int cell_resolve(const TileSet *ts, int tiles_src, int map_src, uint32_t mb, int col, int row, int *oid)
 {
     if (col < 0 || col >= 128 || row < 0 || row >= 128) return 0;
+    { int v = bg_cell_override(col, row); if (v >= 200 && v < NTILE && ts->kind[v]) { *oid = v; return ts->kind[v] == 2 ? 2 : 1; } }
     size_t pos = (size_t)row * 128 + (size_t)col;
-    int rm = rd8(mb + (uint32_t)pos), id;
+    int rm = bg_map_id_raw(col, row), id; (void)mb;
     if (map_src && map_skin_ok && pos < map_atari_n && pos < map_skin_n && rm == map_atari[pos]) {            /* casilla sin tocar: el id del mapa de la piel (en su numeracion) */
         int mid = map_skin[pos];
         id = map_src == tiles_src ? mid : (tiles_src ? a2t[m2a[mid]] : m2a[mid]);
@@ -356,16 +426,16 @@ static int skin_head(int cx, int cy, int ncols, int nrows, const TileSet **pts, 
     if (tiles_src < 0 || tiles_src >= nsk) tiles_src = 0;
     if (map_src < 0 || map_src >= nsk) map_src = 0;
     if (!tiles_src && !map_src) return 0;
-    int world = rd16(0x352);
+    int world = bg_world();
     if (world < 1 || world > 4) return 0;
     uint32_t s32 = 0; const uint8_t *sd = tos_disk(1, &s32);
     static int dp_world = -1, dp_flag = -1, dp_part, dp_n;                                  /* la deteccion se repite al cambiar de nivel/parte y de vez en cuando */
     int flag = rd16(0x3E4) ? 1 : 0;
     if (world != dp_world || flag != dp_flag || (++dp_n & 63) == 0) { dp_part = sd ? detect_part(sd, s32, world) : 0; dp_world = world; dp_flag = flag; }
-    int part = dp_part;
-    if (world != ld_world || part != ld_part || tiles_src != ld_tiles || map_src != ld_map) { load_all(world, part, tiles_src, map_src); load_gen++; }
+    int part = bg_use_snap() ? bg_part() : dp_part;                                         /* con la copia del nivel anterior, la parte de esa copia */
+    if (world != ld_world || part != ld_part || tiles_src != ld_tiles || map_src != ld_map) { load_all(world, part, tiles_src, map_src); if (ld_ok) override_tiles(world, part, tiles_src, map_src, NULL); load_gen++; }
     if (!ld_ok) return 0;
-    animated_scan(cx, cy, ncols, nrows);
+    if (!bg_use_snap()) animated_scan(cx, cy, ncols, nrows);
     *pts = tiles_src ? &ts_skin : &ts_atari; *ptiles = tiles_src; *pmap = map_src;
     return 1;
 }

@@ -13,7 +13,7 @@
 
 /* ---- redefinable keys. Each action has ONE key (Windows VK; 0 = unassigned). Left and right Ctrl count as the same
  * key (VK_CONTROL). */
-enum { KA_UP, KA_DOWN, KA_LEFT, KA_RIGHT, KA_FIRE, KA_FIRE2, KA_WNEXT, KA_WPREV, KA_ROCKET, KA_GRENADE, KA_WIDE, KA_ZOOMIN, KA_ZOOMOUT, KA_COUNT };
+enum { KA_UP, KA_DOWN, KA_LEFT, KA_RIGHT, KA_FIRE, KA_FIRE2, KA_WNEXT, KA_WPREV, KA_ROCKET, KA_GRENADE, KA_WIDE, KA_ZOOMIN, KA_ZOOMOUT, KA_MARK, KA_COUNT };
 extern int key_bind[KA_COUNT];
 /* id of the label and of the hint: for the menu, which translates them when it draws */
 const char *key_act_label_id(int a);
@@ -46,7 +46,7 @@ int kbd_joy_keys(int *vks);
 #define XB_Y     0x8000
 #define PB_LT    0x10000
 #define PB_RT    0x20000
-enum { PBA_FIRE, PBA_FIRE2, PBA_HOLD, PBA_WNEXT, PBA_WPREV, PBA_ROCKET, PBA_GRENADE, PBA_MENU, PBA_EXIT, PBA_WIDE, PBA_ZOOMIN, PBA_ZOOMOUT, PBA_COUNT };
+enum { PBA_FIRE, PBA_FIRE2, PBA_HOLD, PBA_WNEXT, PBA_WPREV, PBA_ROCKET, PBA_GRENADE, PBA_MENU, PBA_EXIT, PBA_WIDE, PBA_ZOOMIN, PBA_ZOOMOUT, PBA_MARK, PBA_COUNT };
 extern int pad_bind[PBA_COUNT];
 const char *pad_act_label_id(int a);
 const char *pad_act_label(int a);
@@ -65,7 +65,7 @@ void input_defaults(void); /* factory controls (keyboard and pad) */
 void input_cfg_load(void);
 void input_cfg_save(void);
 
-enum { PA_ROCKET = 1, PA_GRENADE = 2, PA_WBACK = 4, PA_MENU = 8, PA_EXIT = 16, PA_WIDE = 32, PA_ZOOMIN = 64, PA_ZOOMOUT = 128 };
+enum { PA_ROCKET = 1, PA_GRENADE = 2, PA_WBACK = 4, PA_MENU = 8, PA_EXIT = 16, PA_WIDE = 32, PA_ZOOMIN = 64, PA_ZOOMOUT = 128, PA_MARK = 256 };
 typedef struct PadRead {
     int st;
     int wnext;

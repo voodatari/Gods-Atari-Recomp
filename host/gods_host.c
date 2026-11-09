@@ -57,6 +57,7 @@ extern int host_force_raster;
 extern int host_rapid_fire, host_start_world, host_start_part, host_start_weapons, host_copy_punish, host_cheat_lives, host_cheat_energy, host_cheat_money;
 extern int skin_mode, skin_map;
 #include "../src/skin.h"
+#include "../src/tilemark.h"
 static int state_slot;
 static double pf_Test;                                                 /* periodo del refresco estimado (s) */
 int host_state_save(const char *path);
@@ -482,7 +483,7 @@ static void rec_play(void)                                            /* R3 */
 }
 
 /* ---- aviso breve en pantalla (guardar / cargar con F5 / F7): se dibuja con GDI en una capa RGBA sobre el juego ---- */
-static char toast_text[160]; static ULONGLONG toast_until; static int toast_shown;
+static char toast_text[160]; static ULONGLONG toast_until; static int toast_shown; static int toast_bottom;              /* toast_bottom: el aviso se dibuja abajo en vez de arriba */
 static void toast(const char *t) { snprintf(toast_text, sizeof toast_text, "%s", t); toast_until = GetTickCount64() + 2500; toast_shown = 0; }
 static uint8_t *toast_render(const char *t, int rw, int rh)
 {
@@ -502,7 +503,7 @@ static uint8_t *toast_render(const char *t, int rw, int rh)
     memset(px, 0, (size_t)bw * bh * 4);
     TextOutW(dc, 14, 7, wt, n);
     uint8_t *out = (uint8_t *)calloc((size_t)rw * rh, 4);
-    int ox = 16, oy = 16;
+    int ox = 16, oy = toast_bottom ? rh - bh - 16 : 16;
     for (int y = 0; y < bh && oy + y < rh; y++)
         for (int x = 0; x < bw && ox + x < rw; x++) {
             int v = px[(y * bw + x) * 4];
@@ -763,6 +764,149 @@ static void skin_cycle(void)
     char t[160]; snprintf(t, sizeof t, "%s: %s", tr("menu.skin_tiles"), skin_name(skin_mode)); toast(t); save_options();
 }
 
+
+/* ================================================================================================ marcar tiles raros (F4 / boton del mando)
+ * Pausa el juego y deja recorrer TODO el mapa del nivel (solo el mapa, sin enemigos ni objetos) con las flechas o la cruceta del mando, y apuntar casillas con el raton, Espacio / Enter o el boton de disparo;
+ * cada marca se anade a tiles_marcados.txt (mundo, parte, columna, fila, id, estado del grafico). Si no hay GPU para componer el mapa (mark_free = 0) se queda la ultima imagen y las flechas mueven el cursor de casilla en casilla. */
+extern int host_level_running(void);
+extern int scene_free_view(int cx, int cy, int Sc, int lw, WidePlan *pl);
+static int mark_mode, mark_free, mark_center = 1, mark_free_used, mark_col = 64, mark_row = 32, mark_lb, mark_mx = -1, mark_my = -1, mark_drawn_rw, mark_drawn_rh, mark_keys, mark_drawn_vx = -1, mark_drawn_vy = -1;
+static double view_x, view_y, mark_hold, mark_last_t; static unsigned mark_rev = 1, mark_drawn_rev;
+#define MARK_DIRS (J_UP | J_DOWN | J_LEFT | J_RIGHT)
+static const char *mark_path(void) { static char p[900]; snprintf(p, sizeof p, "%s/tiles_marcados.txt", app_dir()); return p; }
+static void mark_origin(double *ox, double *oy)                       /* esquina superior izquierda de lo que se ve, en coordenadas del mundo */
+{
+    if (mark_free) { *ox = floor(view_x); *oy = floor(view_y); return; }
+    if (!scene_mark_origin(ox, oy)) { *ox = 0; *oy = 0; }
+}
+static void mark_clamp_view(void)
+{
+    int lw = host_wide_req ? host_vw : 320, lh = host_wide_req ? host_vh : 192;
+    if (view_x > 4096 - lw) view_x = 4096 - lw; if (view_x < 0) view_x = 0;
+    if (view_y > 1024 - lh) view_y = 1024 - lh; if (view_y < 0) view_y = 0;
+}
+static int mark_win_to_world(int mx, int my, double *wx, double *wy)
+{
+    double ox, oy; int rx, ry, rw, rh, lw, lh;
+    mark_origin(&ox, &oy);
+    video_rect(&rx, &ry, &rw, &rh); video_logical(&lw, &lh);
+    if (mx < rx || my < ry || mx >= rx + rw || my >= ry + rh || rw < 1 || rh < 1) return 0;
+    *wx = ox + (mx - rx) * (double)lw / rw; *wy = oy + (my - ry) * (double)(lh + 8) / rh;
+    return *wy < oy + lh;
+}
+static void mark_set_cursor(int c, int r) { if (c != mark_col || r != mark_row) { mark_col = c; mark_row = r; mark_rev++; } }
+static void mark_put_cursor_at_window(int mx, int my)
+{
+    double wx, wy; int c, r, id, st;
+    if (mark_win_to_world(mx, my, &wx, &wy) && tm_probe(wx, wy, &c, &r, &id, &st)) mark_set_cursor(c, r);
+}
+static void mark_put_cursor_at_center(void)
+{
+    double ox, oy; int lw, lh, c, r, id, st;
+    mark_origin(&ox, &oy); video_logical(&lw, &lh);
+    if (tm_probe(ox + lw / 2.0, oy + lh / 2.0, &c, &r, &id, &st)) mark_set_cursor(c, r);
+}
+static void mark_toggle_at(int c, int r) { tm_toggle(c, r, mark_path()); mark_rev++; }
+static void mark_enter(void)
+{
+    double ox, oy; int lw, lh;
+    if (menu_open_flag || !host_in_engine() || !host_level_running() || !scene_mark_origin(&ox, &oy)) { toast(tr("mark.unavailable")); return; }
+    video_logical(&lw, &lh);
+    mark_free = !getenv("GODS_MARKNOFREE") && widegl_init();
+    view_x = ox; view_y = oy; mark_clamp_view();
+    mark_mode = 1; mark_center = 1; mark_keys = 0; mark_hold = 0; mark_last_t = 0; mark_mx = mark_my = -1; mark_lb = 0; mark_rev++; kbd_state = 0; machine_set_joy(0); machine_mouse(0);
+    if (mark_free) mark_free_used = 1;
+    mark_put_cursor_at_center();
+    for (int i = 0; i < 2; i++) pad_fire_blocked[i] = 1;
+    video_show_cursor(1);
+}
+static void mark_leave(void)
+{
+    mark_mode = 0; video_show_cursor(0); mark_drawn_rev = 0; overlay_on = 1; menu_drawn_sig[0] = 0;
+    for (int i = 0; i < 2; i++) pad_fire_blocked[i] = 1;
+    char t[160]; snprintf(t, sizeof t, tr("mark.saved"), tm_count()); toast(t);
+}
+static void mark_toggle_mode(void) { if (mark_mode) mark_leave(); else mark_enter(); }
+static void mark_move(int dc, int dr) { int c = mark_col + dc, r = mark_row + dr; if (c < 0) c = 0; if (c > 127) c = 127; if (r < 0) r = 0; if (r > 63) r = 63; mark_set_cursor(c, r); }
+static void key_in_mark(const VEvent *ev)
+{
+    int vk = ev->vk, jb = kbd_joy_bit(vk);
+    if (mark_free && (jb & MARK_DIRS) && !(jb & J_FIRE)) {                 /* flechas: desplazan el mapa mientras estan pulsadas */
+        if (ev->down) mark_keys |= jb & MARK_DIRS; else mark_keys &= ~(jb & MARK_DIRS);
+        if (ev->down) mark_center = 1;
+        return;
+    }
+    if (!ev->down) return;
+    if (vk == VK_F11) { fullscreen = !fullscreen; video_set_fullscreen(fullscreen); return; }
+    if (vk == VK_ESCAPE || (!ev->rep && kbd_action(vk) == KA_MARK)) { mark_leave(); return; }
+    if (!mark_free) { if (jb & J_LEFT) mark_move(-1, 0); else if (jb & J_RIGHT) mark_move(1, 0); else if (jb & J_UP) mark_move(0, -1); else if (jb & J_DOWN) mark_move(0, 1); }
+    if (!ev->rep && (vk == VK_SPACE || vk == VK_RETURN || (jb & J_FIRE))) mark_toggle_at(mark_col, mark_row);
+}
+/* una vuelta del bucle con el modo activo: desplazamiento del mapa (flechas y cruceta), raton (el cursor y el clic marca) y disparo del mando (marca) */
+static void mark_update(const PadRead *pr, int npads, double now)
+{
+    int mx = -1, my = -1, lb = 0;
+    double dt = mark_last_t > 0 ? now - mark_last_t : 0; mark_last_t = now; if (dt > 0.1) dt = 0.1; if (dt < 0) dt = 0;
+    { static const char *tp = NULL; static int ti, tn, tk; static char buf[400]; static int tinit;
+      if (!tinit) { tinit = 1; const char *e = getenv("GODS_MARKPOS"); if (e) { snprintf(buf, sizeof buf, "%s", e); tp = buf; } }        /* prueba: GODS_MARKPOS="x,y;x,y" (o "v:dx,dy" para desplazar la vista en pixeles): cada 4 vueltas se ejecuta el siguiente paso; al acabar la lista sale */
+      if (tp && (tk++ % 4) == 3) { int x, y, k = 0; const char *q = tp; while (*q && k < ti) { q = strchr(q, ';'); if (!q) break; q++; k++; }
+          if (q && *q && !strncmp(q, "v:", 2) && sscanf(q + 2, "%d,%d", &x, &y) == 2) { view_x += x; view_y += y; mark_clamp_view(); mark_rev++; ti++; }
+          else if (q && *q && sscanf(q, "%d,%d", &x, &y) == 2) { mark_center = 0; mark_put_cursor_at_window(x, y); mark_toggle_at(mark_col, mark_row); ti++; }
+          else if (++tn == 3) { mark_leave(); return; } } }
+    int dirs = mark_keys, fire = 0;
+    if (npads > 0) { int d = pr[0].st & MARK_DIRS; if (d) { dirs |= d; mark_center = 1; } fire = !!(pr[0].st & J_FIRE); }
+    if (mark_free) {
+        if (dirs) {
+            mark_hold += dt; double sp = 240.0 + 480.0 * (mark_hold > 1.5 ? 1.5 : mark_hold);                 /* px por segundo: 240 al empezar, 960 tras 1,5 s */
+            int dx = ((dirs & J_RIGHT) ? 1 : 0) - ((dirs & J_LEFT) ? 1 : 0), dy = ((dirs & J_DOWN) ? 1 : 0) - ((dirs & J_UP) ? 1 : 0);
+            double ox0 = floor(view_x), oy0 = floor(view_y);
+            view_x += dx * sp * dt; view_y += dy * sp * dt * 0.7; mark_clamp_view();
+            if (floor(view_x) != ox0 || floor(view_y) != oy0) mark_rev++;
+        } else mark_hold = 0;
+    } else if (npads > 0) {
+        static int held; static double next_t; int d = pr[0].st & MARK_DIRS;
+        int dc = (d & J_RIGHT) ? 1 : (d & J_LEFT) ? -1 : 0, dr = (d & J_DOWN) ? 1 : (d & J_UP) ? -1 : 0;
+        if (d != held) { held = d; next_t = now + 0.35; if (d) mark_move(dc, dr); } else if (d && now >= next_t) { next_t = now + 0.08; mark_move(dc, dr); }
+    }
+    if (video_mouse(&mx, &my, &lb)) {
+        if (mx != mark_mx || my != mark_my) { mark_mx = mx; mark_my = my; mark_center = 0; }
+        if (lb && !mark_lb) { mark_center = 0; mark_put_cursor_at_window(mx, my); mark_toggle_at(mark_col, mark_row); }
+    }
+    mark_lb = lb;
+    if (mark_free) { if (mark_center) mark_put_cursor_at_center(); else if (mark_mx >= 0) mark_put_cursor_at_window(mark_mx, mark_my); }       /* el cursor sigue al raton o al centro aunque se mueva el mapa */
+    { static int was_fire; if (fire && !was_fire) mark_toggle_at(mark_col, mark_row); was_fire = fire; }
+}
+static void mark_rect(int col, int row, double ox, double oy, int rw, int rh, int lw, int lh, int *x0, int *y0, int *x1, int *y1)
+{
+    *x0 = (int)floor((col * 32.0 - ox) * rw / lw); *x1 = (int)ceil(((col + 1) * 32.0 - ox) * rw / lw);
+    *y0 = (int)floor((row * 16.0 - oy) * rh / (lh + 8)); *y1 = (int)ceil(((row + 1) * 16.0 - oy) * rh / (lh + 8));
+}
+static void mark_box(uint8_t *o, int rw, int rh, int x0, int y0, int x1, int y1, int bw, const uint8_t *fill, const uint8_t *edge)
+{
+    for (int y = y0 < 0 ? 0 : y0; y < y1 && y < rh; y++) for (int x = x0 < 0 ? 0 : x0; x < x1 && x < rw; x++) {
+        int border = x < x0 + bw || x >= x1 - bw || y < y0 + bw || y >= y1 - bw; const uint8_t *c = border ? edge : fill;
+        if (!c[3]) continue; uint8_t *p = o + ((size_t)y * rw + x) * 4; p[0] = c[0]; p[1] = c[1]; p[2] = c[2]; p[3] = c[3];
+    }
+}
+static void mark_draw_overlay(void)
+{
+    int rx, ry, rw, rh, lw, lh; video_rect(&rx, &ry, &rw, &rh); video_logical(&lw, &lh);
+    double ox, oy; mark_origin(&ox, &oy);
+    if (mark_rev == mark_drawn_rev && rw == mark_drawn_rw && rh == mark_drawn_rh && (int)ox == mark_drawn_vx && (int)oy == mark_drawn_vy) return;
+    mark_drawn_rev = mark_rev; mark_drawn_rw = rw; mark_drawn_rh = rh; mark_drawn_vx = (int)ox; mark_drawn_vy = (int)oy;
+    uint8_t *out = (uint8_t *)calloc((size_t)rw * rh, 4);
+    static const uint8_t red_f[4] = { 255, 40, 40, 110 }, red_e[4] = { 255, 60, 60, 255 }, yel_f[4] = { 255, 255, 0, 45 }, yel_e[4] = { 255, 255, 0, 255 };
+    int x0, y0, x1, y1, bw = rh / 400 + 2;
+    int r0 = (int)floor(oy / 16), r1 = (int)ceil((oy + lh) / 16), c0 = (int)floor(ox / 32), c1 = (int)ceil((ox + lw) / 32);
+    for (int r = r0 < 0 ? 0 : r0; r <= r1 && r < 64; r++) for (int c = c0 < 0 ? 0 : c0; c <= c1 && c < 128; c++) if (tm_marked(c, r)) { mark_rect(c, r, ox, oy, rw, rh, lw, lh, &x0, &y0, &x1, &y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw, red_f, red_e); }
+    mark_rect(mark_col, mark_row, ox, oy, rw, rh, lw, lh, &x0, &y0, &x1, &y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw + 1, tm_marked(mark_col, mark_row) ? red_f : yel_f, yel_e);
+    int id = 0, st = 0, c = 0, r = 0; tm_probe(mark_col * 32 + 1.0, mark_row * 16 + 1.0, &c, &r, &id, &st);
+    char t[240]; snprintf(t, sizeof t, "%s   [%d, %d]  id %d  %s   %s %d", tr("mark.title"), mark_col, mark_row, id, tr(st == 0 ? "mark.g0" : st == 1 ? "mark.g1" : st == 2 ? "mark.g2" : "mark.g3"), tr("mark.marked"), tm_count());
+    uint8_t *top = toast_render(t, rw, rh); toast_bottom = 1; uint8_t *bot = toast_render(tr("mark.help"), rw, rh); toast_bottom = 0;
+    for (size_t i = 0; i < (size_t)rw * rh; i++) { const uint8_t *s = top[i * 4 + 3] ? top + i * 4 : bot[i * 4 + 3] ? bot + i * 4 : NULL; if (s) memcpy(out + i * 4, s, 4); }
+    video_overlay(out, rw, rh); overlay_on = 1; free(top); free(bot); free(out);
+}
+
 static void key_in_game(const VEvent *ev)
 {
     int vk = ev->vk, down = ev->down;
@@ -770,6 +914,7 @@ static void key_in_game(const VEvent *ev)
     if (down && vk == VK_ESCAPE) { open_menu(); kbd_state = 0; return; }
     if (down && vk == VK_F11) { fullscreen = !fullscreen; video_set_fullscreen(fullscreen); }
     if (down && !ev->rep && vk == VK_F6) skin_cycle();
+    if (down && !ev->rep && kbd_action(vk) == KA_MARK) { mark_toggle_mode(); return; }
     if (down && !ev->rep) { int ka = kbd_action(vk); if (ka == KA_WIDE || ka == KA_ZOOMIN || ka == KA_ZOOMOUT) { wide_action(ka == KA_WIDE ? 0 : ka == KA_ZOOMIN ? 1 : 2); return; } }
     if (down && !ev->rep && vk == VK_F8) { scene_smooth_vert = !scene_smooth_vert; char t[160]; snprintf(t, sizeof t, "%s: %s", tr("menu.smooth_vertical"), scene_smooth_vert ? "ON" : "OFF"); toast(t); save_options(); }
     if (down && !ev->rep && vk == VK_F5) { int r = do_save(); char t[96]; snprintf(t, sizeof t, "%s %d", tr(r == 0 ? "msg.state_saved" : r == -1 ? "msg.state_notengine" : "msg.state_error"), state_slot + 1); toast(t); }
@@ -804,7 +949,7 @@ static void window_events(void)
     VEvent ev;
     while (video_poll(&ev)) {
         if (ev.type == VE_QUIT) app_running = 0;
-        else if (ev.type == VE_KEY) { if (menu_open_flag) key_in_menu(&ev); else key_in_game(&ev); }
+        else if (ev.type == VE_KEY) { if (menu_open_flag) key_in_menu(&ev); else if (mark_mode) key_in_mark(&ev); else key_in_game(&ev); }
         else if (ev.type == VE_FOCUS) { if (!ev.down) kbd_state = 0; }
         else if (ev.type == VE_RESIZE) menu_drawn_sig[0] = 0;
     }
@@ -876,25 +1021,27 @@ static int input_frame(double now, int *joy)
     static int was_menu[2];
     for (int i = 0; i < npads && i < 2; i++) {                    /* boton Start = abrir / cerrar el menu */
         int mb = !!(pr[i].acts & PA_MENU);
-        if (mb && !was_menu[i]) { if (menu_open_flag) close_menu(); else { open_menu(); kbd_state = 0; } }
+        if (mb && !was_menu[i]) { if (mark_mode) mark_leave(); else if (menu_open_flag) close_menu(); else { open_menu(); kbd_state = 0; } }
         was_menu[i] = mb;
     }
+    for (int i = 0; i < npads && i < 2; i++) { static int was_mk[2]; int mk = !!(pr[i].acts & PA_MARK); if (mk && !was_mk[i] && !menu_open_flag) mark_toggle_mode(); was_mk[i] = mk; }
     for (int i = 0; i < npads && i < 2; i++) {                    /* boton Select/Back (ranura "exit") = siguiente piel de graficos */
         static int was_skin[2]; int sb = !!(pr[i].acts & PA_EXIT);
-        if (sb && !was_skin[i] && !menu_open_flag) skin_cycle();
+        if (sb && !was_skin[i] && !menu_open_flag && !mark_mode) skin_cycle();
         was_skin[i] = sb;
     }
     for (int i = 0; i < npads && i < 2; i++) {                    /* grabar / reproducir entradas */
         static int was_l3[2], was_r3[2]; int l3 = !!(pr[i].raw & XB_L3), r3 = !!(pr[i].raw & XB_R3);
-        if (!menu_open_flag) { if (l3 && !was_l3[i]) rec_toggle(); if (r3 && !was_r3[i]) rec_play(); }
+        if (!menu_open_flag && !mark_mode) { if (l3 && !was_l3[i]) rec_toggle(); if (r3 && !was_r3[i]) rec_play(); }
         was_l3[i] = l3; was_r3[i] = r3;
     }
     for (int i = 0; i < npads && i < 2; i++) {                    /* area ampliada y zoom con el mando */
         static int was_w[2][3]; int now3[3] = { !!(pr[i].acts & PA_WIDE), !!(pr[i].acts & PA_ZOOMIN), !!(pr[i].acts & PA_ZOOMOUT) };
-        if (!menu_open_flag) for (int w = 0; w < 3; w++) if (now3[w] && !was_w[i][w]) wide_action(w);
+        if (!menu_open_flag && !mark_mode) for (int w = 0; w < 3; w++) if (now3[w] && !was_w[i][w]) wide_action(w);
         for (int w = 0; w < 3; w++) was_w[i][w] = now3[w];
     }
     if (pad_rebind(pr, npads)) npads = 0;
+    if (mark_mode && !menu_open_flag) { mark_update(pr, npads, now); for (int i = 0; i < 2; i++) pad_fire_blocked[i] = 1; *joy = 0; return 1; }
     if (menu_open_flag) {
         pad_menu_navigation(pr, npads, now);
         for (int i = 0; i < 2; i++) pad_fire_blocked[i] = 1;     /* el boton con que se acepto no dispara hasta soltarlo */
@@ -913,6 +1060,17 @@ static uint8_t rgb_img[SCR_W * SCR_H * 3 * MAXS * MAXS];
 static uint32_t scaled_buf[SCR_W * SCR_H * MAXS * MAXS];
 static int wide_was, wide_raw_ok;                           /* la imagen en pantalla viene de la GPU (area ampliada) */
 static int render_S = 1;                                    /* cada pixel del juego se dibuja SxS: el movimiento suave se mueve por fracciones de pixel */
+/* modo marcar tiles: el mapa del nivel con una camara libre, compuesto en la GPU (solo el mapa; con la opcion ampliada se ve al tamano de la ventana ampliada, sin ella a 320 x 192) */
+static int mark_free_render(void)
+{
+    static WidePlan plan; int lw = host_wide_req ? host_vw : 320, lh = host_wide_req ? host_vh : 192;
+    int Sx = render_S; { int mt = widegl_max_tex(); if (mt > 4096) mt = 4096; while (Sx > 1 && lw * Sx > mt - 64) Sx--; }
+    if (!scene_free_view((int)floor(view_x), (int)floor(view_y), Sx, lw, &plan)) return 0;
+    int tw = 0, th = 0; unsigned tx = widegl_render(&plan, lw, lh, &tw, &th);
+    if (!tx) return 0;
+    video_set_ext_source(tx, tw, th, lw, lh);
+    return 1;
+}
 /* Envia a la pantalla un fotograma ARGB de (320 S) x (200 S) */
 static void upload_argb(const uint32_t *buf, int S)
 {
@@ -940,6 +1098,7 @@ static void upload_frame(void)
 
 static void draw_menu_overlay(int menu_open)
 {
+    if (mark_mode && !menu_open_flag) { mark_draw_overlay(); return; }
     int rx, ry, rw, rh;
     video_rect(&rx, &ry, &rw, &rh);
     if (menu_open) {
@@ -1053,6 +1212,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
         if (perf_on < 0) perf_on = getenv("GODS_PERF2") != NULL;
         if (perf_on) { pf_t[0] = now; if (dt > pf_dtmax) pf_dtmax = dt; if (dt > 1.5 / (machine_hz60() ? 60.0 : 50.0)) pf_late++; pf_n++; }
         { static int opened; if (getenv("GODS_OPENMENU") && !opened && now - t0 > atof(getenv("GODS_OPENMENU"))) { opened = 1; open_menu(); kbd_state = 0; } }
+        { static long ma = -2; if (ma == -2) ma = getenv("GODS_MARKAT") ? atol(getenv("GODS_MARKAT")) : -1; if (ma >= 0 && game_frames >= ma && !mark_mode) { ma = -1; mark_enter(); } }          /* prueba: entra en el modo marcar en ese fotograma */
         int menu_open = input_frame(now, &joy);
         int ran = 0;
         { static long wo = -2; if (wo == -2) wo = getenv("GODS_WIDEOFFAT") ? atol(getenv("GODS_WIDEOFFAT")) : -1; if (wo >= 0 && game_frames >= wo) opt_wide = 0; static long won = -2; if (won == -2) won = getenv("GODS_WIDEONAT") ? atol(getenv("GODS_WIDEONAT")) : -1; if (won >= 0 && game_frames >= won) opt_wide = 1; }                    /* prueba: apaga la opcion en ese fotograma de juego */
@@ -1106,6 +1266,8 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
         static unsigned last_tx; static int last_tw, last_th, last_pw, last_ph, was_req, hold;
         if (was_req && !host_wide_req && wide_was && last_tx && host_wide_mode != 2) { hold = 7; if (getenv("GODS_WIDELOG")) fprintf(stderr, "[f%ld] se mantiene la ultima imagen ampliada%c", game_frames, 10); }
         was_req = host_wide_req;
+        if (mark_free_used && !mark_mode) { mark_free_used = 0; if (!host_wide_req) { video_set_ext_source(0, 0, 0, 320, 192); shown = 0; } }          /* al salir del modo marcar sin area ampliada se vuelve a la imagen normal */
+        if (mark_mode && mark_free && mark_free_render()) { shown = 1; ran = 0; goto uploaded; }
         if (menu_open && host_wide_req && wide_was && last_tx) { video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph); shown = 1; ran = 0; goto uploaded; }          /* el menu se dibuja sobre la ultima imagen (el juego esta parado), no sobre la de 1x */
         if (hold > 0 && !host_wide_req && wide_was && last_tx && !menu_open) { video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph); if (ran) hold--; shown = 1; ran = 0; goto uploaded; }
         hold = 0;

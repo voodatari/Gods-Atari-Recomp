@@ -174,7 +174,8 @@ int host_copy_punish;
  * mientras el bucle de nivel esta corriendo (host_loop_tick) o en la tienda ($508). Si se aplicaron en una partida, al acabar ($134D2, fin de partida; es el unico camino a la tabla de records) la
  * puntuacion se pone a 0 para que no entre en la tabla. */
 int host_cheat_lives, host_cheat_energy, host_cheat_money;
-static uint64_t last_loop_frame, cam_set_frame;                    /* cam_set_frame: ultima colocacion de la camara en otro sitio (puerta, nivel) */
+static uint64_t last_loop_frame, cam_set_frame;
+int host_level_running(void) { return frame_count < last_loop_frame + 4; }                    /* cam_set_frame: ultima colocacion de la camara en otro sitio (puerta, nivel) */
 int host_track_reset;                                    /* la carga de una partida y los huecos largos del bucle de nivel (nivel nuevo, tienda) lo ponen a 1: reinicia el seguimiento de reapariciones */
 void host_apply_cheats(void)
 {
@@ -724,6 +725,7 @@ uint32_t host_sfx_hook(void)
  * 41 = la barra de energia empieza a bajar */
 static uint32_t xfx(int id, int prio)
 {
+    if (getenv("GODS_XFXTEST")) fprintf(stderr, "[f%llu] peticion de efecto extra %d (prueba: se registra aunque no haya sonido de Amiga) contador $366=%d heroe %d,%d%c", (unsigned long long)frame_count, id, rd16(0x366), (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10);
     if (atari_bypass || sound_set != 1 || !amsnd_ready()) return 0;
     if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] sfx extra amiga %d prio %d%c", (unsigned long long)frame_count, id, prio, 10);
     amsnd_trigger(id, prio);
@@ -733,6 +735,13 @@ uint32_t host_xfx_113fc(void) { xfx(23, 1); return 0; }
 uint32_t host_xfx_11570(void) { xfx(23, 1); return 0; }
 uint32_t host_xfx_116c4(void) { xfx(23, 1); return 0; }
 uint32_t host_xfx_11848(void) { xfx(23, 1); return 0; }
+uint32_t host_xfx_fall(void)          /* en el aire: el contador de caida ($366; $1E8 en Amiga) pasa de menos de 8 a 8 o mas (las cinco rutinas de caida del Atari: $113F0, $11564, $116B8, $1183C y $11976). El contador sube de 1 en 1 al principio y despues de 2 en 2 (la velocidad suma velocidad / 4): segun cuando empiece la caida puede saltarse el 8 (7 -> 9 al caer por el borde de una plataforma), asi que no se compara con 8 exacto, se detecta el cruce */
+{
+    static int last = 0; int c = (int16_t)rd16(0x366);
+    if (getenv("GODS_FALLLOG")) fprintf(stderr, "[f%llu] caida: contador $366=%d (anterior %d) heroe %d,%d estado $31A=%d%c", (unsigned long long)frame_count, c, last, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), rd16(0x31A), 10);
+    if (c >= 8 && c <= 12 && last < 8) xfx(23, 1);
+    last = c; return 0;
+}
 uint32_t host_xfx_126c4(void) { xfx(40, 2); return 0; }
 uint32_t host_xfx_126da(void) { xfx(40, 2); return 0; }
 uint32_t host_xfx_12812(void) { xfx(40, 2); return 0; }

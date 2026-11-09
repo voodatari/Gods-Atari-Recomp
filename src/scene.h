@@ -55,6 +55,8 @@ int scene_present_wide(double td, int S, WidePlan *pl);       /* 0 = el presenta
 void scene_wide_palette(uint32_t *out);                       /* 200 x 16 colores ARGB: la paleta de cada linea de la imagen presentada */
 extern int host_wide, host_wide_req, host_wide_mode, host_wide_zoomed, host_score_screen, host_vw, host_vh, host_pvw, host_pvh;   /* host_pvw/pvh: tamano del lienzo que se presenta (menor que vw x vh durante el zoom hacia 1x) */
 int scene_page_is_level(void);                                  /* 1 si la imagen del propio juego es el nivel (mapa de la camara) */
+int scene_free_view(int cx, int cy, int Sc, int lw, WidePlan *pl);   /* modo marcar tiles: el mapa con una camara libre (solo el mapa) */
+int scene_mark_origin(double *ox, double *oy);                   /* esquina superior izquierda de la ultima imagen presentada en coordenadas del mundo (0 si no hay) */
 int scene_page_unchanged(void);                                 /* 1 si la imagen del juego sigue siendo la del ultimo paso de nivel */                        /* opcion de area ampliada y tamano de la ventana logica (hostfns.c) */
 extern int scene_smooth_vert;                     /* suavizado vertical de camara y heroe en escaleras (experimental) */
 extern int scene_enabled;                        /* 0 = el juego pinta solo (como siempre) */

@@ -48690,6 +48690,7 @@ L_011972: ;
         }
     }
 L_011976: ;
+    { uint32_t h_ = host_xfx_fall(); if (h_ == 1u) { RTS(); } if (h_) { call_dynamic(h_); return; } }
     ITR(0x11976U, 18);
     { /* 011976 011976 bsr src=None dst=None cc=1 */
         CALL(e_011A6C, 0x1197AU);

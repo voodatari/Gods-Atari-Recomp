@@ -89,6 +89,7 @@ static HGLRC hrc;
 static int client_w = 0, client_h = 0;
 static int source_w, source_h, texture_w, texture_h, texture_rgba;
 static GLuint tex_main, tex_ov, vbo, vao;
+static int cursor_shown;                                                          /* 1 = se ve el puntero del raton sobre el juego (modo marcar tiles) */
 static GLuint ext_tex; static int ext_w, ext_h, vid_lw = 320, vid_lh = 192;   /* origen en una textura de la GPU (area ampliada): la textura, su tamano y el ancho logico del juego (320 normal) */
 static int ov_w = 0, ov_h = 0, ov_on = 0;
 static int fullscreen = 0;
@@ -135,7 +136,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         /* the mouse pointer is never shown over the game */
         case WM_SETCURSOR:
             if (LOWORD(l) == HTCLIENT) {
-                SetCursor(NULL);
+                SetCursor(cursor_shown ? LoadCursor(NULL, IDC_CROSS) : NULL);
                 return TRUE;
             }
             break;
@@ -949,6 +950,16 @@ void video_rect(int *x, int *y, int *w, int *h) {
     *x = (ww - w2) / 2;
     *y = (wh - h2) / 2;
 }
+
+/* Raton: posicion en el area cliente y boton izquierdo; devuelve 0 si la ventana no esta activa o el puntero queda fuera. */
+int video_mouse(int *x, int *y, int *left) {
+    POINT pt;
+    if (!hwnd || GetForegroundWindow() != hwnd || !GetCursorPos(&pt) || !ScreenToClient(hwnd, &pt)) return 0;
+    *x = pt.x; *y = pt.y; *left = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    return pt.x >= 0 && pt.y >= 0 && pt.x < client_w && pt.y < client_h;
+}
+void video_show_cursor(int on) { cursor_shown = on; }
+void video_logical(int *lw, int *lh) { *lw = vid_lw; *lh = vid_lh; }     /* tamano logico de la imagen presentada (sin las 8 filas del rotulo) */
 
 /* ---- drawing a frame ---- */
 /* Sets a float uniform of a program (if it has it). */

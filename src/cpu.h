@@ -148,6 +148,7 @@ uint32_t host_topten_pic(void);
 uint32_t host_menu_enter(void);
 uint32_t host_start_level(void);
 uint32_t host_xfx_113fc(void);
+uint32_t host_xfx_fall(void);
 uint32_t host_xfx_11570(void);
 uint32_t host_xfx_116c4(void);
 uint32_t host_xfx_11848(void);

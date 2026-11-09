@@ -48168,6 +48168,7 @@ L_0113EC: ;
         }
     }
 L_0113F0: ;
+    { uint32_t h_ = host_xfx_fall(); if (h_ == 1u) { RTS(); } if (h_) { call_dynamic(h_); return; } }
     ITR(0x113F0U, 18);
     { /* 0113F0 0113f0 bsr src=None dst=None cc=1 */
         CALL(e_011A6C, 0x113F4U);
@@ -48187,7 +48188,6 @@ L_0113FA: ;
         if (COND_7) goto L_011446;
     }
 L_0113FC: ;
-    { uint32_t h_ = host_xfx_113fc(); if (h_ == 1u) { RTS(); } if (h_) { call_dynamic(h_); return; } }
     ITR(0x113FCU, 16);
     { /* 0113FC 0113fc cmpi.w src=EA(imm r=0 d=0 v=3) dst=EA(absw r=0 d=0 v=39c) */
         { uint32_t t1 = 0x3U;
