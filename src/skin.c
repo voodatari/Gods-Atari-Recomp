@@ -65,7 +65,7 @@ static uint8_t map_atari[MAPMAX], map_skin[MAPMAX];
 static size_t map_atari_n, map_skin_n;
 static int map_skin_ok;
 static int ld_world = -1, ld_part = -1, ld_tiles = -1, ld_map = -1, ld_ok;     /* lo cargado: mundo, parte, piel de tiles, piel de mapa */
-static uint32_t ram_hash[256]; static uint8_t animated[256];                   /* tiles cuyo grafico en RAM cambia: los anima el juego */
+static uint32_t ram_hash[256]; static uint8_t animated[256], anim_changes[256];                   /* tiles cuyo grafico en RAM cambia: los anima el juego */
 
 /* ---------------------------------------------------------------------------- registro de pieles */
 #define MAXSK 16
@@ -308,7 +308,7 @@ int skin_ram_part(void)
 static int load_all(int world, int part, int tiles_src, int map_src)
 {
     ld_world = world; ld_part = part; ld_tiles = tiles_src; ld_map = map_src; ld_ok = 0; g_status[0] = 0;
-    memset(animated, 0, sizeof animated); memset(ram_hash, 0, sizeof ram_hash);
+    memset(animated, 0, sizeof animated); memset(ram_hash, 0, sizeof ram_hash); memset(anim_changes, 0, sizeof anim_changes);
     uint32_t s32 = 0; const uint8_t *sd = tos_disk(1, &s32);
     if (!sd) { snprintf(g_status, sizeof g_status, "Atari disk not available"); return 0; }
     if (!load_atari_sheets(sd, s32, world, part) || !load_map_file(sd, s32, world, part, map_atari, &map_atari_n)) return 0;
@@ -343,17 +343,34 @@ static int load_all(int world, int part, int tiles_src, int map_src)
 }
 
 /* ---------------------------------------------------------------------------- dibujo */
+/* Tiles que el juego anima (su grafico en la RAM cambia con el tiempo): esos se dejan como los dibuja el juego. Un cambio a la vez de muchos tiles no es una animacion sino la carga de
+ * la tabla (al empezar una partida desde el menu el juego termina de poner los tiles del nivel despues de que se cargue la piel): se toma como nuevo punto de partida. Un tile cuenta
+ * como animado cuando su grafico cambia al menos dos veces. */
 static void animated_scan(int cx, int cy, int ncols, int nrows)
 {
     uint32_t base = rd32(0xF1A), mb = rd32(0xE30);
     int c0 = cx >> 5, r0 = cy >> 4;
+    static uint32_t h_now[256]; static uint8_t ch[256]; int nch = 0;
+    memset(ch, 0, sizeof ch);
     for (int r = 0; r < nrows; r++) for (int c = 0; c < ncols; c++) {
         int col = c0 + c, row = r0 + r; if (col < 0 || col >= 128 || row < 0 || row >= 128) continue;
         int id = rd8(mb + (uint32_t)(row * 128 + col));
-        if (id < 1 || id > 120 || base + (uint32_t)id * 0x580 + 256 >= 0x70000u || animated[id]) continue;
+        if (id < 1 || id > 120 || base + (uint32_t)id * 0x580 + 256 >= 0x70000u || animated[id] || ch[id]) continue;
         uint32_t h = 2166136261u; for (uint32_t k = 0; k < 256; k++) h = (h ^ rd8(base + (uint32_t)id * 0x580 + k)) * 16777619u;
-        if (ram_hash[id] && ram_hash[id] != h) animated[id] = 1;
-        ram_hash[id] = h ? h : 1;
+        h = h ? h : 1; h_now[id] = h;
+        if (ram_hash[id] && ram_hash[id] != h) { ch[id] = 1; nch++; }
+        else if (!ram_hash[id]) ram_hash[id] = h;
+    }
+    if (!nch) return;
+    if (nch > 4) {                                                                               /* carga de la tabla de tiles: nuevo punto de partida */
+        memset(anim_changes, 0, sizeof anim_changes);
+        for (int id = 0; id < 256; id++) if (ch[id]) ram_hash[id] = h_now[id];
+        if (getenv("GODS_TILELOG")) { extern uint64_t frame_count; fprintf(stderr, "[f%llu] piel: %d tiles cambiados a la vez: carga de la tabla, no animacion%c", (unsigned long long)frame_count, nch, 10); }
+        return;
+    }
+    for (int id = 0; id < 256; id++) if (ch[id]) {
+        ram_hash[id] = h_now[id];
+        if (++anim_changes[id] >= 2) { animated[id] = 1; if (getenv("GODS_TILELOG")) { extern uint64_t frame_count; fprintf(stderr, "[f%llu] piel: tile %d animado%c", (unsigned long long)frame_count, id, 10); } }
     }
 }
 
@@ -438,7 +455,7 @@ static int skin_head(int cx, int cy, int ncols, int nrows, const TileSet **pts, 
     if (world < 1 || world > 4) return 0;
     int part = bg_part();                                                                   /* la parte de los tiles que hay de verdad en la RAM (se mira en cada fotograma; con la copia del nivel anterior, la de esa copia). Antes se detectaba
                                                                                                aparte solo al cambiar $3E4 o cada 64 llamadas: el juego cambia $3E4 antes de cargar los tiles nuevos y la piel se quedaba ~90 fotogramas con los de la parte anterior */
-    if (world != ld_world || part != ld_part || tiles_src != ld_tiles || map_src != ld_map) { load_all(world, part, tiles_src, map_src); if (ld_ok) stage_other(world, part, tiles_src, map_src); load_gen++; }
+    if (world != ld_world || part != ld_part || tiles_src != ld_tiles || map_src != ld_map) { if (getenv("GODS_TILELOG")) { extern uint64_t frame_count; fprintf(stderr, "[f%llu] piel: recarga mundo %d parte %d (antes %d %d)%c", (unsigned long long)frame_count, world, part, ld_world, ld_part, 10); } load_all(world, part, tiles_src, map_src); if (ld_ok) stage_other(world, part, tiles_src, map_src); load_gen++; }
     if (!ld_ok) return 0;
     if (!bg_use_snap()) animated_scan(cx, cy, ncols, nrows);
     *pts = tiles_src ? &ts_skin : &ts_atari; *ptiles = tiles_src; *pmap = map_src;
