@@ -249,27 +249,6 @@ static int load_map_file(const uint8_t *d, size_t dl, int world, int part, uint8
 }
 
 /* parte que esta de verdad en la RAM: la tabla de tiles del juego se compara con las hojas a y b del Atari ($3E4 puede marcar la parte b sin haberla cargado) */
-static int detect_part(const uint8_t *sd, size_t sl, int world)
-{
-    static uint8_t pi1[40000]; int score[2] = { 0, 0 };
-    uint32_t base = rd32(0xF1A);
-    for (int p = 0; p < 2; p++) {
-        char nm[32]; snprintf(nm, sizeof nm, "cbits%d%c.pi1", world, p ? 'b' : 'a');
-        if (load_file(sd, sl, nm, pi1, sizeof pi1) < 32034) continue;
-        for (int id = 1; id <= 60; id++) {
-            uint8_t t[512]; decode_cell(pi1, id, t);
-            int same = 1, any = 0;
-            for (int y = 0; y < 16 && same; y++) for (int g = 0; g < 2 && same; g++) {
-                uint32_t a = base + (uint32_t)id * 0x580 + (uint32_t)y * 16 + (uint32_t)g * 8;
-                unsigned w0 = rd16(a), w1 = rd16(a + 2), w2 = rd16(a + 4), w3 = rd16(a + 6);
-                for (int i = 0; i < 16; i++) { int b = 15 - i; int v = (int)(((w0 >> b) & 1) | (((w1 >> b) & 1) << 1) | (((w2 >> b) & 1) << 2) | (((w3 >> b) & 1) << 3)); if (v != t[y * 32 + g * 16 + i]) { same = 0; break; } if (v) any = 1; }
-            }
-            if (same && any) score[p]++;
-        }
-    }
-    return score[1] > score[0];
-}
-
 /* Correspondencia entre la numeracion de tiles del Atari y la de una piel: para cada id del Atari, el id de la piel que mas veces ocupa su casilla en los dos mapas (a2s) y a la inversa (s2a);
  * sin el mapa de la piel (o sin votos) queda la identidad. Sirve para las casillas que el juego cambia en marcha (puertas, bloques rotos...) y para mezclar tiles de una piel con el mapa de otra. */
 static uint8_t a2t[256], m2a[256];
@@ -457,11 +436,8 @@ static int skin_head(int cx, int cy, int ncols, int nrows, const TileSet **pts, 
     if (!tiles_src && !map_src) return 0;
     int world = bg_world();
     if (world < 1 || world > 4) return 0;
-    uint32_t s32 = 0; const uint8_t *sd = tos_disk(1, &s32);
-    static int dp_world = -1, dp_flag = -1, dp_part, dp_n;                                  /* la deteccion se repite al cambiar de nivel/parte y de vez en cuando */
-    int flag = rd16(0x3E4) ? 1 : 0;
-    if (world != dp_world || flag != dp_flag || (++dp_n & 63) == 0) { dp_part = sd ? detect_part(sd, s32, world) : 0; dp_world = world; dp_flag = flag; }
-    int part = bg_use_snap() ? bg_part() : dp_part;                                         /* con la copia del nivel anterior, la parte de esa copia */
+    int part = bg_part();                                                                   /* la parte de los tiles que hay de verdad en la RAM (se mira en cada fotograma; con la copia del nivel anterior, la de esa copia). Antes se detectaba
+                                                                                               aparte solo al cambiar $3E4 o cada 64 llamadas: el juego cambia $3E4 antes de cargar los tiles nuevos y la piel se quedaba ~90 fotogramas con los de la parte anterior */
     if (world != ld_world || part != ld_part || tiles_src != ld_tiles || map_src != ld_map) { load_all(world, part, tiles_src, map_src); if (ld_ok) stage_other(world, part, tiles_src, map_src); load_gen++; }
     if (!ld_ok) return 0;
     if (!bg_use_snap()) animated_scan(cx, cy, ncols, nrows);
