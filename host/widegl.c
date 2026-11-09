@@ -265,12 +265,12 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
     }
     p_glUniform1i((GLint)u_mode, 0);
     /* sprites */
-    const Scene *m = pl->main; int s = sprite_slot(m);
+    const Scene *m = pl->main; int s0 = sprite_slot(m);
     for (int n = 0; n < pl->items.n; n++) {
-        const SprRec *r = pl->items.it[n].spr; int idx = (int)(r - m->spr);
+        const SprRec *r = pl->items.it[n].spr; const Scene *ms = pl->items.it[n].sc ? pl->items.it[n].sc : m; int s = ms == m ? s0 : sprite_slot(ms), idx = (int)(r - ms->spr);      /* el grafico puede ser de otra escena (el paso anterior: ver sprite_pass) */
         float x = (float)pl->items.it[n].xs, y = (float)pl->items.it[n].ys;
         if (r->kind == 3) { p_glUniform1i((GLint)u_mode, 2); p_glUniform1i((GLint)u_const, 7); tbind(0, tex_tiles); quad(x, y, x + 2 * S, y + 2 * S, 0, 0, 1, 1, 0); p_glUniform1i((GLint)u_mode, 0); continue; }
-        if (idx < 0 || idx >= m->nspr || slot[s].y0[idx] < 0) continue;
+        if (idx < 0 || idx >= ms->nspr || slot[s].y0[idx] < 0) continue;
         int w = r->kind == 2 ? 16 : 32;
         if (x >= W || y >= vh * S || x + w * S <= 0 || y + r->rows * S <= 0) continue;
         tbind(0, slot[s].tex);

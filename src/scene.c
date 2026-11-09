@@ -581,6 +581,7 @@ static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *p
     for (int i = 0; i < main->nspr; i++) {
         const SprRec *r = &main->spr[i];
         double ix = r->x, iy = r->y;
+        const Scene *gs = main; const SprRec *gr = r;                                                     /* de donde sale el grafico que se dibuja */
         if (match[i] >= 0) {
             const SprRec *q = &other->spr[match[i]];
             const SprRec *ra = f < 0.5 ? r : q, *rb = f < 0.5 ? q : r;           /* ra = del paso A, rb = del paso B */
@@ -605,15 +606,19 @@ static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *p
                     double wpx = rp->x + P->cx, wpy = rp->y + P->cy, wax = ra->x + a->cx, way = ra->y + a->cy, wbx = rb->x + b->cx, wby = rb->y + b->cy;
                     double sax = (wpx + wax) / 2, say = (wpy + way) / 2, sbx = (wax + wbx) / 2, sby = (way + wby) / 2;
                     ix = sax + (sbx - sax) * f - (a->cx + dx * f); iy = say + (sby - say) * f - (a->cy + dy * f);
+                    /* el grafico de un paso se ve cuando la posicion suavizada (que va medio paso por detras) llega a la de ese paso; antes, el del paso anterior. Si no, al darse la vuelta
+                       al final de una plataforma el sprite salia ya girado mientras aun avanzaba hacia el borde (el juego lo gira en el mismo paso en que llega al extremo) */
+                    double wx = ix + a->cx + dx * f; int dir = wax > wpx ? 1 : wax < wpx ? -1 : 0;
+                    if (dir && (wx - wax) * dir < -0.01) { gs = P; gr = rp; } else { gs = a; gr = ra; }
                 }
             }
         }
         if (scene_smooth_vert) iy -= camoff;
         if (main->page != r->dest) continue;
         if (r->ret == 0x01303E && getenv("GODS_HEROLOG")) fprintf(stderr, "H f=%.3f ix=%.3f iy=%.3f cam=%.3f camy=%.3f a=%d,%d b=%d,%d S=%d rows=%d hs=%d,%d m=%d%c", f, ix, iy, a->cx + f * dx, a->cy + f * dy + camoff, a->cx, a->cy, b->cx, b->cy, S, r->rows, a->hstate, b->hstate, match[i], 10);
-        if (r->ret != 0x01303E && getenv("GODS_SPRLOG") && (r->y < 100 || getenv("GODS_SPRLOG")[0] == 'a')) fprintf(stderr, "SP f=%.3f i=%d m=%d qx=%d mn=%d ret=%06X k=%d wx=%.2f wy=%.2f rx=%d ry=%d a=%d,%d b=%d,%d%c", f, i, match[i], match[i] >= 0 ? other->spr[match[i]].x : -1, main == a, r->ret, r->kind, ix + a->cx + f * dx, iy + a->cy + f * dy, r->x, r->y, a->cx, a->cy, b->cx, b->cy, 10);
-        if (wi) { if (wi->n < SC_MAXSPR) { wi->it[wi->n].spr = r; wi->it[wi->n].xs = rnd(ix * S); wi->it[wi->n].ys = rnd(iy * S); wi->n++; } }
-        else draw_spr(main, r, out, S, rnd(ix * S), rnd(iy * S));
+        if (r->ret != 0x01303E && getenv("GODS_SPRLOG") && (r->y < 100 || getenv("GODS_SPRLOG")[0] == 'a')) fprintf(stderr, "SP fr=%llu sid=%d at=%.4f f=%.3f i=%d m=%d qx=%d mn=%d ret=%06X k=%d wx=%.2f wy=%.2f rx=%d ry=%d a=%d,%d b=%d,%d%c", (unsigned long long)frame_count, gr->sid, a->t, f, i, match[i], match[i] >= 0 ? other->spr[match[i]].x : -1, main == a, r->ret, r->kind, ix + a->cx + f * dx, iy + a->cy + f * dy, r->x, r->y, a->cx, a->cy, b->cx, b->cy, 10);
+        if (wi) { if (wi->n < SC_MAXSPR) { wi->it[wi->n].spr = gr; wi->it[wi->n].sc = gs == main ? NULL : gs; wi->it[wi->n].xs = rnd(ix * S); wi->it[wi->n].ys = rnd(iy * S); wi->n++; } }
+        else draw_spr(gs, gr, out, S, rnd(ix * S), rnd(iy * S));
     }
 }
 static void scene_interp2(const Scene *a, const Scene *b, double f, int S, uint8_t *out, const Scene *pa);

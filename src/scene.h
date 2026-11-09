@@ -47,7 +47,7 @@ typedef struct {
 #define WG_MAXCOLS 48
 #define WG_MAXROWS 56
 
-typedef struct { struct { const SprRec *spr; int xs, ys; } it[SC_MAXSPR]; int n; } WideItems;       /* sprites de una imagen de la ruta ampliada: puntero al registro y posicion a escala S */
+typedef struct { struct { const SprRec *spr; const Scene *sc; int xs, ys; } it[SC_MAXSPR]; int n; } WideItems;       /* sprites de una imagen de la ruta ampliada: puntero al registro, escena de la que sale su grafico (NULL = la principal) y posicion a escala S */
 /* area ampliada (ruta GPU, host/widegl.c): lo que hace falta para componer una imagen entre dos pasos */
 typedef struct { const Scene *bg; int bgx, bgy; const Scene *main; WideItems items; int S; const uint8_t *tick; int tickw; int raw; const uint32_t *rawpx; int score; const uint8_t *fg; int rox, roy; } WidePlan;   /* bgx, bgy: posicion en pantalla, a escala S, de la esquina (ids_c0, ids_r0) del mapa de bg; tick: 8 filas del rotulo inferior a escala S (320 S de ancho) */
 void scene_snapshot_page(void);
