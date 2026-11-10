@@ -1274,12 +1274,14 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
         if (hold > 0 && !host_wide_req && wide_was && last_tx && !menu_open) { video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph); if (ran) hold--; shown = 1; ran = 0; goto uploaded; }
         hold = 0;
         { extern int host_wide_freeze; if (host_wide_freeze && host_wide_req && wide_was && last_tx && !menu_open) { video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph); shown = 1; ran = 0; goto uploaded; } }          /* carga de la tienda tras la puntuacion: se mantiene la ultima imagen ampliada */
-        if (host_wide_req && wz < 1.0 && !menu_open) {               /* area ampliada: la imagen se compone en la GPU (widegl.c) y se pasa al dibujo final como textura */
+        extern int host_post_score; double wzp = host_post_score ? 0.0 : wz;          /* presentacion: tras la puntuacion no hay zoom a 1x (la logica sigue su propio estado con wz) */
+        if (host_wide_req && wzp < 1.0 && !menu_open) {               /* area ampliada: la imagen se compone en la GPU (widegl.c) y se pasa al dibujo final como textura */
             static WidePlan wplan; int tw = 0, th = 0; unsigned tx = 0; double rate = machine_hz60() ? 60.0 : 50.0;
-            double ez = wz * wz * (3.0 - 2.0 * wz);
+            double ez = wzp * wzp * (3.0 - 2.0 * wzp);
             host_pvw = (int)lrint(host_vw + (320 - host_vw) * ez); host_pvh = (int)lrint(host_vh + (192 - host_vh) * ez);
+            { static int lw, lh; if ((lw != host_pvw || lh != host_pvh) && getenv("GODS_PVLOG")) fprintf(stderr, "[f%ld] lienzo %d x %d (wz %.2f, wzp %.2f, modo %d)%c", game_frames, host_pvw, host_pvh, wz, wzp, host_wide_mode, 10); lw = host_pvw; lh = host_pvh; }
             int Sx = render_S; { int mt = widegl_max_tex(); if (mt > 4096) mt = 4096; while (Sx > 1 && host_vw * Sx > mt - 64) Sx--; }                        /* la textura de la GPU no pasa de ~2700 px de ancho: al alejar se baja la escala */
-            static int nzero; int wr = scene_present_wide(vtime + acc - 3.0 / rate, Sx, &wplan); if (wr) nzero = 0;
+            static int nzero; int wr = scene_present_wide(vtime + acc - scene_present_delay(1.0 / rate), Sx, &wplan); if (wr) nzero = 0;
             { static int pl_ = -1; if (pl_ < 0) pl_ = getenv("GODS_PRESWR") != NULL; if (pl_) fprintf(stderr, "[f%ld] presentador: wr=%d modo=%d lgc=%d vw=%d%c", game_frames, wr, host_wide_mode, host_wide, host_vw, 10); }
             if (wr < 0) {                                                         /* aun no hay escenas con el tamano ampliado actual (recien activada la opcion o cambiado el zoom): se mantiene la imagen que habia */
                 if (wide_was && last_tx) video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph);
@@ -1304,7 +1306,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
         if (smooth_video && !menu_open) {                            /* movimiento suave: la imagen es la de un instante entre dos pasos de logica, a la frecuencia de la pantalla */
             static uint8_t sc_idx[SCR_W * SCR_H * MAXS * MAXS]; double rate = machine_hz60() ? 60.0 : 50.0;
             double tq = now_s();
-            int pres_ok = scene_present(vtime + acc - 3.0 / rate, render_S, sc_idx);
+            int pres_ok = scene_present(vtime + acc - scene_present_delay(1.0 / rate), render_S, sc_idx);
             if (perf_on) { double t = now_s(); if (t - tq > pf_sub[0]) pf_sub[0] = t - tq; tq = t; }
             if (pres_ok) {
                 machine_resolve_indexed(sc_idx, render_S, scaled_buf);

@@ -1,5 +1,6 @@
 /* scene.c - ver scene.h */
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "cpu.h"
@@ -72,12 +73,38 @@ static void cancel_step(void)
 static struct { int16_t x, y; uint16_t w, h; } sc_r[SC_RECTS]; static int sc_n;          /* + capa propia: los pixeles opacos de esas primitivas (0xFF = nada), sin fondo */
 static struct { int16_t x, y; uint16_t w, h; uint8_t sl; } sc_hist[1024]; static int sc_hn;          /* ultimo dibujo en cada posicion y pagina: al redibujar un digito en el mismo sitio se borra lo del anterior de la capa */
 static uint8_t sc_ovs[2][320 * 192]; static uint32_t sc_pg[2]; static int sc_ov_clear = 1;          /* una por pagina (el juego dibuja en la oculta mientras se ve la otra) */          /* rectangulos de las primitivas de dibujo de la pantalla de puntuacion */
+/* Retraso con que se presenta la imagen respecto al reloj de emulacion. Interpolar entre dos pasos del juego exige tener ya el SIGUIENTE: si un paso dura mas que el retraso (o igual: con
+ * pasos de 3 VBL y un retraso de 3 el margen era cero y de vez en cuando faltaba) se ensenaba la posicion cruda de un fotograma y los objetos daban un botecito. El retraso sigue a la duracion
+ * del paso mas largo de los ultimos pasos (+ un cuarto de VBL de margen), entre 3 y 6 VBL, y cambia despacio para que no se note. Vale para cualquier zoom (no depende de la imagen). */
+double scene_present_delay(double fd)
+{
+    static double cur; static int init;
+    double mx = 0; int n = 0;
+    for (int q = nclosed - 1; q > 0 && n < 6; q--, n++) { double d = S[closed[q]].t - S[closed[q - 1]].t; if (d > 0.15) break; if (d > mx) mx = d; }
+    double want = mx + 0.25 * fd; if (want < 3 * fd) want = 3 * fd; if (want > 6 * fd) want = 6 * fd;
+    if (!init) { init = 1; cur = 3 * fd; }
+    if (want > cur) { cur += 0.04 * fd; if (cur > want) cur = want; } else if (want < cur) { cur -= 0.01 * fd; if (cur < want) cur = want; }
+    return cur;
+}
 void scene_loop_tick(void)
 {
     loop_active = 1; sc_n = 0; sc_ov_clear = 1;
     scene_active = scene_enabled;
 }
 
+/* caja (minx, maxx, miny, maxy) de los pixeles no transparentes del sprite sidx de la tabla $10E6 (32 px de ancho); 0 si esta vacio */
+static int gfx_bbox(int sidx, int *bb)
+{
+    uint32_t entry = rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)(sidx << 3), rows = rd16(entry + 2) + 1, gp = rd32(entry + 4);
+    if (rows > 256 || gp + rows * 16 > RAMSZ) return 0;
+    int x0 = 99, x1 = -1, y0 = 999, y1 = -1;
+    for (uint32_t r = 0; r < rows; r++) {
+        const uint8_t *g = ram + gp + r * 16;
+        for (int i = 0; i < 32; i++) { int h = i >> 4, b = 15 - (i & 15), q = h * 8; int c = ((g[q] << 8 | g[q + 1]) >> b & 1) | (((g[q + 2] << 8 | g[q + 3]) >> b & 1) << 1) | (((g[q + 4] << 8 | g[q + 5]) >> b & 1) << 2) | (((g[q + 6] << 8 | g[q + 7]) >> b & 1) << 3); if (c) { if (i < x0) x0 = i; if (i > x1) x1 = i; if ((int)r < y0) y0 = (int)r; if ((int)r > y1) y1 = (int)r; } }
+    }
+    if (x1 < 0) return 0;
+    bb[0] = x0; bb[1] = x1; bb[2] = y0; bb[3] = y1; return 1;
+}
 /* anota una llamada a una primitiva de dibujo; 1 = que no pinte */
 int scene_sprite_hook(int kind)
 {
@@ -126,35 +153,40 @@ int scene_sprite_hook(int kind)
         r->x = x & ~1; r->y = y; r->kind = 3; r->rows = 2; r->dest = rd32(0x110A); r->ret = rd32(a7) & 0xFFFFFF; r->gptr = 0; r->goff = 0;
         r->id = (int16_t)(((int32_t)a0 - (int32_t)rd32(0x10EE)) / 10);
         uint16_t ord = 0; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == r->ret) ord++;
-        r->ord = ord;
+        r->ord = ord; r->ox = r->oy = 0;
         c->nspr++;
         return 1;
     }
     int sidx = d2 & 0xFFFF;
     if (host_wide) { int pf = host_att_poof_frame(a5); if (pf >= 0) { sidx = 0x6B - pf; kind = 0; if (getenv("GODS_ATTLOG")) fprintf(stderr, "   animacion de aparicion: fotograma %d en pantalla %d,%d (paso %u)%c", pf, (int16_t)d0, (int16_t)d1, tick_no, 10); } }                 /* enemigo volador que sale a la vista: animacion de aparicion en vez de su dibujo */
+    int poof_ox = 0, poof_oy = 0, sh_hide = 0;
     if (host_wide && (rd32(a7) & 0xFFFFFF) == 0x39C0) {                    /* el tendero ($39C0, graficos 448..): entra andando (en el 1-3 desde fuera de la ventana original, a su derecha): siempre hace los 8 pasos de la animacion de aparicion de los voladores ($6B..$64) mientras sigue su camino */
-        static int sh_poof = 8; static unsigned sh_tick = ~0u; static int sh_last = 1000000;
+        static int sh_poof = 8, sh_hidden, sh_fwx; static unsigned sh_tick = ~0u; static int sh_last = 1000000, ref_cx, ref_cy, ref_ok;
+        int wxs = (int16_t)d0 + (int16_t)rd16(0x4D6);                                        /* x en el mundo */
         if (sh_tick != tick_no) {
-            if (sh_last + 1 < (int)tick_no - 1 || sh_last > (int)tick_no) sh_poof = 0;          /* primer paso en que se le ve (o tras una pausa larga) */
-            else if (sh_poof < 8) sh_poof++;
+            if (sh_last + 1 < (int)tick_no - 1 || sh_last > (int)tick_no) { sh_poof = 0; ref_ok = 0; sh_hidden = 1; sh_fwx = wxs; }          /* primer paso en que se le ve (o tras una pausa larga) */
+            else if (!sh_hidden && sh_poof < 8) sh_poof++;
             sh_tick = tick_no; sh_last = (int)tick_no;
         }
+        if (sh_hidden) { if (abs(wxs - sh_fwx) >= 32) sh_hidden = 0; else sh_hide = 1; }          /* sale de un muro (en el 1-3, a la derecha): hasta que no se ha apartado un ancho de sprite de donde empezo no se dibuja ni el, ni el humo; entonces empieza la animacion de aparicion */
         if (sh_poof < 8) {
-            uint32_t et = rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)(sidx << 3), ep = rd32(0x10E6) + (uint32_t)(0x6B - sh_poof) * 8u;
-            int rt = (int)rd16(et + 2) + 1, rp = (int)rd16(ep + 2) + 1;
-            y = (int16_t)(y + (rt - rp) / 2);                                           /* centrado en vertical sobre el tendero (el humo es mas bajo) */
+            int b0[4], b1[4];
+            if (!ref_ok) { if (gfx_bbox(sidx, b0)) { ref_cx = (b0[0] + b0[1]) / 2; ref_cy = (b0[2] + b0[3]) / 2; ref_ok = 1; } }          /* centro del contenido visible del sprite del tendero (referencia fija durante la animacion: su ciclo de andar cambia de forma) */
+            if (ref_ok && gfx_bbox(0x6B - sh_poof, b1)) { poof_ox = ref_cx - (b1[0] + b1[1]) / 2; poof_oy = ref_cy - (b1[2] + b1[3]) / 2; }          /* el humo se dibuja centrado en los dos ejes sobre el tendero; la posicion logica no cambia (el emparejamiento entre pasos sigue funcionando) */
             sidx = 0x6B - sh_poof; kind = 0;
         }
     }
     uint32_t entry = rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)(sidx << 3);
     uint32_t rows = rd16(entry + 2) + 1, gptr = rd32(entry + 4), bpr = kind == 2 ? 8u : 16u;
+    if (sh_hide) rows = 0;                                                               /* oculto: se anota con 0 filas (no se dibuja pero su posicion ya forma parte del historial para el emparejamiento)
+                                                                                           y la interpolacion cuando aparece) */
     if (kind == 1 && (x < 0 || x > (host_wide ? host_vw : 320) - 32)) kind = 0;                 /* $19634 pasa a $176D0 si se sale por los lados */
     if (rows > 256 || gptr + rows * bpr > RAMSZ || c->pool_used + rows * bpr > c->pool_cap) return 1;
     SprRec *r = &c->spr[c->nspr];
     r->sid = (int16_t)sidx; r->x = x; r->y = y; r->kind = (uint8_t)kind; r->rows = (uint16_t)rows; r->dest = rd32(0x110A); r->ret = rd32(a7) & 0xFFFFFF; r->gptr = gptr;
     r->goff = c->pool_used; memcpy(c->pool + c->pool_used, ram + gptr, rows * bpr); c->pool_used += rows * bpr;
     uint16_t ord = 0; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == r->ret) ord++;
-    r->ord = ord;
+    r->ord = ord; r->ox = (int8_t)poof_ox; r->oy = (int8_t)poof_oy;
     c->nspr++;
     return 1;
 }
@@ -290,7 +322,7 @@ static void fixed_step(Scene *c)
         if (dup || c->nspr >= SC_MAXSPR || c->pool_used + n > c->pool_cap) continue;
         SprRec *r = &c->spr[c->nspr]; r->x = (int16_t)x; r->y = (int16_t)y; r->kind = (uint8_t)g->kind; r->rows = (uint16_t)g->rows; r->dest = rd32(0x110A); r->ret = g->ret; r->gptr = 0; r->sid = g->sid;
         r->goff = c->pool_used; memcpy(c->pool + c->pool_used, g->gfx, n); c->pool_used += n;
-        r->ord = (uint16_t)g->ord; r->id = 0; c->nspr++;
+        r->ord = (uint16_t)g->ord; r->id = 0; r->ox = r->oy = 0; c->nspr++;
     }
 }
 static void scene_flip_body(void);
@@ -652,8 +684,8 @@ static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *p
         if (main->page != r->dest) continue;
         if (r->ret == 0x01303E && getenv("GODS_HEROLOG")) fprintf(stderr, "H f=%.3f ix=%.3f iy=%.3f cam=%.3f camy=%.3f a=%d,%d b=%d,%d S=%d rows=%d hs=%d,%d m=%d%c", f, ix, iy, a->cx + f * dx, a->cy + f * dy + camoff, a->cx, a->cy, b->cx, b->cy, S, r->rows, a->hstate, b->hstate, match[i], 10);
         if (r->ret != 0x01303E && getenv("GODS_SPRLOG") && (r->y < 100 || getenv("GODS_SPRLOG")[0] == 'a')) fprintf(stderr, "SP fr=%llu sid=%d at=%.4f f=%.3f i=%d m=%d qx=%d mn=%d ret=%06X k=%d wx=%.2f wy=%.2f rx=%d ry=%d a=%d,%d b=%d,%d%c", (unsigned long long)frame_count, gr->sid, a->t, f, i, match[i], match[i] >= 0 ? other->spr[match[i]].x : -1, main == a, r->ret, r->kind, ix + a->cx + f * dx, iy + a->cy + f * dy, r->x, r->y, a->cx, a->cy, b->cx, b->cy, 10);
-        if (wi) { if (wi->n < SC_MAXSPR) { wi->it[wi->n].spr = gr; wi->it[wi->n].sc = gs == main ? NULL : gs; wi->it[wi->n].xs = rnd(ix * S); wi->it[wi->n].ys = rnd(iy * S); wi->n++; } }
-        else draw_spr(gs, gr, out, S, rnd(ix * S), rnd(iy * S));
+        if (wi) { if (wi->n < SC_MAXSPR) { wi->it[wi->n].spr = gr; wi->it[wi->n].sc = gs == main ? NULL : gs; wi->it[wi->n].xs = rnd(ix * S) + gr->ox * S; wi->it[wi->n].ys = rnd(iy * S) + gr->oy * S; wi->n++; } }
+        else draw_spr(gs, gr, out, S, rnd(ix * S) + gr->ox * S, rnd(iy * S) + gr->oy * S);
     }
 }
 static void scene_interp2(const Scene *a, const Scene *b, double f, int S, uint8_t *out, const Scene *pa);
@@ -830,7 +862,9 @@ static int scene_present_in(double td, int scale, uint8_t *out)
     else if (td - a->t > 0.5 * 3 * scene_frame_dur && !(host_wide_mode == 0 && scene_page_unchanged())) { if (plog) fprintf(stderr, "P td=%.3f RAW (ultima escena t=%.3f cam=%d hero=%d)%c", td, a->t, a->cx, a->hx, 10); return 0; }           /* el juego dejo el bucle de nivel: se vuelve a la imagen del propio juego */
     if (getenv("GODS_INTERPLOG")) fprintf(stderr, "td=%.4f tA=%.4f tB=%.4f f=%.2f%c", td, a->t, b ? b->t : 0.0, f, 10);
     if (plog) fprintf(stderr, "P td=%.3f escena a=%.3f cam=%d b=%s%d f=%.2f%c", td, a->t, a->cx, b ? "" : "-", b ? b->cx : 0, f, 10);
-    scene_interp2(a, b ? b : a, f, scale, out, k > 0 ? &S[closed[k - 1]] : NULL);
+    { const Scene *pa2 = k > 0 ? &S[closed[k - 1]] : NULL;
+      if (!b && pa2 && a->t - pa2->t <= 0.15 && !pa2->w1x && !a->w1x) { b = a; a = pa2; pa2 = k > 1 ? &S[closed[k - 2]] : NULL; f = 1; }          /* ver scene_present_wide_in */
+      scene_interp2(a, b ? b : a, f, scale, out, pa2); }
     ticker_rows(td + 2.0 * scene_frame_dur, scale, out);
     mk_ox = a->cx + f * ((b ? b : a)->cx - a->cx); mk_oy = a->cy + f * ((b ? b : a)->cy - a->cy); mk_ok = 1;          /* esquina de la imagen en el mundo (marcar tiles) */
     return 1;
@@ -896,6 +930,8 @@ int scene_score_text_alive(void)                                                
     for (int y = 0; y < 192; y++) { const uint8_t *r = machine_line_indices(y); for (int x = 0; x < 320; x++) { int i = y * 320 + x; n += (sc_ovs[vs][i] != 0xFF && r[x] == sc_ovs[vs][i]) || (sc_ovs[1 - vs][i] != 0xFF && r[x] == sc_ovs[1 - vs][i]); } }
     return n > 150;
 }
+static double pan_lx, pan_ly, pan_vx, pan_vy, pan_t0 = -1, pan_lkx, pan_lky, pan_cx, pan_cy; static int pan_have, pan_lock;
+static void pan_note(double cx, double cy) { pan_lx = cx; pan_ly = cy; pan_have = 1; }
 static int wide_raw_level(double td, int Sc, WidePlan *pl, const Scene *a)
 {
     if (!snap_ok) { snap.ids = (uint8_t *)calloc(WG_MAXCOLS * WG_MAXROWS, 1); snap.skin_kind = (uint8_t *)calloc(WG_MAXCOLS * WG_MAXROWS, 1); snap.skin_tile = (uint8_t *)calloc(WG_MAXCOLS * WG_MAXROWS, 1); memset(snap.hud, 0xFF, sizeof snap.hud); snap_ok = 1; }
@@ -906,6 +942,7 @@ static int wide_raw_level(double td, int Sc, WidePlan *pl, const Scene *a)
     if (host_score_screen && a && !a->w1x && abs(a->cx - cx) <= 24 && abs(a->cy - cy) <= 24) { vcx = a->cx; vcy = a->cy; }      /* pantalla de puntuacion: el mapa sigue donde lo dejo la ultima escena (la de la pagina que se ve). La RAM ya tiene la camara del paso siguiente (4 px mas alla al andar): con ella el mapa saltaba al empezar y al terminar la puntuacion */
     if (cx - vcx <= -320 || cx - vcx >= host_vw || cy - vcy <= -192 || cy - vcy >= host_vh) { vcx = cx; vcy = cy; }   /* la camara de la RAM ya es la de otra zona (el heroe cruza una puerta y se mueve antes de que el juego redibuje): la imagen del juego, que sigue siendo la de antes, quedaria fuera de la ventana; el mapa se dibuja con la camara de esa imagen (el fundido de salida se ve en la zona de origen) */
     snap.cx = vcx; snap.cy = vcy; snap.t = td; snap.frame = 0;
+    pan_note(vcx, vcy); if (host_score_screen) { pan_lock = 1; pan_lkx = vcx; pan_lky = vcy; pan_t0 = -1; }
     capture_ids(&snap);
     snap.nspr = 0; snap.hudn = 0;
     const Scene *m = &snap;
@@ -928,6 +965,9 @@ static int wide_raw_level(double td, int Sc, WidePlan *pl, const Scene *a)
                 fg[i] = ov || icon || (a && a->hud[y * SC_W + x] != 0xFF); }
         }
         (void)tmp;
+        if (getenv("GODS_SCCHK")) { int miss = 0, extra = 0, tot = 0; for (int y = 0; y < 192; y++) { const uint8_t *r = machine_line_indices(y); for (int x = 0; x < 320; x++) { int i = y * 320 + x; if (!inr[i]) continue; tot++; if (r[x] != mine[i] && (!lvl_page_ok || r[x] != lvl_page[i]) && !fg[i]) miss++; if (fg[i] && r[x] == mine[i]) extra++; } }
+            if (getenv("GODS_SCCHK")[0] == 'd' && getenv("GODS_SCCHKF") && (long)frame_count == atol(getenv("GODS_SCCHKF"))) { for (int y = 0; y < 192; y++) { const uint8_t *r = machine_line_indices(y); for (int x = 0; x < 320; x++) { int i = y * 320 + x; if (inr[i] && r[x] != mine[i] && (!lvl_page_ok || r[x] != lvl_page[i]) && !fg[i]) fprintf(stderr, "MISS %d %d c=%d map=%d lvl=%d%c", x, y, r[x], mine[i], lvl_page[i], 10); } } }
+            fprintf(stderr, "SCCHK f%llu zona=%d faltan=%d sobran=%d%c", (unsigned long long)frame_count, tot, miss, extra, 10); }
         pl->fg = fg;
         { static int sd = -1, done, cnt; if (sd < 0) sd = getenv("GODS_SCOREDUMP") != NULL; if (sd && !done && ++cnt == 100) { done = 1; FILE *f = fopen("scoredump.bin", "wb"); if (f) { fwrite(lvl_page, 1, sizeof lvl_page, f); for (int y = 0; y < 192; y++) fwrite(machine_line_indices(y), 1, 320, f); fwrite(mine, 1, sizeof mine, f); fwrite(fg, 1, sizeof fg, f); fclose(f); } } }
     }
@@ -973,6 +1013,10 @@ static void pal_scale(double k)                                                /
     machine_pal_override = out;
 }
 extern int bg_tiles_hold(void);
+/* Tras la pantalla de puntuacion la imagen congelada tiene la camara de la ultima escena (p. ej. 736) y las escenas del nivel que se reanudan traen la que tiene el juego ya (p. ej. 756): a 1x eran
+ * unos pocos pixeles, ampliado un salto de 60 px de pantalla hacia un lado. Se recuerda la camara que se enseno por ultima vez y, si al volver las escenas la camara es otra, el mapa y los sprites se
+ * desplazan desde donde estaban hasta la nueva en ~0,5 s (suavizado), a cualquier zoom (unidades de juego). */
+
 static int scene_present_wide_in(double td, int Sc, WidePlan *pl);
 extern int host_level_running(void);
 int scene_present_wide(double td, int Sc, WidePlan *pl)
@@ -1007,7 +1051,11 @@ static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
         if (r == 2 && !host_score_screen && (a->w1x || abs(a->cx - (int16_t)rd16(0x4D6)) > 24 || abs(a->cy - (int16_t)rd16(0x4D8)) > 24)) { if (hold_t0 < 0) hold_t0 = a->t; if (td - hold_t0 < 2.0) pal_scale(0); }          /* el juego redibujo la pantalla (puerta, reaparicion) pero aun no ha reanudado el bucle: los objetos y enemigos de la zona ampliada no existen hasta su primer paso; se espera en negro a esa primera escena */
         return r;
     }
-    const Scene *pa = k > 0 ? S_(closed[k - 1]) : NULL; if (!b) b = a;
+    const Scene *pa = k > 0 ? S_(closed[k - 1]) : NULL;
+    if (!b && pa && a->t - pa->t <= 0.15 && pa->cap_w == a->cap_w && pa->cap_h == a->cap_h && !pa->w1x && !a->w1x) {          /* la escena siguiente aun no se ha emulado (un paso del juego dura mas que el retraso de presentacion): se usa el par anterior en f = 1, que da la misma posicion suavizada que ya se estaba ensenando; con a = b se ensenaba la posicion SIN suavizar (un fotograma por paso: botecito de 2-3 px en los objetos que se mueven a rafagas) */
+        b = a; a = pa; pa = k > 1 ? S_(closed[k - 2]) : NULL; f = 1;
+    }
+    if (!b) b = a;
     if (!a->ids_cols || !b->ids_cols || a->cap_w != host_vw || a->cap_h != host_vh || b->cap_w != host_vw || b->cap_h != host_vh) { machine_pal_override = NULL; return -1; }          /* escenas de antes de cambiar el tamano (o de 1x): aun no sirven para componer la imagen ampliada */
     if (f < 0) f = 0; if (f > 1) f = 1;
     int dx = b->cx - a->cx, dy = b->cy - a->cy;
@@ -1022,6 +1070,15 @@ static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
     pl->S = Sc; pl->bg = a; pl->bgx = (a->ids_c0 * 32 - a->cx) * Sc - sx; pl->bgy = (a->ids_r0 * 16 - a->cy) * Sc - sy;
     pl->main = f < 0.5 ? a : b;
     pl->items.n = 0; sprite_pass(a, b, f, pa, camoff, Sc, NULL, &pl->items);
+    { extern int host_post_score; double tcx = a->cx + f * dx, tcy = a->cy + f * dy + camoff, vx = 0, vy = 0;
+      if (host_post_score && pan_lock) {                                       /* fase posterior a la puntuacion (fundido hacia la tienda): la camara se queda donde estaba; las escenas del nivel traen la del juego, que sigue andando */
+          vx = pan_lkx - tcx; vy = pan_lky - tcy;
+          if (fabs(vx) > 200 || fabs(vy) > 200) { pan_lock = 0; vx = vy = 0; } else { pan_cx = vx; pan_cy = vy; pan_t0 = -1; }
+      } else if (pan_lock) { pan_lock = 0; pan_vx = pan_cx; pan_vy = pan_cy; pan_t0 = td; }          /* fin de la fase: se suelta la camara despacio */
+      if (pan_t0 >= 0) { double u = (td - pan_t0) / 0.5; if (u >= 1) pan_t0 = -1; else { if (u < 0) u = 0; double e = 1.0 - u * u * (3.0 - 2.0 * u); vx = pan_vx * e; vy = pan_vy * e; } }
+      if (vx != 0 || vy != 0) { int px = rnd(vx * Sc), py = rnd(vy * Sc); pl->bgx += px; pl->bgy += py; for (int q = 0; q < pl->items.n; q++) { pl->items.it[q].xs += px; pl->items.it[q].ys += py; } }
+      { static int pl_ = -1; if (pl_ < 0) pl_ = getenv("GODS_PANLOG") != NULL; if (pl_ && (host_post_score || pan_t0 >= 0)) fprintf(stderr, "PAN f%llu cam=%.1f,%.1f desplaza=%.1f,%.1f%c", (unsigned long long)frame_count, tcx, tcy, vx, vy, 10); }
+      pan_note(tcx, tcy); }
     if (hold_t0 >= 0 && a->t > hold_t0 + 1e-6) { if (ramp_t0 < 0) ramp_t0 = td; hold_t0 = -1; }          /* primera escena nueva tras la espera: fundido de entrada de 12 fotogramas */
     if (ramp_t0 >= 0) { double k = (td - ramp_t0) / (12 * scene_frame_dur); if (k >= 1) ramp_t0 = -1; else pal_scale(k < 0 ? 0 : k); }
     static uint8_t *tick; static int tick_cap; int vw = host_vw;

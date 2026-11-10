@@ -23,6 +23,7 @@ typedef struct {
     uint32_t gptr;                /* direccion de los graficos en la RAM del juego */
     uint32_t goff;                /* desplazamiento de los graficos copiados en la reserva de la escena */
     int16_t sid;                  /* indice del sprite en la tabla $10E6 (d2) */
+    int8_t ox, oy;                /* desplazamiento solo de dibujo (px de juego; p. ej. centrar la animacion de aparicion del tendero sobre el sprite): no cuenta para emparejar ni interpolar */
 } SprRec;
 
 typedef struct {
@@ -70,6 +71,7 @@ void scene_compose(const Scene *s, uint8_t *out); /* fondo + sprites de un paso:
 void scene_loop_tick(void);
 void scene_hud_start(void);                      /* las rutinas del marcador empiezan (despues de todos los sprites del mundo) */                      /* el bucle de nivel del juego da un paso */
 extern double scene_vtime;                       /* tiempo de juego al empezar el fotograma que se emula (lo pone el anfitrion) */
+double scene_present_delay(double fd);           /* retraso de presentacion (s) que se adapta a la duracion de los pasos del juego */
 extern double scene_frame_dur;                   /* duracion de un VBL (s) */
 /* imagen indexada del instante intermedio f (0..1) entre dos pasos: fondo desplazado con la camara, sprites emparejados con la posicion interpolada */
 void scene_interp(const Scene *a, const Scene *b, double f, int S, uint8_t *out);   /* S = escala (cada pixel del juego son SxS): imagen de (320 S) x (200 S) */

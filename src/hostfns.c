@@ -192,7 +192,7 @@ void host_apply_cheats(void)
  * escriben con el ancho y el alto de turno (cada VBL: la RAM se recarga con los saves y los mundos). Ejes: 0 borde derecho (+DX), 1 borde inferior (+DY), 2 tope de camara x (-DX), 3 tope de camara y (-DY), 4 y 5 centro (+DX/2, +DY/2).
  * La camara del juego (zona muerta y topes) no se toca: ver "Camara original oculta" mas abajo; sus sitios son de eje 8 (se quedan en su valor original). */
 #include "wide_sites.h"
-int host_wide_freeze; int host_wide, host_vw = 427, host_vh = 192, host_pvw = 427, host_pvh = 192;
+int host_wide_freeze, host_post_score; int host_wide, host_vw = 427, host_vh = 192, host_pvw = 427, host_pvh = 192;
 int host_force_raster, host_after_score;                 /* host_after_score: acaba de terminar la pantalla de puntuacion y el juego aun no ha vuelto al bucle (el presentador mantiene la ultima imagen) */                                  /* opcion: raster de colores siempre activo en los mapas que lo tienen ($36A > 0), sin esperar a la casilla "raster si" */
 int host_wide_req, host_wide_mode, host_wide_zoomed, host_score_screen;
 int host_hit_ox, host_hit_oy;                          /* desplazamiento de las coordenadas de la rejilla de impactos (ver gen/wide_patch.py) */
@@ -291,6 +291,8 @@ static void host_wide_gate(void)
       host_after_score = sc_last && !rd16(0x3AE) && frame_count < sc_last + 60; }
     { extern int scene_score_text_alive(void); static uint64_t sc_seen;                          /* tras la puntuacion el juego carga la tienda: mientras la pagina aun lleva el texto de la puntuacion (sobre un fondo basura de 1x) se mantiene congelada la ultima imagen ampliada en vez de saltar al 1x */
       if (rd16(0x3AE)) sc_seen = frame_count;
+      static int ps_done; if (rd16(0x3AE)) ps_done = 0; else if (mode == 2 && sc_seen) ps_done = 1;          /* la fase termina al llegar a una pantalla que no es el nivel (la tienda) */
+      host_post_score = host_wide_req && !ps_done && mode != 2 && sc_seen && frame_count < sc_seen + 900;          /* fase posterior a la puntuacion (carga de la tienda, fundido del nivel): sin zoom de presentacion a 1x (el zoom solo es para pausas en el nivel: guardian, etc.) */
       host_wide_freeze = host_wide_req && mode >= 1 && rd16(0x3AE) == 0 && sc_seen && frame_count < sc_seen + 400 && scene_score_text_alive();
       { static int fl = -1; if (fl < 0) fl = getenv("GODS_FREEZELOG") != NULL; if (fl && frame_count > 500 && frame_count < 700) fprintf(stderr, "[f%llu] congelar=%d modo=%d visto=%llu texto=%d 3AE=%d 508=%d%c", (unsigned long long)frame_count, host_wide_freeze, mode, (unsigned long long)sc_seen, scene_score_text_alive(), rd16(0x3AE), rd16(0x508), 10); } }
     host_wide_mode = mode;
