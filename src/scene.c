@@ -70,6 +70,7 @@ static void cancel_step(void)
 }
 #define SC_RECTS 1024
 static struct { int16_t x, y; uint16_t w, h; } sc_r[SC_RECTS]; static int sc_n;          /* + capa propia: los pixeles opacos de esas primitivas (0xFF = nada), sin fondo */
+static struct { int16_t x, y; uint16_t w, h; uint8_t sl; } sc_hist[1024]; static int sc_hn;          /* ultimo dibujo en cada posicion y pagina: al redibujar un digito en el mismo sitio se borra lo del anterior de la capa */
 static uint8_t sc_ovs[2][320 * 192]; static uint32_t sc_pg[2]; static int sc_ov_clear = 1;          /* una por pagina (el juego dibuja en la oculta mientras se ve la otra) */          /* rectangulos de las primitivas de dibujo de la pantalla de puntuacion */
 void scene_loop_tick(void)
 {
@@ -87,12 +88,18 @@ int scene_sprite_hook(int kind)
     /* area ampliada: el bucle de particulas ($C9A2) descarta las que se salen de la ventana ampliada, y las que quedan fuera de 320 x 192 no pueden pintarse en la pagina del juego (escribirian despues de su fin, sobre las tablas del juego) */
     int safe = kind == 3 && host_wide && ((int16_t)d0 < 0 || (int16_t)d0 >= 320 || (int16_t)d1 < 0 || (int16_t)d1 >= 192);
     if (!in_level()) {                                                  /* fuera del bucle de nivel: si $3AE != 0 es la pantalla de puntuacion: se anota el rectangulo de lo que dibuja (texto de 16 px, iconos de 32 px) para que la mascara del texto sea solo eso */
+        { static int sl = -1; if (sl < 0) sl = getenv("GODS_SCLOG") != NULL; if (sl && rd16(0x3AE)) fprintf(stderr, "SC f%llu kind=%d x=%d y=%d idx=%d rows=%d dest=%06X ret=%06X%c", (unsigned long long)frame_count, kind, (int16_t)d0, (int16_t)d1, (int)(d2 & 0xFFFF), (int)rd16(rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)((d2 & 0xFFFF) << 3) + 2) + 1, rd32(0x110A), rd32(a7) & 0xFFFFFF, 10); }
         if (rd16(0x3AE) && kind != 3 && sc_n < SC_RECTS) {                /* (se vacian al volver el bucle de nivel: los iconos se dibujan una sola vez) */
             uint32_t entry = rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)((d2 & 0xFFFF) << 3);
             uint32_t rows = rd16(entry + 2) + 1; if (rows > 256) rows = 256;
             sc_r[sc_n].x = (int16_t)d0; sc_r[sc_n].y = (int16_t)d1; sc_r[sc_n].w = kind == 2 ? 16 : 32; sc_r[sc_n].h = (uint16_t)rows; sc_n++;
-            if (sc_ov_clear) { memset(sc_ovs, 0xFF, sizeof sc_ovs); sc_pg[0] = sc_pg[1] = 0; sc_ov_clear = 0; }
+            if (sc_ov_clear) { memset(sc_ovs, 0xFF, sizeof sc_ovs); sc_pg[0] = sc_pg[1] = 0; sc_hn = 0; sc_ov_clear = 0; }
             uint32_t dpg = rd32(0x110A); int sl = sc_pg[0] == dpg ? 0 : sc_pg[1] == dpg ? 1 : !sc_pg[0] ? 0 : 1; sc_pg[sl] = dpg; uint8_t *sc_ov = sc_ovs[sl];
+            { int hk = -1; for (int q = 0; q < sc_hn; q++) if (sc_hist[q].sl == sl && sc_hist[q].x == (int16_t)d0 && sc_hist[q].y == (int16_t)d1) { hk = q; break; }
+              int cw = kind == 2 ? 16 : 32;
+              if (hk >= 0) { for (int yy = sc_hist[hk].y; yy < sc_hist[hk].y + sc_hist[hk].h; yy++) for (int xx = sc_hist[hk].x; xx < sc_hist[hk].x + sc_hist[hk].w; xx++) if (yy >= 0 && yy < 192 && xx >= 0 && xx < 320) sc_ov[yy * 320 + xx] = 0xFF; }
+              else if (sc_hn < 1024) hk = sc_hn++;
+              if (hk >= 0) { sc_hist[hk].x = (int16_t)d0; sc_hist[hk].y = (int16_t)d1; sc_hist[hk].w = (uint16_t)cw; sc_hist[hk].h = (uint16_t)rows; sc_hist[hk].sl = (uint8_t)sl; } }
             uint32_t gptr = rd32(entry + 4), bpr = kind == 2 ? 8u : 16u; int w = kind == 2 ? 16 : 32, x0 = (int16_t)d0, y0 = (int16_t)d1;          /* los pixeles que pinta (indice 0 transparente salvo $19634, que pinta el bloque entero) */
             if (gptr + rows * bpr <= RAMSZ) for (uint32_t row = 0; row < rows; row++) {
                 const uint8_t *g = ram + gptr + row * bpr; unsigned wd[8]; int yy = y0 + (int)row;
@@ -125,15 +132,19 @@ int scene_sprite_hook(int kind)
     }
     int sidx = d2 & 0xFFFF;
     if (host_wide) { int pf = host_att_poof_frame(a5); if (pf >= 0) { sidx = 0x6B - pf; kind = 0; if (getenv("GODS_ATTLOG")) fprintf(stderr, "   animacion de aparicion: fotograma %d en pantalla %d,%d (paso %u)%c", pf, (int16_t)d0, (int16_t)d1, tick_no, 10); } }                 /* enemigo volador que sale a la vista: animacion de aparicion en vez de su dibujo */
-    if (host_wide && (rd32(a7) & 0xFFFFFF) == 0x39C0) {                    /* el tendero ($39C0, graficos 448..): entra andando desde fuera de la ventana original (en el 1-3 aparece a la derecha de ella); con la ampliada saldria de golpe delante de la vista: hace los 8 pasos de la animacion de aparicion de los voladores ($6B..$64) mientras sigue su camino */
+    if (host_wide && (rd32(a7) & 0xFFFFFF) == 0x39C0) {                    /* el tendero ($39C0, graficos 448..): entra andando (en el 1-3 desde fuera de la ventana original, a su derecha): siempre hace los 8 pasos de la animacion de aparicion de los voladores ($6B..$64) mientras sigue su camino */
         static int sh_poof = 8; static unsigned sh_tick = ~0u; static int sh_last = 1000000;
-        extern int host_att_dx; int ox = (int16_t)d0 - host_att_dx;
         if (sh_tick != tick_no) {
-            if (sh_last + 1 < (int)tick_no - 1 || sh_last > (int)tick_no) { sh_poof = (ox < -40 || ox > 330) ? 0 : 8; }          /* primer paso que se le ve (o tras una pausa larga): solo si sale fuera de la ventana original */
+            if (sh_last + 1 < (int)tick_no - 1 || sh_last > (int)tick_no) sh_poof = 0;          /* primer paso en que se le ve (o tras una pausa larga) */
             else if (sh_poof < 8) sh_poof++;
             sh_tick = tick_no; sh_last = (int)tick_no;
         }
-        if (sh_poof < 8) { sidx = 0x6B - sh_poof; kind = 0; }
+        if (sh_poof < 8) {
+            uint32_t et = rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)(sidx << 3), ep = rd32(0x10E6) + (uint32_t)(0x6B - sh_poof) * 8u;
+            int rt = (int)rd16(et + 2) + 1, rp = (int)rd16(ep + 2) + 1;
+            y = (int16_t)(y + (rt - rp) / 2);                                           /* centrado en vertical sobre el tendero (el humo es mas bajo) */
+            sidx = 0x6B - sh_poof; kind = 0;
+        }
     }
     uint32_t entry = rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)(sidx << 3);
     uint32_t rows = rd16(entry + 2) + 1, gptr = rd32(entry + 4), bpr = kind == 2 ? 8u : 16u;
@@ -901,10 +912,12 @@ static int wide_raw_level(double td, int Sc, WidePlan *pl, const Scene *a)
         for (int k = 0; k < sc_n; k++) for (int y = sc_r[k].y; y < sc_r[k].y + sc_r[k].h; y++) for (int x = sc_r[k].x; x < sc_r[k].x + sc_r[k].w; x++) if (y >= 0 && y < 192 && x >= 0 && x < 320) inr[y * 320 + x] = 1;
         for (int k = 0; k < 3; k++) for (int y = 60 + 24 * k; y < 84 + 24 * k; y++) for (int x = 48; x < 72; x++) inr[y * 320 + x] = 1;          /* los tres iconos (vidas, llaves, pociones): los copia el juego de una vez, sin pasar por las primitivas de sprites; su sitio en la pantalla de puntuacion es fijo (24 x 24 desde x = 48, y = 60) */
         int vs = sc_pg[1] && sc_pg[1] == machine_display_base() ? 1 : 0;          /* la capa de la pagina que se ve; donde no tiene nada, la de la otra (si la pagina tiene ese pixel) */
+        int icon_on[3] = { 0, 0, 0 };                                           /* cada icono (24 x 24) ya dibujado: algun pixel suyo difiere del fondo; entonces es opaco entero, con su fondo negro (sus pixeles negros coinciden con el mapa y se perdian) */
+        for (int k = 0; k < 3; k++) { int d = 0; for (int y = 60 + 24 * k; y < 84 + 24 * k; y++) for (int x = 48; x < 72; x++) { int i = y * 320 + x; d += machine_line_indices(y)[x] != mine[i] && (!lvl_page_ok || machine_line_indices(y)[x] != lvl_page[i]); } icon_on[k] = d > 20; }
         for (int y = 0; y < 192; y++) {                                       /* dentro de esas zonas, lo que no es el fondo que dibuja el juego, mas las zonas del marcador de la ultima escena (vidas, pocion, puntos) */
             const uint8_t *r = machine_line_indices(y);
             for (int x = 0; x < 320; x++) { int i = y * 320 + x, ov = !sc_ov_clear && ((sc_ovs[vs][i] != 0xFF && r[x] == sc_ovs[vs][i]) || (sc_ovs[vs][i] == 0xFF && sc_ovs[1 - vs][i] != 0xFF && r[x] == sc_ovs[1 - vs][i]));          /* lo que pintaron las primitivas de la puntuacion y sigue en la pagina (si el juego lo borro, ya no) */
-                int icon = x >= 48 && x < 72 && y >= 60 && y < 132 && r[x] != mine[i] && (!lvl_page_ok || r[x] != lvl_page[i]);          /* los tres iconos que copia sin primitivas */
+                int icon = x >= 48 && x < 72 && y >= 60 && y < 132 && icon_on[(y - 60) / 24];          /* los tres iconos que copia sin primitivas */
                 fg[i] = ov || icon || (a && a->hud[y * SC_W + x] != 0xFF); }
         }
         (void)tmp;
