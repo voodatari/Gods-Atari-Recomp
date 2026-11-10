@@ -32228,7 +32228,7 @@ L_00B0B2: ;
 L_00B0B4: ;
     ITR(0xB0B4U, 12);
     { /* 00B0B4 00b0b4 sub.w src=EA(absw r=0 d=0 v=4d8) dst=EA(dn r=3 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D8U);
+        { uint32_t t1 = rd16(0x3FFF22U);
         uint32_t t2 = (d3 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         SETW(d3, t3);

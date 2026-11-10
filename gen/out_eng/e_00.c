@@ -1,6 +1,7 @@
 /* generado por port/gen/gen.py: no editar */
 #include "cpu.h"
 #include "e.h"
+extern void host_grid_chk(uint32_t, uint32_t);
 extern int host_att_dx, host_att_dy;
 extern void host_att_new(uint32_t), host_att_act(uint32_t);
 extern int host_wide, hg_s, hg_off, hg_uba, hg_ubb;
@@ -31563,7 +31564,7 @@ L_00AD00: ;
     ITR(0xAD00U, 12);
     { /* 00AD00 00ad00 move.b src=EA(imm r=0 d=0 v=ff) dst=EA(ind r=3 d=0 v=0) */
         { uint32_t t1 = 0xFFU;
-        wr8(a3, t1);
+        host_grid_chk(a3, 0x00AD00U); wr8(a3, t1);
         }
     }
 L_00AD04: ;
@@ -31575,7 +31576,7 @@ L_00AD08: ;
     ITR(0xAD08U, 12);
     { /* 00AD08 00ad08 move.b src=EA(imm r=0 d=0 v=ff) dst=EA(ind r=3 d=0 v=0) */
         { uint32_t t1 = 0xFFU;
-        wr8(a3, t1);
+        host_grid_chk(a3, 0x00AD08U); wr8(a3, t1);
         FLAGS_LOGIC(t1, 0xFFU, 0x80U);
         }
     }

@@ -1,6 +1,7 @@
 /* generado por port/gen/gen.py: no editar */
 #include "cpu.h"
 #include "e.h"
+extern void host_grid_chk(uint32_t, uint32_t);
 extern void host_cam_enter(void), host_cam_leave(void), host_cam_set(int, uint32_t);
 extern int host_att_dx, host_att_dy;
 extern void host_att_new(uint32_t), host_att_act(uint32_t);
@@ -31866,7 +31867,7 @@ L_00ACF8: ;
     ITR(0xACF8U, 12);
     { /* 00ACF8 00acf8 move.b src=EA(imm r=0 d=0 v=ff) dst=EA(ind r=3 d=0 v=0) */
         { uint32_t t1 = 0xFFU;
-        wr8(a3, t1);
+        host_grid_chk(a3, 0x00ACF8U); wr8(a3, t1);
         FLAGS_LOGIC(t1, 0xFFU, 0x80U);
         }
     }
@@ -32314,7 +32315,7 @@ L_00B0B2: ;
 L_00B0B4: ;
     ITR(0xB0B4U, 12);
     { /* 00B0B4 00b0b4 sub.w src=EA(absw r=0 d=0 v=4d8) dst=EA(dn r=3 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D8U);
+        { uint32_t t1 = rd16(0x3FFF22U);
         uint32_t t2 = (d3 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         SETW(d3, t3);
@@ -32437,7 +32438,7 @@ L_00B0E8: ;
     ITR(0xB0E8U, 8);
     { /* 00B0E8 00b0e8 move.b src=EA(dn r=7 d=0 v=0) dst=EA(ind r=3 d=0 v=0) */
         { uint32_t t1 = (d7 & 0xFF);
-        wr8(a3, t1);
+        host_grid_chk(a3, 0x00B0E8U); wr8(a3, t1);
         }
     }
 L_00B0EA: ;

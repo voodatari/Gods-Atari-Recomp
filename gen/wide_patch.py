@@ -110,7 +110,10 @@ ATT.append(('0192CC', 'rd16(0x4D8U)', 'rd16(0x3FFF22U)', '(rd16(0x4D8U) + host_a
 # enemigos y $AD0E la consulta, todo con la posicion en la pantalla (posicion - camara). Con la camara visible y la ventana ampliada el heroe queda fuera de la rejilla y $ACCC escribia
 # $FF mas alla, encima de los registros de enemigos ($44784...: enemigos que caen sin fin, que salen en x = -29 a la izquierda del mapa). Con la camara oculta la rejilla es la de la
 # ventana original, como en el juego.
-for a, ax in (('00AAEE', 0), ('00AAF2', 1), ('00ACD4', 0), ('00ACD8', 1), ('00AD12', 0), ('00AD16', 1)):
+# Las rutinas que antes de consultar o escribir la rejilla comprueban si la posicion esta en la pantalla ($ABC2, $AF10, $B014, $B098 escribe en $B064/$B0E8) tambien con la camara
+# oculta y los limites originales (eje 8): con la visible y los limites ensanchados dejaban pasar posiciones fuera de la ventana original y escribian fuera de la rejilla (cuelgue en el 3-A a 3x:
+# campo de despacho del enemigo $44694 = $13, salto a basura desde $A034).
+for a, ax in (('00AAEE', 0), ('00AAF2', 1), ('00ACD4', 0), ('00ACD8', 1), ('00AD12', 0), ('00AD16', 1), ('00ABE0', 0), ('00ABE4', 1), ('00AF26', 0), ('00AF2A', 1), ('00B028', 0), ('00B02C', 1), ('00B0B4', 1)):
     ATT.append((a, 'rd16(0x4D6U)', 'rd16(0x3FFF20U)', '(rd16(0x4D6U) + host_att_dx)') if ax == 0 else (a, 'rd16(0x4D8U)', 'rd16(0x3FFF22U)', '(rd16(0x4D8U) + host_att_dy)'))
 EXTA = 'extern int host_att_dx, host_att_dy;\nextern void host_att_new(uint32_t), host_att_act(uint32_t);\n'
 natt = 0
@@ -220,3 +223,19 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c') + glob.glob('gen/out_ei/*.c')):
         j = raw.index(old, k); raw = raw[:j] + 'extern int host_force_raster; uint32_t t = host_force_raster ? 0 : rd16(0x3B8U);' + raw[j + len(old):]
         open(fn, 'w', encoding='utf-8', newline='').write(raw); nfr += 1
 print(nfr, 'sitios de la prueba de raster del guardian')
+
+CRLF, LF = chr(13) + chr(10), chr(10)
+# Comprobacion de las escrituras en la rejilla de ocupacion $52A (solo con GODS_GRIDLOG; host_grid_chk en hostfns.c)
+ngc = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    for ad in ('00ACF8', '00AD00', '00AD08', '00B064', '00B0E8'):
+        i = t.find('/* %s ' % ad)
+        while i >= 0:
+            j = t.find('wr8(a3, t1);', i)
+            if j > 0 and j - i < 300 and 'host_grid_chk(a3' not in t[i:j]:
+                t = t[:j] + 'host_grid_chk(a3, 0x%sU); ' % ad + t[j:]; ngc += 1
+            i = t.find('/* %s ' % ad, i + 10)
+    if 'host_grid_chk(' in t and 'extern void host_grid_chk' not in t: t = t.replace('#include "e.h"', '#include "e.h"' + LF + 'extern void host_grid_chk(uint32_t, uint32_t);', 1)
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(ngc, 'comprobaciones de la rejilla de ocupacion')

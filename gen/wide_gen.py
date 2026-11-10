@@ -11,7 +11,7 @@ EXTRA = [(0x4E38, 0), (0x12D94, 8), (0x4402, 0), (0x4406, 1), (0xDBC2, 8), (0xDB
 CENTX = [0x3C92, 0x3E88, 0xCABE]                         # posicion del heroe en pantalla al colocar la camara ($90 = 144) y objetivo de camara ($A0)
 CENTY = [0x3C96, 0x3E8C, 0x12DB8, 0x12DC0, 0x12DE0]      # $48; zona muerta vertical de la camara ($70 = 112 abajo, $20 = 32 arriba; el moveq $20 de $12DE6 lo cambia wide_patch.py)
 MAXX = [0x3CA6, 0x3CAC, 0x3E9C, 0x3EA2, 0x12DAA, 0x12DB2]
-FIXED = [0xECC8, 0xECDC, 0xEFB6, 0xEFCA, 0xF2A4, 0xF2B8, 0xF592, 0xF5A6, 0xF880, 0xF894, 0x192D6, 0x192E2]   # + sonido de los bloques moviles ($192C0: solo si estan en la ventana original, camara oculta en wide_patch.py); limites de las oleadas de voladores: se aplican a coordenadas respecto a la camara de la ventana original (wide_patch.py)
+FIXED = [0xECC8, 0xECDC, 0xEFB6, 0xEFCA, 0xF2A4, 0xF2B8, 0xF592, 0xF5A6, 0xF880, 0xF894, 0x192D6, 0x192E2, 0xABEE, 0xABFA, 0xAF34, 0xAF40, 0xB036, 0xB042, 0xB0BC]   # + limites de pantalla de las rutinas de la rejilla de ocupacion $52A ($ABC2, $AF10, $B014, $B098: camara oculta en wide_patch.py) + sonido de los bloques moviles ($192C0: solo si estan en la ventana original, camara oculta en wide_patch.py); limites de las oleadas de voladores: se aplican a coordenadas respecto a la camara de la ventana original (wide_patch.py)
 MAXY = [0x3CB0, 0x3CB6, 0x3EA6, 0x3EAC, 0x12DD0, 0x12DD8, 0xCAC4]
 def sites(ram):
     md = Cs(CS_ARCH_M68K, CS_MODE_M68K_000)

@@ -215,8 +215,10 @@ static void host_apply_grid(void)
     static int16_t tb[48]; static int tb_have;
     if (host_wide) { hg_s = (host_vw + 64 + 7) / 8; hg_sz = hg_s * ((host_vh + 64 + 7) / 8 + 1) + 16; hg_off = 2 * hg_s + 4; hg_uba = hg_sz - hg_off; hg_ubb = hg_sz - 2 * hg_s + 1; }
     else { hg_s = 48; hg_sz = 1600; hg_off = 100; hg_uba = 1500; hg_ubb = 1505; }
-    uint32_t g = rd32(0x526), e04 = rd32(0xE04);
-    if (host_wide && e04 && g == e04) wr32(0x526, HG_BIG); else if (!host_wide && g == HG_BIG && e04) wr32(0x526, e04);
+    static uint32_t game_g;                                                    /* la rejilla del juego: $E04 en los mundos 1-3, ($E00) - $C0 en el 4 ($2B14); antes solo se cambiaba la de $E04 y en el mundo 4 a 3x el heroe
+                                                                                  marcaba ($417E) hasta 8 KB mas alla de la rejilla de 48 de ancho */
+    uint32_t g = rd32(0x526);
+    if (host_wide && g && g != HG_BIG && g < RAMSZ) { game_g = g; wr32(0x526, HG_BIG); } else if (!host_wide && g == HG_BIG) { uint32_t o = game_g ? game_g : rd16(0x352) == 4 ? rd32(0xE00) - 0xC0 : rd32(0xE04); if (o) wr32(0x526, o); }          /* sin saber cual era (partida cargada): la que pone el juego ($2AFA / $2B14) */
     if (!tb_have && rd16(0xB34E) == (uint16_t)-49 && rd16(0xB350) == (uint16_t)-48 && rd16(0xB352) == (uint16_t)-47) { for (int i = 0; i < 48; i++) tb[i] = (int16_t)rd16(0xB34E + 2 * i); tb_have = 1; }
     if (tb_have) {
         int on = rd16(0xB34E) == (uint16_t)tb[0] || 1; (void)on;
@@ -809,6 +811,14 @@ static uint32_t spr_hook(int kind)
     return (spr_skip & (1 << kind)) ? 1u : 0u;
 }
 extern uint64_t host_joy_block_until; void machine_set_joy(uint8_t bits); void scene_pin_cam(void);
+/* prueba: GODS_GRIDLOG=1 avisa de las escrituras fuera de la rejilla de ocupacion $52A ($190 bytes) desde las instrucciones que la escriben (gen/wide_patch.py, GRIDCHK) */
+void host_grid_chk(uint32_t a, uint32_t site)
+{
+    static int on = -1; if (on < 0) on = getenv("GODS_GRIDLOG") != NULL;
+    if (!on) return;
+    uint32_t g = rd32(0x52A);
+    if (a < g || a >= g + 400) fprintf(stderr, "[f%llu] rejilla $52A: escritura fuera en %06X (rejilla %06X) desde %06X heroe %d,%d%c", (unsigned long long)frame_count, a, g, site, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10);
+}
 uint32_t host_loop_tick(void)
 {
     if (frame_count > last_loop_frame + 400) host_track_reset = 1;                   /* hueco muy largo (del titulo al nivel); la muerte y reaparicion dura ~70 VBL y no cuenta */

@@ -36,9 +36,23 @@ static long wr_watch_from;
 #define NRPC 8192
 static uint32_t nr_pc[NRPC]; static int nr_pci;
 int scene_hud_write(uint32_t a, int n);
+/* prueba: GODS_WRMAP=fichero -> mapa de escrituras (rutina mas reciente, pagina de 256 bytes) de toda la RAM, para comparar la geometria original con la ampliada */
+#define WM_N (1 << 20)
+extern uint32_t fn_ring[64]; extern int fn_ri;
+static uint64_t *wm_k; static uint32_t *wm_c; static int wm_on = -1;
+static void wm_dump(void) { FILE *f = fopen(getenv("GODS_WRMAP"), "w"); if (!f) return; for (uint32_t i = 0; i < WM_N; i++) if (wm_k[i]) fprintf(f, "%06X %04X %u%c", (unsigned)(wm_k[i] >> 16), (unsigned)(wm_k[i] & 0xFFFF), wm_c[i], 10); fclose(f); }
+static void wm_hit(uint32_t a)
+{
+    if ((long)frame_count < wr_watch_from) return;
+    uint64_t k = ((uint64_t)(fn_ring[(fn_ri - 1) & 63] & 0xFFFFFF) << 16) | ((a >> 8) & 0xFFFF) | (1ull << 62);
+    uint32_t h = (uint32_t)((k * 0x9E3779B97F4A7C15ull) >> 44) & (WM_N - 1);
+    while (wm_k[h] && wm_k[h] != k) h = (h + 1) & (WM_N - 1);
+    wm_k[h] = k; wm_c[h]++;
+}
 void wr_watch_hit(uint32_t a, int n)
 {
     if (scene_hud_write(a, n)) return;
+    if (wm_on > 0) { wm_hit(a); return; }
     if ((long)frame_count < wr_watch_from) return;
     static int hits, maxhits = -1; static uint32_t skip = 0xFFFFFFFFu;
     if (maxhits < 0) { maxhits = getenv("GODS_WATCHWRITE_N") ? atoi(getenv("GODS_WATCHWRITE_N")) : 1; if (getenv("GODS_WATCHWRITE_NOT")) skip = (uint32_t)strtoul(getenv("GODS_WATCHWRITE_NOT"), NULL, 16); }
@@ -76,6 +90,7 @@ static void wr_watch_init(void)
     done = 1;
     const char *p = getenv("GODS_WATCHWRITE");
     if (p) sscanf(p, "%x-%x", &wr_watch_lo, &wr_watch_hi);
+    if (getenv("GODS_WRMAP")) { wm_on = 1; wm_k = (uint64_t *)calloc(WM_N, 8); wm_c = (uint32_t *)calloc(WM_N, 4); wr_watch_lo = 0x100; wr_watch_hi = 0x7FFFF; atexit(wm_dump); }
     const char *q = getenv("GODS_WATCHWRITE_FROM");
     if (q) wr_watch_from = atol(q);
 }
