@@ -125,6 +125,16 @@ int scene_sprite_hook(int kind)
     }
     int sidx = d2 & 0xFFFF;
     if (host_wide) { int pf = host_att_poof_frame(a5); if (pf >= 0) { sidx = 0x6B - pf; kind = 0; if (getenv("GODS_ATTLOG")) fprintf(stderr, "   animacion de aparicion: fotograma %d en pantalla %d,%d (paso %u)%c", pf, (int16_t)d0, (int16_t)d1, tick_no, 10); } }                 /* enemigo volador que sale a la vista: animacion de aparicion en vez de su dibujo */
+    if (host_wide && (rd32(a7) & 0xFFFFFF) == 0x39C0) {                    /* el tendero ($39C0, graficos 448..): entra andando desde fuera de la ventana original (en el 1-3 aparece a la derecha de ella); con la ampliada saldria de golpe delante de la vista: hace los 8 pasos de la animacion de aparicion de los voladores ($6B..$64) mientras sigue su camino */
+        static int sh_poof = 8; static unsigned sh_tick = ~0u; static int sh_last = 1000000;
+        extern int host_att_dx; int ox = (int16_t)d0 - host_att_dx;
+        if (sh_tick != tick_no) {
+            if (sh_last + 1 < (int)tick_no - 1 || sh_last > (int)tick_no) { sh_poof = (ox < -40 || ox > 330) ? 0 : 8; }          /* primer paso que se le ve (o tras una pausa larga): solo si sale fuera de la ventana original */
+            else if (sh_poof < 8) sh_poof++;
+            sh_tick = tick_no; sh_last = (int)tick_no;
+        }
+        if (sh_poof < 8) { sidx = 0x6B - sh_poof; kind = 0; }
+    }
     uint32_t entry = rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)(sidx << 3);
     uint32_t rows = rd16(entry + 2) + 1, gptr = rd32(entry + 4), bpr = kind == 2 ? 8u : 16u;
     if (kind == 1 && (x < 0 || x > (host_wide ? host_vw : 320) - 32)) kind = 0;                 /* $19634 pasa a $176D0 si se sale por los lados */
