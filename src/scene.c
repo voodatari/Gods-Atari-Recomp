@@ -863,7 +863,7 @@ void scene_snapshot_page(void)                                                  
 }
 int scene_page_unchanged(void)                                                   /* la imagen del juego sigue siendo la del ultimo paso de nivel (fundido de salida de una puerta: la RAM ya tiene otra camara y otro mapa, pero lo que se ve es lo de antes) */
 {
-    if (!lvl_page_ok) return 0;
+    { extern int host_in_engine(void); if (!lvl_page_ok || !host_in_engine()) return 0; }
     long eq = 0, n = 0;
     for (int y = 0; y < 192; y += 2) { const uint8_t *r = machine_line_indices(y); for (int x = 0; x < 320; x += 2) { n++; eq += r[x] == lvl_page[y * 320 + x]; } }
     return eq * 100 >= n * 97;

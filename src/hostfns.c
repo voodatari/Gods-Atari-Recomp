@@ -283,7 +283,7 @@ static void host_wide_gate(void)
     { static int fa = -2, fl; if (fa == -2) { const char *e = getenv("GODS_WIDEFORCE"); fa = e ? atoi(e) : -1; fl = e && strchr(e, ':') ? atoi(strchr(e, ':') + 1) : 0; }   /* prueba: GODS_WIDEFORCE=fotograma:duracion simula un tramo sin bucle */
       if (fa >= 0 && (long)frame_count >= fa && (long)frame_count < fa + fl && mode == 0) mode = 1; }
     { static int gl = -1; if (gl < 0) gl = getenv("GODS_GATELOG") != NULL; if (gl) fprintf(stderr, "[f%llu] puerta: modo %d (ultimo paso de bucle f%llu) $508=%d $352=%d $F40=%d $3AE=%d heroe %d,%d%c", (unsigned long long)frame_count, mode, (unsigned long long)last_loop_frame, rd16(0x508), rd16(0x352), (int16_t)rd16(0xF40), rd16(0x3AE), (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10); }
-    if (rd16(0x3AE) == 0 && frame_count < last_loop_frame + 4) scene_snapshot_page();
+    if (rd16(0x3AE) == 0 && last_loop_frame && frame_count < last_loop_frame + 4) scene_snapshot_page();          /* solo tras un paso de bucle de verdad (al arrancar, last_loop_frame = 0, se copiaba una pantalla negra y los textos de la intro sobre negro "seguian siendo el nivel") */
     host_score_screen = mode != 2 && rd16(0x3AE) != 0 && frame_count >= last_loop_frame + 2;            /* $3AE != 0: el heroe ha salido del nivel; el bucle parado ensena la pantalla de puntuacion: sin zoom, se queda en el modo en que este y el presentador dibuja solo su texto e iconos a tamano 1x (widegl.c) */
     if (host_score_screen) mode = 0;
     { static uint64_t sc_last; if (rd16(0x3AE)) sc_last = frame_count;          /* justo despues de la pantalla de puntuacion el juego borra y redibuja: sin zoom ni paso a 1x (salian imagenes encogidas y en 4:3) */
