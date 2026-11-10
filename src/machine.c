@@ -230,6 +230,7 @@ static void resolve(const uint8_t *src_idx, int S, uint32_t *dst)
 void machine_resolve_frame(void) { resolve(NULL, 1, framebuf); }
 /* indices de una linea del ultimo fotograma (para el rotulo inferior, que el juego mueve en cada VBL) */
 const uint8_t *machine_line_indices(int y) { return line_idx[y]; }
+uint32_t machine_display_base(void) { return vid.latched; }                       /* pagina que se ve (base del video del fotograma) */
 /* convierte una imagen de indices (200 x 320) con las paletas por linea del ultimo fotograma */
 void machine_resolve_indexed(const uint8_t *idx, int S, uint32_t *out) { resolve(idx, S, out); }
 

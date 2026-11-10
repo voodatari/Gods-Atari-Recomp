@@ -69,10 +69,11 @@ static void cancel_step(void)
     S[rec_i].nspr = 0; S[rec_i].pool_used = 0;
 }
 #define SC_RECTS 1024
-static struct { int16_t x, y; uint16_t w, h; } sc_r[SC_RECTS]; static int sc_n;          /* rectangulos de las primitivas de dibujo de la pantalla de puntuacion */
+static struct { int16_t x, y; uint16_t w, h; } sc_r[SC_RECTS]; static int sc_n;          /* + capa propia: los pixeles opacos de esas primitivas (0xFF = nada), sin fondo */
+static uint8_t sc_ovs[2][320 * 192]; static uint32_t sc_pg[2]; static int sc_ov_clear = 1;          /* una por pagina (el juego dibuja en la oculta mientras se ve la otra) */          /* rectangulos de las primitivas de dibujo de la pantalla de puntuacion */
 void scene_loop_tick(void)
 {
-    loop_active = 1; sc_n = 0;
+    loop_active = 1; sc_n = 0; sc_ov_clear = 1;
     scene_active = scene_enabled;
 }
 
@@ -90,6 +91,19 @@ int scene_sprite_hook(int kind)
             uint32_t entry = rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)((d2 & 0xFFFF) << 3);
             uint32_t rows = rd16(entry + 2) + 1; if (rows > 256) rows = 256;
             sc_r[sc_n].x = (int16_t)d0; sc_r[sc_n].y = (int16_t)d1; sc_r[sc_n].w = kind == 2 ? 16 : 32; sc_r[sc_n].h = (uint16_t)rows; sc_n++;
+            if (sc_ov_clear) { memset(sc_ovs, 0xFF, sizeof sc_ovs); sc_pg[0] = sc_pg[1] = 0; sc_ov_clear = 0; }
+            uint32_t dpg = rd32(0x110A); int sl = sc_pg[0] == dpg ? 0 : sc_pg[1] == dpg ? 1 : !sc_pg[0] ? 0 : 1; sc_pg[sl] = dpg; uint8_t *sc_ov = sc_ovs[sl];
+            uint32_t gptr = rd32(entry + 4), bpr = kind == 2 ? 8u : 16u; int w = kind == 2 ? 16 : 32, x0 = (int16_t)d0, y0 = (int16_t)d1;          /* los pixeles que pinta (indice 0 transparente salvo $19634, que pinta el bloque entero) */
+            if (gptr + rows * bpr <= RAMSZ) for (uint32_t row = 0; row < rows; row++) {
+                const uint8_t *g = ram + gptr + row * bpr; unsigned wd[8]; int yy = y0 + (int)row;
+                if (yy < 0 || yy >= 192) continue;
+                for (uint32_t k = 0; k < bpr / 2; k++) wd[k] = (g[2 * k] << 8) | g[2 * k + 1];
+                for (int i = 0; i < w; i++) {
+                    int xx = x0 + i, bb = 15 - (i & 15), base = (i >> 4) * 4;
+                    int c = (int)(((wd[base] >> bb) & 1) | (((wd[base + 1] >> bb) & 1) << 1) | (((wd[base + 2] >> bb) & 1) << 2) | (((wd[base + 3] >> bb) & 1) << 3));
+                    if (xx >= 0 && xx < 320) { if (kind == 1) sc_ov[yy * 320 + xx] = 0xFF; else if (c) sc_ov[yy * 320 + xx] = (uint8_t)c; }          /* $19634 (bloque entero) es el fondo que repone el juego al borrar: borra la capa */
+                }
+            }
         }
         scene_active = 0; return safe;
     }
@@ -828,6 +842,7 @@ static int page_match(int cx, int cy)
 int scene_page_is_level(void)
 {
     int w = rd16(0x352);
+    { extern int host_in_engine(void); if (!host_in_engine()) return 0; }          /* intro, titulo...: otro programa (una pantalla casi negra coincidia con el mapa vacio y salia como nivel, en pequeno) */
     if (w < 1 || w > 4 || !rd32(0xE30)) return 0;
     int cx = nclosed ? last_cx : (int16_t)rd16(0x4D6), cy = nclosed ? last_cy : (int16_t)rd16(0x4D8);
     int m = page_match(cx, cy); page_cx = (int16_t)cx; page_cy = (int16_t)cy;
@@ -875,18 +890,14 @@ static int wide_raw_level(double td, int Sc, WidePlan *pl, const Scene *a)
         static uint8_t tmp[320 * 192], inr[320 * 192]; memset(inr, 0, sizeof inr);          /* zona de lo que dibuja la puntuacion: rectangulos de sus primitivas de dibujo */
         for (int k = 0; k < sc_n; k++) for (int y = sc_r[k].y; y < sc_r[k].y + sc_r[k].h; y++) for (int x = sc_r[k].x; x < sc_r[k].x + sc_r[k].w; x++) if (y >= 0 && y < 192 && x >= 0 && x < 320) inr[y * 320 + x] = 1;
         for (int k = 0; k < 3; k++) for (int y = 60 + 24 * k; y < 84 + 24 * k; y++) for (int x = 48; x < 72; x++) inr[y * 320 + x] = 1;          /* los tres iconos (vidas, llaves, pociones): los copia el juego de una vez, sin pasar por las primitivas de sprites; su sitio en la pantalla de puntuacion es fijo (24 x 24 desde x = 48, y = 60) */
+        int vs = sc_pg[1] && sc_pg[1] == machine_display_base() ? 1 : 0;          /* la capa de la pagina que se ve; donde no tiene nada, la de la otra (si la pagina tiene ese pixel) */
         for (int y = 0; y < 192; y++) {                                       /* dentro de esas zonas, lo que no es el fondo que dibuja el juego, mas las zonas del marcador de la ultima escena (vidas, pocion, puntos) */
             const uint8_t *r = machine_line_indices(y);
-            for (int x = 0; x < 320; x++) fg[y * 320 + x] = (inr[y * 320 + x] && r[x] != mine[y * 320 + x] && (!lvl_page_ok || r[x] != lvl_page[y * 320 + x])) || (a && a->hud[y * SC_W + x] != 0xFF);
+            for (int x = 0; x < 320; x++) { int i = y * 320 + x, ov = !sc_ov_clear && ((sc_ovs[vs][i] != 0xFF && r[x] == sc_ovs[vs][i]) || (sc_ovs[vs][i] == 0xFF && sc_ovs[1 - vs][i] != 0xFF && r[x] == sc_ovs[1 - vs][i]));          /* lo que pintaron las primitivas de la puntuacion y sigue en la pagina (si el juego lo borro, ya no) */
+                int icon = x >= 48 && x < 72 && y >= 60 && y < 132 && r[x] != mine[i] && (!lvl_page_ok || r[x] != lvl_page[i]);          /* los tres iconos que copia sin primitivas */
+                fg[i] = ov || icon || (a && a->hud[y * SC_W + x] != 0xFF); }
         }
-        for (int pass = 0; pass < 2; pass++) {                                /* cierre de 1 pixel (dilatar y luego erosionar): tapa los pixeles del texto que casualmente coinciden con el fondo */
-            for (int y = 0; y < 192; y++) for (int x = 0; x < 320; x++) {
-                int any = 0, all = 1;
-                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int yy = y + dy, xx = x + dx, f = yy >= 0 && yy < 192 && xx >= 0 && xx < 320 ? fg[yy * 320 + xx] : pass; any |= f; all &= f; }
-                tmp[y * 320 + x] = (uint8_t)(pass == 0 ? any : all);
-            }
-            memcpy(fg, tmp, sizeof tmp);
-        }
+        (void)tmp;
         pl->fg = fg;
         { static int sd = -1, done, cnt; if (sd < 0) sd = getenv("GODS_SCOREDUMP") != NULL; if (sd && !done && ++cnt == 100) { done = 1; FILE *f = fopen("scoredump.bin", "wb"); if (f) { fwrite(lvl_page, 1, sizeof lvl_page, f); for (int y = 0; y < 192; y++) fwrite(machine_line_indices(y), 1, 320, f); fwrite(mine, 1, sizeof mine, f); fwrite(fg, 1, sizeof fg, f); fclose(f); } } }
     }

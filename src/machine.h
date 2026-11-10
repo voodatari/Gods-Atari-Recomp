@@ -40,6 +40,7 @@ extern const uint32_t *machine_rgb_plane;      /* plano ARGB opcional para machi
 extern int machine_palette_mode;               /* 0 = 4096 colores (original), 1 = 512 (ST), 2 = 24 bits */
 void machine_resolve_frame(void);
 const uint8_t *machine_line_indices(int y);
+uint32_t machine_display_base(void);
 void machine_resolve_indexed(const uint8_t *idx, int S, uint32_t *out);   /* imagen de indices (320 S x 200 S) -> ARGB con las paletas por linea del ultimo fotograma */
 extern int machine_cpu_original;               /* 1 = CPU a la velocidad del ST tambien en el motor (con sus ralentizaciones) */
 #endif
