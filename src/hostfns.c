@@ -660,7 +660,7 @@ uint32_t host_flip_hook(void)
     }
     { static int es = -2; if (es == -2) es = getenv("GODS_SHOP") ? atoi(getenv("GODS_SHOP")) : -1; if (es >= 0 && (int)frame_count >= es && in_game_ctx()) { es = -1; shop_req = 1; start_weap_at = 0; } }          /* prueba sin ventana */
     { static int et = -2; if (et == -2) et = getenv("GODS_TOTITLE") ? atoi(getenv("GODS_TOTITLE")) : -1; if (et >= 0 && (int)frame_count >= et) { et = -1; exit_req = 1; } }          /* prueba sin ventana */
-    if (start_b_at && frame_count >= start_b_at && in_game_ctx()) { start_b_at = 0; call_game(0x13B96, 0, 0, d2); }
+    /* parte b elegida en el menu: ver host_loop_tick */
     if (st_req && in_game_ctx()) { host_state_save_frame = frame_count; st_result = machine_save_state(st_path); st_req = 0; }
     if (atari_req_id >= 0 && in_game_ctx()) run_atari_request();
     if (getenv("GODS_DBGCALL") && in_game_ctx()) { unsigned fr = 0, ad = 0, v = 0; static int done; if (!done && sscanf(getenv("GODS_DBGCALL"), "%u:%x:%u", &fr, &ad, &v) == 3 && frame_count >= fr) { done = 1; fprintf(stderr, "[f%llu] DBGCALL %x%c", (unsigned long long)frame_count, ad, 10); call_game(ad, 0, 0, v); fprintf(stderr, "[f%llu] DBGCALL fin%c", (unsigned long long)frame_count, 10); } }
@@ -826,6 +826,8 @@ uint32_t host_loop_tick(void)
      * desaparecer el marcador. Se anula el mando durante ese paso y la camara se queda donde estaba (scene_pin_cam, solo si el nuevo valor esta a menos de 8 px) */
     if (last_loop_frame && frame_count > last_loop_frame + 60 && !getenv("GODS_NOJOYBLOCK")) { host_joy_block_until = frame_count + 4; machine_set_joy(0); wr8(0x3A4, 0); wr8(0x1E5CF, 0); scene_pin_cam(); }
     { static int tl = -1; if (tl < 0) tl = getenv("GODS_TICKLOG") != NULL; if (tl) fprintf(stderr, "[f%llu] paso del bucle (anterior f%llu) heroe %d,%d%c", (unsigned long long)frame_count, (unsigned long long)last_loop_frame, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10); }
+    { static uint64_t run_since; if (frame_count > last_loop_frame + 4) run_since = frame_count;
+      if (start_b_at && frame_count >= start_b_at && frame_count >= run_since + 60) { start_b_at = 0; last_loop_frame = frame_count; if (getenv("GODS_PORTLOG")) fprintf(stderr, "[f%llu] portal a la parte b desde el bucle (a7=%06X)%c", (unsigned long long)frame_count, a7, 10); a7 -= 4; wr32(a7, 0x3130u); return 0x13B96; } }
     last_loop_frame = frame_count; scene_loop_tick(); return shop_tick();
 }
 /* marcas de orden en el registro de sprites (rutinas del marcador y del fondo) */

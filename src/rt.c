@@ -282,6 +282,9 @@ void host_smc_bad(uint32_t pc, uint32_t op) { fprintf(stderr, "codigo automodifi
 void host_illegal(uint32_t pc) { fprintf(stderr, "codigo no valido en %06X (a7=%06X)\n", pc, a7); fflush(stderr); exit(3); }
 void host_miss(uint32_t pc)
 {
+#ifdef ITRACE
+    fprintf(stderr, "  ultimos PC:"); for (int i = 160; i >= 1; i--) fprintf(stderr, " %06X", nr_pc[(nr_pci - i) & (NRPC - 1)]); fprintf(stderr, "%c", 10);
+#endif
     fprintf(stderr, "salto a codigo no recompilado: %06X (a7=%06X ret=%06X)\n", pc, a7, rd32(a7));
     fprintf(stderr, "  d0=%08X d1=%08X d2=%08X a0=%06X a1=%06X a3=%06X a4=%06X a5=%06X a6=%06X fotograma %llu\n", d0, d1, d2, a0, a1, a3, a4, a5, a6, (unsigned long long)frame_count);
     { FILE *lf = fopen("gods_error.txt", "a"); if (lf) { fprintf(lf, "fotograma %llu: salto a codigo no recompilado %06X (a7=%06X ret=%06X)\n", (unsigned long long)frame_count, pc, a7, rd32(a7)); fclose(lf); } }
