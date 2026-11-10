@@ -31643,7 +31643,7 @@ L_00AAEA: ;
 L_00AAEE: ;
     ITR(0xAAEEU, 12);
     { /* 00AAEE 00aaee sub.w src=EA(absw r=0 d=0 v=4d6) dst=EA(dn r=6 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D6U);
+        { uint32_t t1 = rd16(0x3FFF20U);
         uint32_t t2 = (d6 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         SETW(d6, t3);
@@ -31652,7 +31652,7 @@ L_00AAEE: ;
 L_00AAF2: ;
     ITR(0xAAF2U, 12);
     { /* 00AAF2 00aaf2 sub.w src=EA(absw r=0 d=0 v=4d8) dst=EA(dn r=7 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D8U);
+        { uint32_t t1 = rd16(0x3FFF22U);
         uint32_t t2 = (d7 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         SETW(d7, t3);
@@ -31804,7 +31804,7 @@ L_00AD10: ;
 L_00AD12: ;
     ITR(0xAD12U, 12);
     { /* 00AD12 00ad12 sub.w src=EA(absw r=0 d=0 v=4d6) dst=EA(dn r=2 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D6U);
+        { uint32_t t1 = rd16(0x3FFF20U);
         uint32_t t2 = (d2 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         SETW(d2, t3);
@@ -31813,7 +31813,7 @@ L_00AD12: ;
 L_00AD16: ;
     ITR(0xAD16U, 12);
     { /* 00AD16 00ad16 sub.w src=EA(absw r=0 d=0 v=4d8) dst=EA(dn r=3 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D8U);
+        { uint32_t t1 = rd16(0x3FFF22U);
         uint32_t t2 = (d3 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         SETW(d3, t3);

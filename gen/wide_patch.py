@@ -98,6 +98,20 @@ for k in range(5):
 # Recorrido de casillas de $B110 / $B1D2 (buffer de bytes a (a3), uno por casilla de 32 px, hacia la derecha y hacia la izquierda mientras x - camara quede entre $FFC0 y $160): se compara con la camara original oculta;
 # con la visible, a zoom grande el recorrido se alarga hasta 15 casillas por lado y escribe fuera del buffer (pisaba el registro del enemigo vecino: salto a codigo no recompilado en $A032).
 for a in (0xB13A, 0xB1F6): ATT.append(('%06X' % a, 'rd16(0x4D6U)', 'rd16(0x3FFF20U)', '(rd16(0x4D6U) + host_att_dx)'))
+# Estatuas del mundo 1 ($DB92, tabla $117A: casillas del mapa que se convierten en enemigos cuando entran en la pantalla de 10 x 12 casillas): como en el juego, con la ventana
+# original (camara oculta y los 9 / 11 de $DBC2 / $DBC6 fijos, eje 8); con la ampliada despertaban todas las que se veian, mucho antes que a 1x.
+ATT.append(('00DBAE', 'rd16(0x4D6U)', 'rd16(0x3FFF20U)', '(rd16(0x4D6U) + host_att_dx)'))
+ATT.append(('00DBB2', 'rd16(0x4D8U)', 'rd16(0x3FFF22U)', '(rd16(0x4D8U) + host_att_dy)'))
+# Sonido de los bloques moviles ($19240 -> $192C0: el efecto 44 solo suena si el bloque que se mueve esta en la pantalla): con la ventana original, como en el juego (el juego crea algunos
+# fuera de ella, p. ej. en el 1-1 junto al muro izquierdo; con la ampliada se oian). Limites $140 / $C0 fijos (eje 8).
+ATT.append(('0192C8', 'rd16(0x4D6U)', 'rd16(0x3FFF20U)', '(rd16(0x4D6U) + host_att_dx)'))
+ATT.append(('0192CC', 'rd16(0x4D8U)', 'rd16(0x3FFF22U)', '(rd16(0x4D8U) + host_att_dy)'))
+# Rejilla de ocupacion de $52A (20 bytes por fila, $17C bytes: la pantalla de 320 x 192 en casillas): $ACCC marca al heroe (3 filas de $FF, sin comprobar limites), $AAE6 / $AB86 a los
+# enemigos y $AD0E la consulta, todo con la posicion en la pantalla (posicion - camara). Con la camara visible y la ventana ampliada el heroe queda fuera de la rejilla y $ACCC escribia
+# $FF mas alla, encima de los registros de enemigos ($44784...: enemigos que caen sin fin, que salen en x = -29 a la izquierda del mapa). Con la camara oculta la rejilla es la de la
+# ventana original, como en el juego.
+for a, ax in (('00AAEE', 0), ('00AAF2', 1), ('00ACD4', 0), ('00ACD8', 1), ('00AD12', 0), ('00AD16', 1)):
+    ATT.append((a, 'rd16(0x4D6U)', 'rd16(0x3FFF20U)', '(rd16(0x4D6U) + host_att_dx)') if ax == 0 else (a, 'rd16(0x4D8U)', 'rd16(0x3FFF22U)', '(rd16(0x4D8U) + host_att_dy)'))
 EXTA = 'extern int host_att_dx, host_att_dy;\nextern void host_att_new(uint32_t), host_att_act(uint32_t);\n'
 natt = 0
 for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):

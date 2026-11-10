@@ -284,16 +284,16 @@ static void capture_ids(Scene *c)
             }
         }
     }
-    { static int tl = -1; static uint32_t last[8192]; static uint8_t seen[8192];                                  /* prueba: GODS_TILELOG=1 anota las casillas cuyo dibujo cambia entre dos escenas */
+    { static int tl = -1; static uint32_t last[8192]; static uint8_t seen[8192]; static uint32_t seen_n[8192], cap_n;                                  /* prueba: GODS_TILELOG=1 anota las casillas cuyo dibujo cambia entre dos escenas */
       if (tl < 0) tl = getenv("GODS_TILELOG") != NULL;
       if (tl && c->frame) { extern int bg_part(void);
-          int nch = 0;
+          int nch = 0; cap_n++;
           for (int r = 0; r < c->ids_rows; r++) for (int q = 0; q < c->ids_cols; q++) {
               int col = c->ids_c0 + q, row = c->ids_r0 + r; if (col < 0 || col >= 128 || row < 0 || row >= 64) continue;
               int k = row * 128 + col, i = r * WG_MAXCOLS + q;
               uint32_t v = (uint32_t)c->ids[i] | ((uint32_t)(c->skin_on ? c->skin_kind[i] : 0) << 8) | ((uint32_t)(c->skin_on ? c->skin_tile[i] : 0) << 16) | 0x1000000u;
-              if (seen[k] && last[k] != v && nch++ < 40) fprintf(stderr, "[f%llu] casilla %d,%d cambia: id %u kind %u skin %u -> id %u kind %u skin %u (RAM %d, parte %d)%c", (unsigned long long)frame_count, col, row, last[k] & 255, (last[k] >> 8) & 255, (last[k] >> 16) & 255, v & 255, (v >> 8) & 255, (v >> 16) & 255, bg_map_id_raw(col, row), bg_part(), 10);
-              last[k] = v; seen[k] = 1;
+              if (seen[k] && seen_n[k] + 1 == cap_n && last[k] != v && nch++ < 40) fprintf(stderr, "[f%llu] casilla %d,%d cambia: id %u kind %u skin %u -> id %u kind %u skin %u (RAM %d, parte %d)%c", (unsigned long long)frame_count, col, row, last[k] & 255, (last[k] >> 8) & 255, (last[k] >> 16) & 255, v & 255, (v >> 8) & 255, (v >> 16) & 255, bg_map_id_raw(col, row), bg_part(), 10);
+              last[k] = v; seen[k] = 1; seen_n[k] = cap_n;
           }
           if (nch > 40) fprintf(stderr, "[f%llu] ... %d casillas cambiadas%c", (unsigned long long)frame_count, nch, 10);
       } }

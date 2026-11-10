@@ -38144,14 +38144,14 @@ L_00DBAC: ;
 L_00DBAE: ;
     ITR(0xDBAEU, 12);
     { /* 00DBAE 00dbae move.w src=EA(absw r=0 d=0 v=4d6) dst=EA(dn r=4 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D6U);
+        { uint32_t t1 = rd16(0x3FFF20U);
         SETW(d4, t1);
         }
     }
 L_00DBB2: ;
     ITR(0xDBB2U, 12);
     { /* 00DBB2 00dbb2 move.w src=EA(absw r=0 d=0 v=4d8) dst=EA(dn r=5 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D8U);
+        { uint32_t t1 = rd16(0x3FFF22U);
         SETW(d5, t1);
         }
     }

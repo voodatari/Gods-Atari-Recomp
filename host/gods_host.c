@@ -409,6 +409,7 @@ static const char *slot_path(int i)
     static char p[900];
     snprintf(p, sizeof p, "%s/saves", app_dir()); CreateDirectoryA(p, NULL);
     snprintf(p, sizeof p, "%s/saves/gods_%d.sav", app_dir(), i + 1);
+    { const char *e = getenv("GODS_RECFILES"); if (e && i == 5) { snprintf(p, sizeof p, "%s", e); char *q = strchr(p, ';'); if (q) *q = 0; } }          /* prueba: GODS_RECFILES=partida;entradas en vez de la ranura 6 */
     return p;
 }
 static int sl_nch(void) { return NSLOTS; }
@@ -462,7 +463,7 @@ static void toast(const char *t);
 /* ---- grabar y reproducir entradas (L3 / R3): ranura 6 = partida + fichero de entradas (ver hostfns.c) ---- */
 int host_rec_mode(void); int host_rec_have(void); int host_rec_frames(void); int host_rec_start(const char *sav, const char *inp); int host_rec_stop(void);
 int host_rec_load(const char *inp); void host_rep_begin(void); void host_rec_abort(void); int host_rec_filter(int *joy); int host_rec_key(uint8_t sc, int down);
-static const char *rec_inp_path(void) { static char p[800]; snprintf(p, sizeof p, "%s/saves/gods_6.inp", app_dir()); return p; }
+static const char *rec_inp_path(void) { static char p[800]; snprintf(p, sizeof p, "%s/saves/gods_6.inp", app_dir()); { const char *e = getenv("GODS_RECFILES"), *q = e ? strchr(e, ';') : NULL; if (q) snprintf(p, sizeof p, "%s", q + 1); } return p; }
 static void rec_toggle(void)                                          /* L3 */
 {
     char t[160];
@@ -476,7 +477,7 @@ static void rec_toggle(void)                                          /* L3 */
 static void rec_play(void)                                            /* R3 */
 {
     if (host_rec_mode() == 1) { toast(tr("msg.rec_recording")); return; }
-    if (!file_exists(slot_path(5)) || host_rec_load(rec_inp_path()) != 0) { toast(tr("msg.rec_none")); return; }
+    if (!file_exists(slot_path(5)) || host_rec_load(rec_inp_path()) != 0) { if (getenv("GODS_RECFILES")) fprintf(stderr, "reproducir: no se pudo leer %s / %s%c", slot_path(5), rec_inp_path(), 10); toast(tr("msg.rec_none")); return; }
     int save = state_slot; state_slot = 5; int r = do_load(); state_slot = save;
     if (r != 0) { toast(tr("msg.state_error")); return; }
     host_rep_begin(); toast(tr("msg.rec_play"));
