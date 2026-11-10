@@ -1273,6 +1273,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
         if (menu_open && host_wide_req && wide_was && last_tx) { video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph); shown = 1; ran = 0; goto uploaded; }          /* el menu se dibuja sobre la ultima imagen (el juego esta parado), no sobre la de 1x */
         if (hold > 0 && !host_wide_req && wide_was && last_tx && !menu_open) { video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph); if (ran) hold--; shown = 1; ran = 0; goto uploaded; }
         hold = 0;
+        { extern int host_wide_freeze; if (host_wide_freeze && host_wide_req && wide_was && last_tx && !menu_open) { video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph); shown = 1; ran = 0; goto uploaded; } }          /* carga de la tienda tras la puntuacion: se mantiene la ultima imagen ampliada */
         if (host_wide_req && wz < 1.0 && !menu_open) {               /* area ampliada: la imagen se compone en la GPU (widegl.c) y se pasa al dibujo final como textura */
             static WidePlan wplan; int tw = 0, th = 0; unsigned tx = 0; double rate = machine_hz60() ? 60.0 : 50.0;
             double ez = wz * wz * (3.0 - 2.0 * wz);

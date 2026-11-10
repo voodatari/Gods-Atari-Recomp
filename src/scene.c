@@ -889,6 +889,13 @@ int scene_page_unchanged(void)                                                  
     for (int y = 0; y < 192; y += 2) { const uint8_t *r = machine_line_indices(y); for (int x = 0; x < 320; x += 2) { n++; eq += r[x] == lvl_page[y * 320 + x]; } }
     return eq * 100 >= n * 97;
 }
+int scene_score_text_alive(void)                                                 /* el texto de la pantalla de puntuacion sigue en la pagina que se ve (el juego ya carga lo siguiente pero aun no ha dibujado otra cosa) */
+{
+    if (sc_ov_clear) return 0;
+    int vs = sc_pg[1] && sc_pg[1] == machine_display_base() ? 1 : 0, n = 0;
+    for (int y = 0; y < 192; y++) { const uint8_t *r = machine_line_indices(y); for (int x = 0; x < 320; x++) { int i = y * 320 + x; n += (sc_ovs[vs][i] != 0xFF && r[x] == sc_ovs[vs][i]) || (sc_ovs[1 - vs][i] != 0xFF && r[x] == sc_ovs[1 - vs][i]); } }
+    return n > 150;
+}
 static int wide_raw_level(double td, int Sc, WidePlan *pl, const Scene *a)
 {
     if (!snap_ok) { snap.ids = (uint8_t *)calloc(WG_MAXCOLS * WG_MAXROWS, 1); snap.skin_kind = (uint8_t *)calloc(WG_MAXCOLS * WG_MAXROWS, 1); snap.skin_tile = (uint8_t *)calloc(WG_MAXCOLS * WG_MAXROWS, 1); memset(snap.hud, 0xFF, sizeof snap.hud); snap_ok = 1; }
