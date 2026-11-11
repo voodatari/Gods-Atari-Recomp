@@ -79,6 +79,7 @@ static uint8_t sc_ovs[2][320 * 192]; static uint32_t sc_pg[2]; static int sc_ov_
 double scene_present_delay(double fd)
 {
     static double cur; static int init;
+    { static int fx = -1; if (fx < 0) fx = getenv("GODS_FIXDELAY") != NULL; if (fx) return 3 * fd; }          /* prueba: retraso fijo de 3 VBL (como antes) */
     double mx = 0; int n = 0;
     for (int q = nclosed - 1; q > 0 && n < 6; q--, n++) { double d = S[closed[q]].t - S[closed[q - 1]].t; if (d > 0.15) break; if (d > mx) mx = d; }
     double want = mx + 0.25 * fd; if (want < 3 * fd) want = 3 * fd; if (want > 6 * fd) want = 6 * fd;
@@ -1052,12 +1053,13 @@ static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
         return r;
     }
     const Scene *pa = k > 0 ? S_(closed[k - 1]) : NULL;
-    if (!b && pa && a->t - pa->t <= 0.15 && pa->cap_w == a->cap_w && pa->cap_h == a->cap_h && !pa->w1x && !a->w1x) {          /* la escena siguiente aun no se ha emulado (un paso del juego dura mas que el retraso de presentacion): se usa el par anterior en f = 1, que da la misma posicion suavizada que ya se estaba ensenando; con a = b se ensenaba la posicion SIN suavizar (un fotograma por paso: botecito de 2-3 px en los objetos que se mueven a rafagas) */
-        b = a; a = pa; pa = k > 1 ? S_(closed[k - 2]) : NULL; f = 1;
+    int extrap = 0;
+    if (!b && pa && !getenv("GODS_NOFALLBACK") && a->t - pa->t <= 0.15 && pa->cap_w == a->cap_w && pa->cap_h == a->cap_h && !pa->w1x && !a->w1x) {          /* la escena siguiente aun no se ha emulado (un paso del juego dura mas que el retraso de presentacion): se usa el par anterior en f = 1, que da la misma posicion suavizada que ya se estaba ensenando; con a = b se ensenaba la posicion SIN suavizar (un fotograma por paso: botecito de 2-3 px en los objetos que se mueven a rafagas) */
+        double den = a->t - pa->t; b = a; a = pa; pa = k > 1 ? S_(closed[k - 2]) : NULL; f = den > 0 ? (td - a->t) / den : 1; if (f < 1) f = 1; if (f > 1.6) f = 1.6; extrap = 1;          /* sigue con la velocidad del paso anterior (extrapola hasta 0,6 pasos): mantener la posicion un fotograma y recuperar despues daba tirones */
     }
     if (!b) b = a;
     if (!a->ids_cols || !b->ids_cols || a->cap_w != host_vw || a->cap_h != host_vh || b->cap_w != host_vw || b->cap_h != host_vh) { machine_pal_override = NULL; return -1; }          /* escenas de antes de cambiar el tamano (o de 1x): aun no sirven para componer la imagen ampliada */
-    if (f < 0) f = 0; if (f > 1) f = 1;
+    if (f < 0) f = 0; if (f > (extrap ? 1.6 : 1)) f = extrap ? 1.6 : 1;
     int dx = b->cx - a->cx, dy = b->cy - a->cy;
     double oa = 0, ob = 0;
     if (scene_smooth_vert && b != a && near_other(a, b)) { ob = -dy / 2.0 * smw(dy); if (pa && near_other(pa, a)) oa = (pa->cy - a->cy) / 2.0 * smw(pa->cy - a->cy); }
@@ -1078,6 +1080,7 @@ static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
       if (pan_t0 >= 0) { double u = (td - pan_t0) / 0.5; if (u >= 1) pan_t0 = -1; else { if (u < 0) u = 0; double e = 1.0 - u * u * (3.0 - 2.0 * u); vx = pan_vx * e; vy = pan_vy * e; } }
       if (vx != 0 || vy != 0) { int px = rnd(vx * Sc), py = rnd(vy * Sc); pl->bgx += px; pl->bgy += py; for (int q = 0; q < pl->items.n; q++) { pl->items.it[q].xs += px; pl->items.it[q].ys += py; } }
       { static int pl_ = -1; if (pl_ < 0) pl_ = getenv("GODS_PANLOG") != NULL; if (pl_ && (host_post_score || pan_t0 >= 0)) fprintf(stderr, "PAN f%llu cam=%.1f,%.1f desplaza=%.1f,%.1f%c", (unsigned long long)frame_count, tcx, tcy, vx, vy, 10); }
+      { static int cp = -1; if (cp < 0) cp = getenv("GODS_CAMPRES") != NULL; if (cp) fprintf(stderr, "CP %.5f %.3f %.3f %.2f%c", td, tcx, tcy, f, 10); }
       pan_note(tcx, tcy); }
     if (hold_t0 >= 0 && a->t > hold_t0 + 1e-6) { if (ramp_t0 < 0) ramp_t0 = td; hold_t0 = -1; }          /* primera escena nueva tras la espera: fundido de entrada de 12 fotogramas */
     if (ramp_t0 >= 0) { double k = (td - ramp_t0) / (12 * scene_frame_dur); if (k >= 1) ramp_t0 = -1; else pal_scale(k < 0 ? 0 : k); }
