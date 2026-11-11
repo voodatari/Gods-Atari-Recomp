@@ -32262,7 +32262,7 @@ L_00B150: ;
     ITR(0xB150U, 8);
     { /* 00B150 00b150 move.b src=EA(dn r=7 d=0 v=0) dst=EA(ind r=3 d=0 v=0) */
         { uint32_t t1 = (d7 & 0xFF);
-        wr8(a3, t1);
+        host_grid_chk(a3, 0x00B150U); wr8(a3, t1);
         }
     }
 L_00B152: ;

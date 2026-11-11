@@ -1,6 +1,7 @@
 /* generado por port/gen/gen.py: no editar */
 #include "cpu.h"
 #include "e.h"
+extern void host_grid_chk(uint32_t, uint32_t);
 extern void host_cam_enter(void), host_cam_leave(void), host_cam_set(int, uint32_t);
 extern int host_att_dx, host_att_dy;
 extern void host_att_new(uint32_t), host_att_act(uint32_t);
@@ -32158,7 +32159,7 @@ L_00B150: ;
     ITR(0xB150U, 8);
     { /* 00B150 00b150 move.b src=EA(dn r=7 d=0 v=0) dst=EA(ind r=3 d=0 v=0) */
         { uint32_t t1 = (d7 & 0xFF);
-        wr8(a3, t1);
+        host_grid_chk(a3, 0x00B150U); wr8(a3, t1);
         }
     }
 L_00B152: ;

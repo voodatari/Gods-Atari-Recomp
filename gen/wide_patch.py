@@ -113,7 +113,7 @@ ATT.append(('0192CC', 'rd16(0x4D8U)', 'rd16(0x3FFF22U)', '(rd16(0x4D8U) + host_a
 # Las rutinas que antes de consultar o escribir la rejilla comprueban si la posicion esta en la pantalla ($ABC2, $AF10, $B014, $B098 escribe en $B064/$B0E8) tambien con la camara
 # oculta y los limites originales (eje 8): con la visible y los limites ensanchados dejaban pasar posiciones fuera de la ventana original y escribian fuera de la rejilla (cuelgue en el 3-A a 3x:
 # campo de despacho del enemigo $44694 = $13, salto a basura desde $A034).
-for a, ax in (('00AAEE', 0), ('00AAF2', 1), ('00ACD4', 0), ('00ACD8', 1), ('00AD12', 0), ('00AD16', 1), ('00ABE0', 0), ('00ABE4', 1), ('00AF26', 0), ('00AF2A', 1), ('00B028', 0), ('00B02C', 1), ('00B0B4', 1)):
+for a, ax in (('00AAEE', 0), ('00AAF2', 1), ('00ACD4', 0), ('00ACD8', 1), ('00AD12', 0), ('00AD16', 1), ('00ABE0', 0), ('00ABE4', 1), ('00A93C', 0), ('00A940', 1), ('00AF26', 0), ('00AF2A', 1), ('00B028', 0), ('00B02C', 1), ('00B0B4', 1)):
     ATT.append((a, 'rd16(0x4D6U)', 'rd16(0x3FFF20U)', '(rd16(0x4D6U) + host_att_dx)') if ax == 0 else (a, 'rd16(0x4D8U)', 'rd16(0x3FFF22U)', '(rd16(0x4D8U) + host_att_dy)'))
 EXTA = 'extern int host_att_dx, host_att_dy;\nextern void host_att_new(uint32_t), host_att_act(uint32_t);\n'
 natt = 0
@@ -229,7 +229,7 @@ CRLF, LF = chr(13) + chr(10), chr(10)
 ngc = 0
 for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
     raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
-    for ad in ('00ACF8', '00AD00', '00AD08', '00B064', '00B0E8'):
+    for ad in ('00ACF8', '00AD00', '00AD08', '00B064', '00B0E8', '00B150', '00B20E'):
         i = t.find('/* %s ' % ad)
         while i >= 0:
             j = t.find('wr8(a3, t1);', i)
@@ -239,3 +239,17 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
     if 'host_grid_chk(' in t and 'extern void host_grid_chk' not in t: t = t.replace('#include "e.h"', '#include "e.h"' + LF + 'extern void host_grid_chk(uint32_t, uint32_t);', 1)
     if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(ngc, 'comprobaciones de la rejilla de ocupacion')
+
+# Marcado de enemigos en la rejilla de ocupacion ($A9E6: recorre casillas con B110 / B1D2 / B098 desde la posicion (d0, d1) del enemigo): la rejilla solo tiene filas y columnas para la ventana original (20 x 20 casillas).
+# Con el area ampliada la entrada por $A970 llega con enemigos activos mucho mas lejos (hasta 456 px por debajo de la camara) y se escribia $FF/$00 mas alla del final de la rejilla, sobre la ficha del primer
+# enemigo ($44694): salto a basura desde $A034 (grabacion 6, f60806). Fuera de la ventana original (respecto a la camara oculta, limites $FFC0..$160 / $FFC0..$E0) no se marca: como si no hubiese nada (sentinela $76A = -1).
+nocc = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    i = t.find('void e_00A9E6(void)')
+    if i >= 0 and 'host_occ_skip' not in t[i:i + 3000]:
+        k = t.find('L_00A9F6: ;', i)
+        if k > 0:
+            t = t[:k] + '    { extern int host_occ_skip(int, int); if (host_occ_skip((int16_t)d0 - (int16_t)rd16(0x3FFF20U), (int16_t)d1 - (int16_t)rd16(0x3FFF22U))) { wr32(0x76AU, 0xFFFFFFFFu); RTS(); } }' + LF + t[k:]; nocc += 1
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(nocc, 'comprobaciones del marcado de enemigos en la rejilla de ocupacion')
