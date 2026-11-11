@@ -931,7 +931,7 @@ int scene_score_text_alive(void)                                                
     for (int y = 0; y < 192; y++) { const uint8_t *r = machine_line_indices(y); for (int x = 0; x < 320; x++) { int i = y * 320 + x; n += (sc_ovs[vs][i] != 0xFF && r[x] == sc_ovs[vs][i]) || (sc_ovs[1 - vs][i] != 0xFF && r[x] == sc_ovs[1 - vs][i]); } }
     return n > 150;
 }
-static double pan_lx, pan_ly, pan_vx, pan_vy, pan_t0 = -1, pan_lkx, pan_lky, pan_cx, pan_cy; static int pan_have, pan_lock;
+static double pan_lx, pan_ly, pan_vx, pan_vy, pan_t0 = -1, pan_T = 0.5, pan_lkx, pan_lky, pan_cx, pan_cy; static int pan_have, pan_lock, pan_follow; static double pan_d[2], pan_v[2], pan_tsp[2], pan_tprev;
 static void pan_note(double cx, double cy) { pan_lx = cx; pan_ly = cy; pan_have = 1; }
 static int wide_raw_level(double td, int Sc, WidePlan *pl, const Scene *a)
 {
@@ -1073,14 +1073,28 @@ static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
     pl->main = f < 0.5 ? a : b;
     pl->items.n = 0; sprite_pass(a, b, f, pa, camoff, Sc, NULL, &pl->items);
     { extern int host_post_score; double tcx = a->cx + f * dx, tcy = a->cy + f * dy + camoff, vx = 0, vy = 0;
+      if (pan_have && (fabs(tcx - pan_lx) > 24 || fabs(tcy - pan_ly) > 24)) { pan_follow = 0; pan_lock = 0; }          /* salto de camara (otro nivel, cambio de zona): se olvida el desplazamiento */
       if (host_post_score && pan_lock) {                                       /* fase posterior a la puntuacion (fundido hacia la tienda): la camara se queda donde estaba; las escenas del nivel traen la del juego, que sigue andando */
           vx = pan_lkx - tcx; vy = pan_lky - tcy;
           if (fabs(vx) > 200 || fabs(vy) > 200) { pan_lock = 0; vx = vy = 0; pan_t0 = -1; } else { pan_cx = vx; pan_cy = vy; pan_t0 = -1; }
-      } else if (pan_lock) { pan_lock = 0; pan_vx = pan_cx; pan_vy = pan_cy; pan_t0 = td; }          /* fin de la fase: se suelta la camara despacio */
-      if (pan_t0 >= 0) { double u = (td - pan_t0) / 0.5; if (u >= 1) pan_t0 = -1; else { if (u < 0) u = 0; double e = 1.0 - u * u * (3.0 - 2.0 * u); vx = pan_vx * e; vy = pan_vy * e; } }
+      } else if (pan_lock) { pan_lock = 0; pan_follow = 1; pan_d[0] = pan_lkx; pan_d[1] = pan_lky; pan_v[0] = pan_v[1] = pan_tsp[0] = pan_tsp[1] = 0; pan_tprev = td; }          /* fin de la fase: la camara mostrada sigue a la real */
+      if (pan_follow) {                                                       /* seguimiento con aceleracion limitada y curva de frenado: la camara mostrada arranca parada, recorre el desfase como mucho +0,67 px/fotograma mas rapido que la real y llega SIN pasarse (nunca vuelve hacia atras): el acercamiento de la camara del juego (20 px en 12 fotogramas, el doble de su velocidad normal) se reparte en mas tiempo */
+          double dt = td - pan_tprev; if (dt <= 0 || dt > 0.2) dt = 1.0 / 60; pan_tprev = td; double tc[2] = { tcx, tcy }, lc[2] = { pan_lx, pan_ly }; int done = 1;
+          for (int ax = 0; ax < 2; ax++) {
+              double inst = (tc[ax] - lc[ax]) / dt; pan_tsp[ax] = 0.7 * pan_tsp[ax] + 0.3 * inst;
+              double err = tc[ax] - pan_d[ax], ea = fabs(err), sg = err > 0 ? 1.0 : -1.0, ex = sqrt(2.0 * 0.9 * 120.0 * ea); if (ex > 40.0) ex = 40.0;
+              double vd = pan_tsp[ax] + sg * ex, dv = vd - pan_v[ax], lim = 120.0 * dt; if (dv > lim) dv = lim; if (dv < -lim) dv = -lim;
+              pan_v[ax] += dv; double nd = pan_d[ax] + pan_v[ax] * dt;
+              if ((nd - tc[ax]) * sg > 0) { nd = tc[ax]; pan_v[ax] = pan_tsp[ax]; }          /* no sobrepasa a la real */
+              pan_d[ax] = nd;
+              if (fabs(tc[ax] - pan_d[ax]) > 200) pan_d[ax] = tc[ax];
+              if (fabs(tc[ax] - pan_d[ax]) > 0.05) done = 0;
+          }
+          if (done) pan_follow = 0; else { vx = pan_d[0] - tcx; vy = pan_d[1] - tcy; }
+      }
       if (vx != 0 || vy != 0) { int px = rnd(vx * Sc), py = rnd(vy * Sc); pl->bgx += px; pl->bgy += py; for (int q = 0; q < pl->items.n; q++) { pl->items.it[q].xs += px; pl->items.it[q].ys += py; } }
-      { static int pl_ = -1; if (pl_ < 0) pl_ = getenv("GODS_PANLOG") != NULL; if (pl_ && (host_post_score || pan_t0 >= 0)) fprintf(stderr, "PAN f%llu cam=%.1f,%.1f desplaza=%.1f,%.1f%c", (unsigned long long)frame_count, tcx, tcy, vx, vy, 10); }
-      { static int cp = -1; if (cp < 0) cp = getenv("GODS_CAMPRES") != NULL; if (cp) fprintf(stderr, "CP %.5f %.3f %.3f %.2f%c", td, tcx, tcy, f, 10); }
+      { static int pl_ = -1; if (pl_ < 0) pl_ = getenv("GODS_PANLOG") != NULL; if (pl_ && (host_post_score || pan_follow)) fprintf(stderr, "PAN f%llu cam=%.1f,%.1f desplaza=%.1f,%.1f%c", (unsigned long long)frame_count, tcx, tcy, vx, vy, 10); }
+      { static int cp = -1; if (cp < 0) cp = getenv("GODS_CAMPRES") != NULL; if (cp) fprintf(stderr, "CP %.5f %.3f %.3f %.2f%c", td, tcx + vx, tcy + vy, f, 10); }
       pan_note(tcx, tcy); }
     if (hold_t0 >= 0 && a->t > hold_t0 + 1e-6) { if (ramp_t0 < 0) ramp_t0 = td; hold_t0 = -1; }          /* primera escena nueva tras la espera: fundido de entrada de 12 fotogramas */
     if (ramp_t0 >= 0) { double k = (td - ramp_t0) / (12 * scene_frame_dur); if (k >= 1) ramp_t0 = -1; else pal_scale(k < 0 ? 0 : k); }
