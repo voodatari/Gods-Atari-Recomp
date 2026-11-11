@@ -270,6 +270,9 @@ void fn_log(uint32_t pc)
       if (allfrom >= 0 && (long)frame_count >= allfrom && allleft-- > 0)
           fprintf(stderr, "[f%llu] ENTRA %06X a7=%06X sr=%04X a0=%06X a1=%06X d0=%08X ret=%06X res=%06X%c",
                   (unsigned long long)frame_count, pc, a7, (unsigned)get_sr(), a0, a1, d0, ret_addr, resume_pc, 10); }
+    { static int fdi; static unsigned fda[4]; static long fdf; static char fdp[4][400]; static int fdn, fdone[4];          /* prueba: GODS_FNDUMP=dir:fotograma:fichero,... vuelca RAM + registros al entrar en esa rutina */
+      if (!fdi) { fdi = 1; const char *e = getenv("GODS_FNDUMP"); while (e && *e && fdn < 4) { if (sscanf(e, "%x:%ld:%399[^,]", &fda[fdn], &fdf, fdp[fdn]) == 3) fdn++; e = strchr(e, ','); if (e) e++; } }
+      for (int i = 0; i < fdn; i++) if (!fdone[i] && pc == fda[i] && (long)frame_count >= fdf && a5 == 0x44694u) { FILE *f = fopen(fdp[i], "wb"); if (f) { uint32_t r[17] = { d0, d1, d2, d3, d4, d5, d6, d7, a0, a1, a2, a3, a4, a5, a6, a7, get_sr() }; fwrite(r, 4, 17, f); fwrite(ram, 1, 0x400000, f); fclose(f); } fdone[i] = 1; } }
     if (!addr || pc != addr || left-- <= 0) return;
     if (getenv("GODS_HOOKFROM") && (long)frame_count < atol(getenv("GODS_HOOKFROM"))) return;
     printf("%06X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X%c", pc, d0, d1, d2, d3, d4, d5, d6, d7, a0, a1, a2, a3, a4, a5, a6, rd32(a7), 10);

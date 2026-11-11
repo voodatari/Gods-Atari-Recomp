@@ -31196,7 +31196,7 @@ L_00A9F2: ;
         wr32(0x780U, 0);
         fn = 0; fz = 1; fv = 0; fc = 0;
     }
-    { extern int host_occ_skip(int, int); if (host_occ_skip((int16_t)d0 - (int16_t)rd16(0x3FFF20U), (int16_t)d1 - (int16_t)rd16(0x3FFF22U))) { wr32(0x76AU, 0xFFFFFFFFu); RTS(); } }
+    { extern int host_occ_grid_out(int, int); if (host_occ_grid_out((int16_t)d0 - (int16_t)rd16(0x3FFF20U), (int16_t)d1 - (int16_t)rd16(0x3FFF22U))) { wr32(0x76AU, 0xFFFFFFFFu); RTS(); } }
 L_00A9F6: ;
     ITR(0xA9F6U, 16);
     { /* 00A9F6 00a9f6 movem_to_mem.w src=None dst=EA(pre r=7 d=0 v=0) */

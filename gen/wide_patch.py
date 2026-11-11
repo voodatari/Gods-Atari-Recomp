@@ -247,10 +247,10 @@ nocc = 0
 for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
     raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
     i = t.find('void e_00A9E6(void)')
-    if i >= 0 and 'host_occ_skip' not in t[i:i + 3000]:
+    if i >= 0 and 'host_occ_skip' not in t[i:i + 3000] and 'host_occ_grid_out' not in t[i:i + 3000]:
         k = t.find('L_00A9F6: ;', i)
         if k > 0:
-            t = t[:k] + '    { extern int host_occ_skip(int, int); if (host_occ_skip((int16_t)d0 - (int16_t)rd16(0x3FFF20U), (int16_t)d1 - (int16_t)rd16(0x3FFF22U))) { wr32(0x76AU, 0xFFFFFFFFu); RTS(); } }' + LF + t[k:]; nocc += 1
+            t = t[:k] + '    { extern int host_occ_grid_out(int, int); if (host_occ_grid_out((int16_t)d0 - (int16_t)rd16(0x3FFF20U), (int16_t)d1 - (int16_t)rd16(0x3FFF22U))) { wr32(0x76AU, 0xFFFFFFFFu); RTS(); } }' + LF + t[k:]; nocc += 1
     if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(nocc, 'comprobaciones del marcado de enemigos en la rejilla de ocupacion')
 

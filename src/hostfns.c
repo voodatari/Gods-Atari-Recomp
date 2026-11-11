@@ -835,6 +835,7 @@ void host_grid_chk(uint32_t a, uint32_t site)
         if (nn++ < 3) fprintf(stderr, "   enemigo a5=%06X (%d,%d) camara visible %d,%d oculta %d,%d d0=%d d1=%d d2=%d d3=%d d4=%08X d5=%d d6=%d d7=%d a3=%06X $766=%d $768=%d $776=%d%c", a5, (int16_t)rd16(a5), (int16_t)rd16(a5 + 2), (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), (int16_t)rd16(0x3FFF20), (int16_t)rd16(0x3FFF22), (int16_t)d0, (int16_t)d1, (int16_t)d2, (int16_t)d3, d4, (int16_t)d5, (int16_t)d6, (int16_t)d7, a3, (int16_t)rd16(0x766), (int16_t)rd16(0x768), (int16_t)rd16(0x776), 10); }
 }
 int host_occ_skip(int rx, int ry) { return rx < -64 || rx >= 352 || ry < -64 || ry >= 224; }          /* posicion respecto a la camara oculta fuera de la ventana original (la rejilla de ocupacion solo la cubre a ella) */
+int host_occ_grid_out(int rx, int ry) { return rx < -160 || rx >= 480 || ry < -64 || ry >= 256; }          /* posicion (respecto a la camara oculta) fuera de la rejilla de ocupacion $52A: 20 columnas de 32 px desde -160 y 20 filas de 16 px desde -64 ($AD0E). El relleno de caminos ($A9E6) desde ahi escribiria fuera; dentro (aunque sea fuera de la pantalla original, p. ej. el ladron en la plataforma de la puerta) se hace como en el original */
 uint32_t host_loop_tick(void)
 {
     if (frame_count > last_loop_frame + 400) host_track_reset = 1;                   /* hueco muy largo (del titulo al nivel); la muerte y reaparicion dura ~70 VBL y no cuenta */
