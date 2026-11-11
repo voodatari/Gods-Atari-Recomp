@@ -291,7 +291,10 @@ static void host_wide_gate(void)
       host_after_score = sc_last && !rd16(0x3AE) && frame_count < sc_last + 60; }
     { extern int scene_score_text_alive(void); static uint64_t sc_seen;                          /* tras la puntuacion el juego carga la tienda: mientras la pagina aun lleva el texto de la puntuacion (sobre un fondo basura de 1x) se mantiene congelada la ultima imagen ampliada en vez de saltar al 1x */
       if (rd16(0x3AE)) sc_seen = frame_count;
-      static int ps_done, ps_run; if (frame_count < last_loop_frame + 4 && rd16(0x508) == 0 && !rd16(0x3AE)) ps_run++; else ps_run = 0; if (rd16(0x3AE)) ps_done = 0; else if ((mode == 2 || ps_run > 8) && sc_seen) ps_done = 1;          /* o al volver el bucle del nivel sin tienda pendiente: el heroe ya se maneja (si no, la camara seguia bloqueada al andar y se soltaba de golpe) */          /* la fase termina al llegar a una pantalla que no es el nivel (la tienda) */
+      static int ps_done, ps_h0x, ps_h0y, ps_h0ok; { int hx = (int16_t)rd16(0x35E), hy = (int16_t)rd16(0x360); if (rd16(0x3AE)) { ps_done = 0; ps_h0ok = 0; }
+        else if (frame_count < last_loop_frame + 4 && !ps_h0ok) { ps_h0x = hx; ps_h0y = hy; ps_h0ok = 1; }          /* posicion del heroe en el primer paso tras la puntuacion */
+        else if (ps_h0ok && (hx != ps_h0x || hy != ps_h0y) && sc_seen) ps_done = 1;                                    /* la fase acaba cuando el heroe se mueve de verdad (y al llegar a otra pantalla: tienda, titulo) */
+        if (mode == 2 && sc_seen) ps_done = 1; }
       host_post_score = host_wide_req && !ps_done && mode != 2 && sc_seen && frame_count < sc_seen + 900;          /* fase posterior a la puntuacion (carga de la tienda, fundido del nivel): sin zoom de presentacion a 1x (el zoom solo es para pausas en el nivel: guardian, etc.) */
       host_wide_freeze = host_wide_req && mode >= 1 && rd16(0x3AE) == 0 && sc_seen && frame_count < sc_seen + 400 && scene_score_text_alive();
       { static int fl = -1; if (fl < 0) fl = getenv("GODS_FREEZELOG") != NULL; if (fl && frame_count > 500 && frame_count < 700) fprintf(stderr, "[f%llu] congelar=%d modo=%d visto=%llu texto=%d 3AE=%d 508=%d%c", (unsigned long long)frame_count, host_wide_freeze, mode, (unsigned long long)sc_seen, scene_score_text_alive(), rd16(0x3AE), rd16(0x508), 10); } }

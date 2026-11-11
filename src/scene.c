@@ -1077,18 +1077,18 @@ static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
       if (host_post_score && pan_lock) {                                       /* fase posterior a la puntuacion (fundido hacia la tienda): la camara se queda donde estaba; las escenas del nivel traen la del juego, que sigue andando */
           vx = pan_lkx - tcx; vy = pan_lky - tcy;
           if (fabs(vx) > 200 || fabs(vy) > 200) { pan_lock = 0; vx = vy = 0; pan_t0 = -1; } else { pan_cx = vx; pan_cy = vy; pan_t0 = -1; }
-      } else if (pan_lock) { pan_lock = 0; pan_follow = 1; pan_d[0] = pan_lkx; pan_d[1] = pan_lky; pan_v[0] = pan_v[1] = pan_tsp[0] = pan_tsp[1] = 0; pan_tprev = td; }          /* fin de la fase: la camara mostrada sigue a la real */
-      if (pan_follow) {                                                       /* seguimiento con aceleracion limitada y curva de frenado: la camara mostrada arranca parada, recorre el desfase como mucho +0,67 px/fotograma mas rapido que la real y llega SIN pasarse (nunca vuelve hacia atras): el acercamiento de la camara del juego (20 px en 12 fotogramas, el doble de su velocidad normal) se reparte en mas tiempo */
+      } else if (pan_lock) { pan_lock = 0; pan_follow = 1; pan_d[0] = pan_lkx; pan_d[1] = pan_lky; pan_v[0] = pan_v[1] = pan_tsp[0] = pan_tsp[1] = 0; pan_tprev = td; }          /* el heroe se ha movido: fin de la fase */
+      if (pan_follow) {                                                       /* la camara mostrada NO se mueve sola: su velocidad sale de la de la camara real (pan_tsp) con un refuerzo de hasta +60 % proporcional al desfase, asi que parada la real queda parada la mostrada; la aceleracion esta limitada (120 px/s2: rampa suave al empezar a andar) y al parar frena lo justo para llegar sin pasarse (nunca vuelve hacia atras) */
           double dt = td - pan_tprev; if (dt <= 0 || dt > 0.2) dt = 1.0 / 60; pan_tprev = td; double tc[2] = { tcx, tcy }, lc[2] = { pan_lx, pan_ly }; int done = 1;
           for (int ax = 0; ax < 2; ax++) {
               double inst = (tc[ax] - lc[ax]) / dt; pan_tsp[ax] = 0.7 * pan_tsp[ax] + 0.3 * inst;
-              double err = tc[ax] - pan_d[ax], ea = fabs(err), sg = err > 0 ? 1.0 : -1.0, ex = sqrt(2.0 * 0.9 * 120.0 * ea); if (ex > 40.0) ex = 40.0;
-              double vd = pan_tsp[ax] + sg * ex, dv = vd - pan_v[ax], lim = 120.0 * dt; if (dv > lim) dv = lim; if (dv < -lim) dv = -lim;
-              pan_v[ax] += dv; double nd = pan_d[ax] + pan_v[ax] * dt;
-              if ((nd - tc[ax]) * sg > 0) { nd = tc[ax]; pan_v[ax] = pan_tsp[ax]; }          /* no sobrepasa a la real */
-              pan_d[ax] = nd;
-              if (fabs(tc[ax] - pan_d[ax]) > 200) pan_d[ax] = tc[ax];
-              if (fabs(tc[ax] - pan_d[ax]) > 0.05) done = 0;
+              double err = tc[ax] - pan_d[ax], sg = err > 0 ? 1.0 : -1.0, boost = err * pan_tsp[ax] > 0 ? 1.0 + (0.04 * fabs(err) < 0.6 ? 0.04 * fabs(err) : 0.6) : 1.0;
+              double vd = pan_tsp[ax] * boost, dv = vd - pan_v[ax], lim = 120.0 * dt;
+              if (dv * sg < 0 && pan_v[ax] * sg > 0) { double need = pan_v[ax] * pan_v[ax] / (2.0 * (fabs(err) > 0.5 ? fabs(err) : 0.5)) * dt; if (need > lim) lim = need; }          /* frenada */
+              if (dv > lim) dv = lim; if (dv < -lim) dv = -lim; pan_v[ax] += dv;
+              double nd = pan_d[ax] + pan_v[ax] * dt; if ((nd - tc[ax]) * sg > 0) { nd = tc[ax]; pan_v[ax] = pan_tsp[ax]; }
+              if (fabs(tc[ax] - nd) > 200) nd = tc[ax];
+              pan_d[ax] = nd; if (fabs(tc[ax] - nd) > 0.05) done = 0;
           }
           if (done) pan_follow = 0; else { vx = pan_d[0] - tcx; vy = pan_d[1] - tcy; }
       }
