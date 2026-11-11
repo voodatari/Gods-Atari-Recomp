@@ -1075,7 +1075,7 @@ static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
     { extern int host_post_score; double tcx = a->cx + f * dx, tcy = a->cy + f * dy + camoff, vx = 0, vy = 0;
       if (host_post_score && pan_lock) {                                       /* fase posterior a la puntuacion (fundido hacia la tienda): la camara se queda donde estaba; las escenas del nivel traen la del juego, que sigue andando */
           vx = pan_lkx - tcx; vy = pan_lky - tcy;
-          if (fabs(vx) > 200 || fabs(vy) > 200) { pan_lock = 0; vx = vy = 0; } else { pan_cx = vx; pan_cy = vy; pan_t0 = -1; }
+          if (fabs(vx) > 200 || fabs(vy) > 200) { pan_lock = 0; vx = vy = 0; pan_t0 = -1; } else { pan_cx = vx; pan_cy = vy; pan_t0 = -1; }
       } else if (pan_lock) { pan_lock = 0; pan_vx = pan_cx; pan_vy = pan_cy; pan_t0 = td; }          /* fin de la fase: se suelta la camara despacio */
       if (pan_t0 >= 0) { double u = (td - pan_t0) / 0.5; if (u >= 1) pan_t0 = -1; else { if (u < 0) u = 0; double e = 1.0 - u * u * (3.0 - 2.0 * u); vx = pan_vx * e; vy = pan_vy * e; } }
       if (vx != 0 || vy != 0) { int px = rnd(vx * Sc), py = rnd(vy * Sc); pl->bgx += px; pl->bgy += py; for (int q = 0; q < pl->items.n; q++) { pl->items.it[q].xs += px; pl->items.it[q].ys += py; } }
