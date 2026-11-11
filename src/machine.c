@@ -775,7 +775,7 @@ int machine_load_snapshot(const char *path)
 extern int host_slow;
 #define CPU_FAST 32                                          /* motor del juego: CPU ~32 veces la del ST (sin ralentizaciones por sprites) salvo "velocidad original" */
 int machine_cpu_original = 0;
-int host_in_engine(void);
+int host_in_engine(void), host_boot_fast(void);
 int native_budget = 0;       /* 0 = ciclos por linea de la maquina real (508); --budget n lo fuerza */      /* instrucciones emuladas por linea de video (~512 ciclos / ~8 ciclos por instruccion) */
 #ifdef NATIVE
 extern int native_replay;
@@ -820,7 +820,7 @@ void machine_run_frame(void)
         int want = lcyc - debt;
 #ifdef NATIVE
         if (!native_replay) native_check_irq();
-        cpu_speed = (!native_budget && !machine_cpu_original && !host_slow && host_in_engine()) ? CPU_FAST : 1;
+        cpu_speed = (!native_budget && !machine_cpu_original && !host_slow && (host_in_engine() || host_boot_fast())) ? CPU_FAST : 1;
         line_b0 = native_budget ? native_budget : lcyc * cpu_speed;
         native_run(line_b0);
         debt = 0; (void)want;
@@ -832,6 +832,7 @@ void machine_run_frame(void)
         if (disp >= 0 && disp < SCR_H) render_line(disp);
     }
     machine_resolve_frame();
+    { static int vf = -1; if (vf < 0) vf = getenv("GODS_VIDFR") != NULL; if (vf && frame_count < 400) { int nz = 0; for (int i = 0; i < SCR_W * SCR_H; i++) if (framebuf[i] & 0xFFFFFFu) nz++; fprintf(stderr, "[f%llu] base=%06X pal=%03X %03X %03X %03X visibles=%d en_negro=%d%c", (unsigned long long)frame_count, vid_base(), vid.pal[0], vid.pal[1], vid.pal[2], vid.pal[15], nz, host_blank_video(0), 10); } }
     frame_count++;
 }
 

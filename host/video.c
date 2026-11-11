@@ -506,6 +506,7 @@ static int open_gl(int w, int h, int sw, int sh, const char *shaders_dir) {
     wc.lpfnWndProc = wndproc;
     wc.hInstance = hi;
     wc.hCursor = NULL;
+    wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);          /* sin esto la ventana se ve con basura/blanco hasta el primer fotograma */
     wc.lpszClassName = "DowPortWnd";
     wc.hIcon = LoadIconA(hi, MAKEINTRESOURCEA(1));
     RegisterClassA(&wc);
@@ -596,7 +597,9 @@ static int open_gl(int w, int h, int sw, int sh, const char *shaders_dir) {
     /* the program's shaders do not compile: the no-shader mode is used */
     if (!builtin(0))
         return 0;
+    builtin(1); builtin(2);                                           /* los otros programas integrados (scanlines, CRT) se compilan ahora y no al primer dibujo / al cambiar de preajuste (65 ms de parada) */
     scan_external();
+    { RECT r0; GetClientRect(hwnd, &r0); glViewport(0, 0, r0.right, r0.bottom); glClearColor(0, 0, 0, 1); for (int k = 0; k < 2; k++) { glClear(GL_COLOR_BUFFER_BIT); SwapBuffers(hdc); } }          /* los dos buffers en negro antes de mostrar la ventana */
     ShowWindow(hwnd, SW_SHOW);
     SetForegroundWindow(hwnd);
     RECT cr;
@@ -630,6 +633,7 @@ static int open_soft(int w, int h, int sw, int sh) {
     wc.lpfnWndProc = wndproc;
     wc.hInstance = hi;
     wc.hCursor = NULL;
+    wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);          /* sin esto la ventana se ve con basura/blanco hasta el primer fotograma */
     wc.lpszClassName = "DowPortWnd";
     wc.hIcon = LoadIconA(hi, MAKEINTRESOURCEA(1));
     RegisterClassA(&wc);

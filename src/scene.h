@@ -59,6 +59,7 @@ int scene_page_is_level(void);                                  /* 1 si la image
 int scene_free_view(int cx, int cy, int Sc, int lw, WidePlan *pl);   /* modo marcar tiles: el mapa con una camara libre (solo el mapa) */
 int scene_mark_origin(double *ox, double *oy);                   /* esquina superior izquierda de la ultima imagen presentada en coordenadas del mundo (0 si no hay) */
 int scene_page_unchanged(void);                                 /* 1 si la imagen del juego sigue siendo la del ultimo paso de nivel */                        /* opcion de area ampliada y tamano de la ventana logica (hostfns.c) */
+extern int scene_fixed_delay;                      /* 1 = retraso de presentacion fijo de 3 VBL (menos latencia, algun botecito) en vez del adaptable 3..6 VBL */
 extern int scene_smooth_vert;                     /* suavizado vertical de camara y heroe en escaleras (experimental) */
 extern int scene_enabled;                        /* 0 = el juego pinta solo (como siempre) */
 extern int scene_active;                         /* el juego esta en un nivel: las primitivas no pintan */

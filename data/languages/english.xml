@@ -142,6 +142,8 @@
   <string id="menu.cheat_energy.hint">The hero's energy is always kept full (hits do not drain it; falling into pits or fatal spikes can still kill, but infinite lives make up for it). The score is not recorded in the high score table.</string>
   <string id="menu.cheat_money">Cheat: infinite money</string>
   <string id="menu.cheat_money.hint">Money (which is the score) is kept at 99999, also in the shops. The score is not recorded in the high score table.</string>
+  <string id="menu.fixed_delay">Fixed presentation delay (lowest input lag)</string>
+  <string id="menu.fixed_delay.hint">OFF: the image delay adapts between 3 and 6 steps of 1/60 s (usually 3.2) so the interpolation never runs out of data: smooth scroll, no sprite hops, about 4 ms more lag on average (10 ms worst case measured). ON: always 3 steps (50 ms at 60 Hz), the minimum lag, but now and then a sprite hops or the scroll stutters when a game step takes longer.</string>
   <string id="menu.smooth_vertical">Smooth vertical camera (experimental)</string>
   <string id="menu.smooth_vertical.hint">Smooths vertical movement on ladders: the game moves the camera 4, 2, 4, 2 pixels and the hero 6, 0, 6, 0; this spreads it evenly (3, 3, 3). Adds half a logic step (30 ms) of delay vertically. Needs smooth motion. Press F8 to toggle it while playing.</string>
   <string id="menu.skin_tiles">Tile graphics</string>

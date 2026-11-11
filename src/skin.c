@@ -305,7 +305,14 @@ int skin_ram_part(void)
     return last_p = score[1] > score[0];
 }
 
+static int load_all_in(int world, int part, int tiles_src, int map_src);
 static int load_all(int world, int part, int tiles_src, int map_src)
+{
+    LARGE_INTEGER q0, q1, qf; QueryPerformanceCounter(&q0); int r = load_all_in(world, part, tiles_src, map_src); QueryPerformanceCounter(&q1); QueryPerformanceFrequency(&qf);
+    if (getenv("GODS_HITCH")) fprintf(stderr, "CARGA piel: mundo %d parte %d tiles %d mapa %d: %.1f ms%c", world, part, tiles_src, map_src, (double)(q1.QuadPart - q0.QuadPart) * 1000.0 / (double)qf.QuadPart, 10);
+    return r;
+}
+static int load_all_in(int world, int part, int tiles_src, int map_src)
 {
     ld_world = world; ld_part = part; ld_tiles = tiles_src; ld_map = map_src; ld_ok = 0; g_status[0] = 0;
     memset(animated, 0, sizeof animated); memset(ram_hash, 0, sizeof ram_hash); memset(anim_changes, 0, sizeof anim_changes);

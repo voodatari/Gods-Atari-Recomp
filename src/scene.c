@@ -14,7 +14,7 @@ extern const uint16_t (*machine_pal_override)[16];
 void machine_get_line_pal(uint16_t (*dst)[16]);
 int machine_cur_lines(void);
 
-int scene_enabled, scene_active; extern int scene_smooth_vert;
+int scene_enabled, scene_active; extern int scene_smooth_vert, scene_fixed_delay;
 double scene_vtime, scene_frame_dur = 0.02;
 #define NS 6
 static Scene S[NS];
@@ -79,7 +79,7 @@ static uint8_t sc_ovs[2][320 * 192]; static uint32_t sc_pg[2]; static int sc_ov_
 double scene_present_delay(double fd)
 {
     static double cur; static int init;
-    { static int fx = -1; if (fx < 0) fx = getenv("GODS_FIXDELAY") != NULL; if (fx) return 3 * fd; }          /* prueba: retraso fijo de 3 VBL (como antes) */
+    { static int fx = -1; if (fx < 0) fx = getenv("GODS_FIXDELAY") != NULL; if (fx || scene_fixed_delay) return 3 * fd; }          /* prueba: retraso fijo de 3 VBL (como antes) */
     double mx = 0; int n = 0;
     for (int q = nclosed - 1; q > 0 && n < 6; q--, n++) { double d = S[closed[q]].t - S[closed[q - 1]].t; if (d > 0.15) break; if (d > mx) mx = d; }
     double want = mx + 0.25 * fd; if (want < 3 * fd) want = 3 * fd; if (want > 6 * fd) want = 6 * fd;
@@ -614,7 +614,7 @@ static int rnd(double v) { return (int)(v + (v >= 0 ? 0.5 : -0.5)); }
  * avanza 6 px cada DOS pasos: la camara da 4, 2, 4, 2 px (la horizontal da 4 siempre) y el heroe 6, 0, 6, 0, lo que se ve como un vaiven a 8 Hz aunque se interpole. Con la opcion, la camara de
  * cada paso es la media de la suya y la del paso anterior (2, 2 -> 3, 3) y lo mismo la y del heroe cuando solo se mueve en vertical; el desfase (media - real) se aplica al fondo y a los
  * sprites. Cuesta medio paso (30 ms) de retraso en lo vertical. Solo cuando el cambio de camara es pequeno (sin saltos de zona ni reapariciones). */
-int scene_smooth_vert;
+int scene_smooth_vert, scene_fixed_delay;
 /* el suavizado vertical se desvanece con la velocidad (un paso que se mueve 28 px o mas ya no se suaviza): con el corte brusco a 12 px la imagen daba un salto de medio paso (7 px) al empezar a caer deprisa */
 static double smw(int d) { d = abs(d); return d <= 12 ? 1.0 : d >= 28 ? 0.0 : (28 - d) / 16.0; }
 static int near_other(const Scene *x, const Scene *y) { return x && y && abs(y->cx - x->cx) <= 24 && abs(y->hy - x->hy) <= 40 && abs(y->hx - x->hx) <= 48; }

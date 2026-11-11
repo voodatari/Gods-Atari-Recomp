@@ -142,6 +142,8 @@
   <string id="menu.cheat_energy.hint">La energía del héroe se mantiene siempre llena (los golpes no la gastan; caer al vacío o los pinchos mortales sí pueden matar, pero las vidas infinitas lo compensan). No se graba la puntuación en la tabla de récords.</string>
   <string id="menu.cheat_money">Trampa: dinero infinito</string>
   <string id="menu.cheat_money.hint">El dinero (que es la puntuación) se mantiene en 99999, también en las tiendas. No se graba la puntuación en la tabla de récords.</string>
+  <string id="menu.fixed_delay">Retraso de imagen fijo (mínima latencia)</string>
+  <string id="menu.fixed_delay.hint">NO: el retraso de la imagen se adapta entre 3 y 6 pasos de 1/60 s (normalmente 3,2) para que la interpolación nunca se quede sin datos: scroll suave y sin botecitos, unos 4 ms más de latencia de media (10 ms en el peor caso medido). SÍ: siempre 3 pasos (50 ms a 60 Hz), la mínima latencia, pero de vez en cuando un sprite da un botecito o el scroll se entrecorta si un paso del juego dura más.</string>
   <string id="menu.smooth_vertical">Cámara vertical suave (experimental)</string>
   <string id="menu.smooth_vertical.hint">Suaviza el movimiento vertical al subir o bajar escaleras: el juego mueve la cámara 4, 2, 4, 2 píxeles y al héroe 6, 0, 6, 0; con esto se reparte por igual (3, 3, 3). Añade medio paso (30 ms) de retraso en lo vertical. Necesita el movimiento suave. Tecla F8 para alternarlo mientras juegas.</string>
   <string id="menu.skin_tiles">Gráficos de los tiles</string>

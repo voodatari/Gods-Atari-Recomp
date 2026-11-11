@@ -89,9 +89,16 @@ int prog_dispatch(uint32_t pc)
 /* Al arrancar, la imagen de carga se desempaqueta en la pantalla visible mientras el cargador sigue leyendo: ruido durante ~1 s hasta que la
  * introduccion pone su propia paleta. Se muestra negro desde el reinicio hasta ese primer cambio de paleta de la introduccion. */
 static int video_blank = 1;
-int host_blank_video(uint32_t base) { (void)base; return video_blank; }
-void host_palette_written(void) { if (cur_prog == P_FE || cur_prog == P_ENG) video_blank = 0; }
+int host_blank_video(uint32_t base)
+{
+    static uint32_t boot_base;                       /* pantalla del cargador: la intro empieza a mostrarse cuando cambia de pagina (antes se ve la hoja de graficos desempaquetada) */
+    if (video_blank && cur_prog == P_FE) { if (base == 0) {} else if (!boot_base) boot_base = base; else if (base != boot_base) { if (getenv("GODS_PROGLOG")) fprintf(stderr, "[f%llu] la intro cambia de pagina: se quita el negro%c", (unsigned long long)frame_count, 10); video_blank = 0; } }
+    if (video_blank && frame_count > 900) video_blank = 0;
+    return video_blank;
+}
+void host_palette_written(void) { if (cur_prog == P_ENG) video_blank = 0; }
 int host_in_engine(void) { return cur_prog == P_ENG; }
+int host_boot_fast(void) { return video_blank; }          /* arranque (desempaquetado, carga): sigue en negro hasta la primera paleta de la intro: CPU rapida, no hay nada que sincronizar */
 void host_prog_eng(void) { video_blank = 0; amiga_leave_intro(); cur_prog = P_ENG; prog_epoch++; native_set_dispatch(prog_dispatch); machine_set_video_hz(machine_video_force); }   /* arranque desde instantanea: el motor */
 
 static void select_prog(int p)

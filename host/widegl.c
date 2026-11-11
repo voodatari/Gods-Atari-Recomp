@@ -229,12 +229,11 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
     glEnable(GL_SCISSOR_TEST); glScissor(0, 0, W, vh * S);
     if (bg->skin_on && bg->skin_gen != sk_gen) {                                   /* la piel de tiles: sus tiles a la GPU (indices y color real) */
         sk_gen = bg->skin_gen;
-        static uint32_t rgbbuf[32 * 16];
-        for (int id = 1; id < 256; id++) {
-            tbind(0, tex_sk_idx); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, id * 16, 32, 16, GL_RED, GL_UNSIGNED_BYTE, skin_wide_idx(id));
-            memcpy(rgbbuf, skin_wide_rgb(id), sizeof rgbbuf);
-            tbind(0, tex_sk_rgb); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, id * 16, 32, 16, GL_BGRA, GL_UNSIGNED_BYTE, rgbbuf);
-        }
+        static uint8_t idxbuf[32 * 16 * 256]; static uint32_t rgbbuf[32 * 16 * 256];                       /* las dos tablas enteras en una sola subida cada una (510 subidas pequenas costaban ~13 ms al empezar cada nivel) */
+        memset(idxbuf, 0, 32 * 16); memset(rgbbuf, 0, sizeof(uint32_t) * 32 * 16);
+        for (int id = 1; id < 256; id++) { memcpy(idxbuf + (size_t)id * 32 * 16, skin_wide_idx(id), 32 * 16); memcpy(rgbbuf + (size_t)id * 32 * 16, skin_wide_rgb(id), sizeof(uint32_t) * 32 * 16); }
+        tbind(0, tex_sk_idx); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 32, 16 * 256, GL_RED, GL_UNSIGNED_BYTE, idxbuf);
+        tbind(0, tex_sk_rgb); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 32, 16 * 256, GL_BGRA, GL_UNSIGNED_BYTE, rgbbuf);
     }
     for (int pass = 0; pass < 3; pass++) {                                           /* 0 tiles del juego, 1 tiles de la piel (indices), 2 tiles de la piel (color real) */
         tbind(0, pass == 0 ? tex_tiles : pass == 1 ? tex_sk_idx : tex_sk_rgb);
