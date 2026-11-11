@@ -1078,7 +1078,7 @@ static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
           vx = pan_lkx - tcx; vy = pan_lky - tcy;
           if (fabs(vx) > 200 || fabs(vy) > 200) { pan_lock = 0; vx = vy = 0; }          /* seguro: el heroe se alejo tanto que saldria de la ventana */
       } else pan_lock = 0;                                                    /* vuelta de la tienda: nivel recien cargado, camara del juego sin desplazamiento */
-      if (vx != 0 || vy != 0) { int px = rnd(vx * Sc), py = rnd(vy * Sc); pl->bgx += px; pl->bgy += py; for (int q = 0; q < pl->items.n; q++) { pl->items.it[q].xs += px; pl->items.it[q].ys += py; } }
+      if (vx != 0 || vy != 0) { int px = -rnd(vx * Sc), py = -rnd(vy * Sc); pl->bgx += px; pl->bgy += py; for (int q = 0; q < pl->items.n; q++) { pl->items.it[q].xs += px; pl->items.it[q].ys += py; } }
       { static int pl_ = -1; if (pl_ < 0) pl_ = getenv("GODS_PANLOG") != NULL; if (pl_ && host_post_score) fprintf(stderr, "PAN f%llu cam=%.1f,%.1f desplaza=%.1f,%.1f%c", (unsigned long long)frame_count, tcx, tcy, vx, vy, 10); }
       { static int cp = -1; if (cp < 0) cp = getenv("GODS_CAMPRES") != NULL; if (cp) fprintf(stderr, "CP %.5f %.3f %.3f %.2f%c", td, tcx + vx, tcy + vy, f, 10); }
       pan_note(tcx, tcy); }
