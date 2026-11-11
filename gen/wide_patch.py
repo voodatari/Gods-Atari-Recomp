@@ -253,3 +253,68 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
             t = t[:k] + '    { extern int host_occ_skip(int, int); if (host_occ_skip((int16_t)d0 - (int16_t)rd16(0x3FFF20U), (int16_t)d1 - (int16_t)rd16(0x3FFF22U))) { wr32(0x76AU, 0xFFFFFFFFu); RTS(); } }' + LF + t[k:]; nocc += 1
     if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(nocc, 'comprobaciones del marcado de enemigos en la rejilla de ocupacion')
+
+# Lista de objetos visibles ($14C6 / $153E, la llena el bucle de objetos en $4856-$4886 y la usa $AB3E -> $AB86 para marcar $FF en la rejilla de ocupacion $52A, la de la ventana ORIGINAL de 20 x 20 casillas):
+# las coordenadas se guardan respecto a la camara VISIBLE y se anotan los objetos de toda la ventana ampliada. Con zoom 3 la rejilla recibia marcas en casillas que no son las suyas ($FF donde
+# no hay nada) y los enemigos (el ladron del 1-1 con la grabacion 6) la leian y cambiaban de decision (saltaban en vez de girar y quedaban atascados). Ahora (solo con el area ampliada) un objeto fuera de la ventana original
+# (respecto a la camara OCULTA, limites de host_occ_skip) no se anota (se sigue dibujando) y los demas se guardan respecto a la camara oculta, como en 1x.
+nol = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    key = '    ITR(0x4856U, 16);' + LF
+    ins = '    { extern int host_wide, host_occ_skip(int, int); if (host_wide && host_occ_skip((int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_00488A; }  /* host_occ_obj */' + LF
+    k = 0
+    while True:
+        k = t.find(key, k)
+        if k < 0: break
+        if 'host_occ_obj' not in t[k:k + len(key) + 300]: t = t[:k + len(key)] + ins + t[k + len(key):]; nol += 1
+        k += len(key) + len(ins)
+    old0 = '/* 004880 004880 move.w src=EA(dn r=0 d=0 v=0) dst=EA(post r=3 d=0 v=0) */' + LF + '        { uint32_t t1 = (d0 & 0xFFFF);'
+    new0 = '/* 004880 004880 move.w src=EA(dn r=0 d=0 v=0) dst=EA(post r=3 d=0 v=0) */' + LF + '        { extern int host_wide; uint32_t t1 = host_wide ? (uint32_t)(d0 + rd16(0x4D6U) - rd16(0x3FFF20U)) & 0xFFFFU : (d0 & 0xFFFF);'
+    old1 = '/* 004882 004882 move.w src=EA(dn r=1 d=0 v=0) dst=EA(post r=3 d=0 v=0) */' + LF + '        { uint32_t t1 = (d1 & 0xFFFF);'
+    new1 = '/* 004882 004882 move.w src=EA(dn r=1 d=0 v=0) dst=EA(post r=3 d=0 v=0) */' + LF + '        { extern int host_wide; uint32_t t1 = host_wide ? (uint32_t)(d1 + rd16(0x4D8U) - rd16(0x3FFF22U)) & 0xFFFFU : (d1 & 0xFFFF);'
+    if old0 in t: t = t.replace(old0, new0); nol += 1
+    if old1 in t: t = t.replace(old1, new1); nol += 1
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(nol, 'parches de la lista de objetos visibles ($14C6)')
+
+# Lo mismo para el otro anotador de la lista ($5124-$513E: objetos de tipo >= $C0, p. ej. los que busca el ladron): se omite el que cae fuera de la ventana original y se guarda respecto a la camara oculta.
+nol2 = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    key = '    ITR(0x5128U, 16);' + LF
+    ins = '    { extern int host_wide, host_occ_skip(int, int); if (host_wide && host_occ_skip((int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_005142; }  /* host_occ_obj */' + LF
+    k = 0
+    while True:
+        k = t.find(key, k)
+        if k < 0: break
+        if 'host_occ_obj' not in t[k:k + len(key) + 300]: t = t[:k + len(key)] + ins + t[k + len(key):]; nol2 += 1
+        k += len(key) + len(ins)
+    old0 = '/* 005138 005138 move.w src=EA(dn r=0 d=0 v=0) dst=EA(post r=3 d=0 v=0) */' + LF + '        { uint32_t t1 = (d0 & 0xFFFF);'
+    new0 = '/* 005138 005138 move.w src=EA(dn r=0 d=0 v=0) dst=EA(post r=3 d=0 v=0) */' + LF + '        { extern int host_wide; uint32_t t1 = host_wide ? (uint32_t)(d0 + rd16(0x4D6U) - rd16(0x3FFF20U)) & 0xFFFFU : (d0 & 0xFFFF);'
+    old1 = '/* 00513A 00513a move.w src=EA(dn r=1 d=0 v=0) dst=EA(post r=3 d=0 v=0) */' + LF + '        { uint32_t t1 = (d1 & 0xFFFF);'
+    new1 = '/* 00513A 00513a move.w src=EA(dn r=1 d=0 v=0) dst=EA(post r=3 d=0 v=0) */' + LF + '        { extern int host_wide; uint32_t t1 = host_wide ? (uint32_t)(d1 + rd16(0x4D8U) - rd16(0x3FFF22U)) & 0xFFFFU : (d1 & 0xFFFF);'
+    nol2 += t.count(old0) + t.count(old1)
+    t = t.replace(old0, new0).replace(old1, new1)
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(nol2, 'parches del segundo anotador de la lista de objetos ($5128)')
+
+# Los que LEEN la lista ($14C6): suman la camara a cada entrada para volver a coordenadas de mundo (ladron $A1D4/$A1D8/$A1FC/$A200 y $9A4C/$9A50, $99A0/$99A4, $CBFA/$CBFE, $11190). Como ahora las entradas son respecto
+# a la camara oculta (ver arriba), suman la oculta ($3FFF20 / $3FFF22) con el area ampliada.
+nrd = 0
+RD = [('0099A0', '4D6'), ('0099A4', '4D8'), ('009A4C', '4D6'), ('009A50', '4D8'), ('00A1D4', '4D6'), ('00A1D8', '4D8'), ('00A1FC', '4D6'), ('00A200', '4D8'), ('00CBFA', '4D6'), ('00CBFE', '4D8'), ('011190', '4D6')]
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    for ad, cam in RD:
+        key = '/* %s ' % ad; k = t.find(key)
+        while k >= 0:
+            j = t.find('rd16(0x%sU)' % cam, k)
+            e = t.find('*/', k)
+            if 0 < j - e < 120 and 'host_wide' not in t[e:j]:
+                new = 'rd16(host_wide ? 0x%sU : 0x%sU)' % ('3FFF20' if cam == '4D6' else '3FFF22', cam)
+                t = t[:j] + new + t[j + len('rd16(0x%sU)' % cam):]; nrd += 1
+            k = t.find(key, k + 10)
+    if t != t0:
+        if 'extern int host_wide;' not in t[:3000] and 'extern int host_wide,' not in t[:3000]: t = t.replace('#include "e.h"', '#include "e.h"' + LF + 'extern int host_wide;', 1)
+        open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(nrd, 'lecturas de la lista de objetos con la camara oculta')
