@@ -85,6 +85,7 @@ double scene_present_delay(double fd)
     double want = mx + 0.25 * fd; if (want < 3 * fd) want = 3 * fd; if (want > 6 * fd) want = 6 * fd;
     if (!init) { init = 1; cur = 3 * fd; }
     if (want > cur) { cur += 0.04 * fd; if (cur > want) cur = want; } else if (want < cur) { cur -= 0.01 * fd; if (cur < want) cur = want; }
+    { static int dl = -1; if (dl < 0) dl = getenv("GODS_DELAYLOG") != NULL; if (dl) fprintf(stderr, "DL %.3f%c", cur / fd, 10); }          /* prueba: retraso actual en VBL */
     return cur;
 }
 void scene_loop_tick(void)
