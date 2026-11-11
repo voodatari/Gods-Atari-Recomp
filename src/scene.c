@@ -931,7 +931,7 @@ int scene_score_text_alive(void)                                                
     for (int y = 0; y < 192; y++) { const uint8_t *r = machine_line_indices(y); for (int x = 0; x < 320; x++) { int i = y * 320 + x; n += (sc_ovs[vs][i] != 0xFF && r[x] == sc_ovs[vs][i]) || (sc_ovs[1 - vs][i] != 0xFF && r[x] == sc_ovs[1 - vs][i]); } }
     return n > 150;
 }
-static double pan_lx, pan_ly, pan_vx, pan_vy, pan_t0 = -1, pan_T = 0.5, pan_lkx, pan_lky, pan_cx, pan_cy; static int pan_have, pan_lock, pan_follow; static double pan_d[2], pan_v[2], pan_tsp[2], pan_tprev;
+static double pan_lx, pan_ly, pan_vx, pan_vy, pan_lkx, pan_lky, pan_cx, pan_cy; static int pan_have, pan_lock;
 static void pan_note(double cx, double cy) { pan_lx = cx; pan_ly = cy; pan_have = 1; }
 static int wide_raw_level(double td, int Sc, WidePlan *pl, const Scene *a)
 {
@@ -943,7 +943,7 @@ static int wide_raw_level(double td, int Sc, WidePlan *pl, const Scene *a)
     if (host_score_screen && a && !a->w1x && abs(a->cx - cx) <= 24 && abs(a->cy - cy) <= 24) { vcx = a->cx; vcy = a->cy; }      /* pantalla de puntuacion: el mapa sigue donde lo dejo la ultima escena (la de la pagina que se ve). La RAM ya tiene la camara del paso siguiente (4 px mas alla al andar): con ella el mapa saltaba al empezar y al terminar la puntuacion */
     if (cx - vcx <= -320 || cx - vcx >= host_vw || cy - vcy <= -192 || cy - vcy >= host_vh) { vcx = cx; vcy = cy; }   /* la camara de la RAM ya es la de otra zona (el heroe cruza una puerta y se mueve antes de que el juego redibuje): la imagen del juego, que sigue siendo la de antes, quedaria fuera de la ventana; el mapa se dibuja con la camara de esa imagen (el fundido de salida se ve en la zona de origen) */
     snap.cx = vcx; snap.cy = vcy; snap.t = td; snap.frame = 0;
-    pan_note(vcx, vcy); if (host_score_screen) { pan_lock = 1; pan_lkx = vcx; pan_lky = vcy; pan_t0 = -1; }
+    pan_note(vcx, vcy); if (host_score_screen) { pan_lock = 1; pan_lkx = vcx; pan_lky = vcy; }
     capture_ids(&snap);
     snap.nspr = 0; snap.hudn = 0;
     const Scene *m = &snap;
@@ -1073,27 +1073,13 @@ static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
     pl->main = f < 0.5 ? a : b;
     pl->items.n = 0; sprite_pass(a, b, f, pa, camoff, Sc, NULL, &pl->items);
     { extern int host_post_score; double tcx = a->cx + f * dx, tcy = a->cy + f * dy + camoff, vx = 0, vy = 0;
-      if (pan_have && (fabs(tcx - pan_lx) > 24 || fabs(tcy - pan_ly) > 24)) { pan_follow = 0; pan_lock = 0; }          /* salto de camara (otro nivel, cambio de zona): se olvida el desplazamiento */
-      if (host_post_score && pan_lock) {                                       /* fase posterior a la puntuacion (fundido hacia la tienda): la camara se queda donde estaba; las escenas del nivel traen la del juego, que sigue andando */
+      if (pan_have && (fabs(tcx - pan_lx) > 24 || fabs(tcy - pan_ly) > 24)) pan_lock = 0;          /* salto de camara (otro nivel, el heroe muere): se olvida el bloqueo */
+      if (host_post_score && pan_lock) {                                       /* tras cruzar la puerta de la pantalla de puntuacion la camara mostrada se queda bloqueada hasta volver de la tienda: las escenas traen la camara del juego, que sigue andando */
           vx = pan_lkx - tcx; vy = pan_lky - tcy;
-          if (fabs(vx) > 200 || fabs(vy) > 200) { pan_lock = 0; vx = vy = 0; pan_t0 = -1; } else { pan_cx = vx; pan_cy = vy; pan_t0 = -1; }
-      } else if (pan_lock) { pan_lock = 0; pan_follow = 1; pan_d[0] = pan_lkx; pan_d[1] = pan_lky; pan_v[0] = pan_v[1] = pan_tsp[0] = pan_tsp[1] = 0; pan_tprev = td; }          /* el heroe se ha movido: fin de la fase */
-      if (pan_follow) {                                                       /* la camara mostrada NO se mueve sola: su velocidad sale de la de la camara real (pan_tsp) con un refuerzo de hasta +60 % proporcional al desfase, asi que parada la real queda parada la mostrada; la aceleracion esta limitada (120 px/s2: rampa suave al empezar a andar) y al parar frena lo justo para llegar sin pasarse (nunca vuelve hacia atras) */
-          double dt = td - pan_tprev; if (dt <= 0 || dt > 0.2) dt = 1.0 / 60; pan_tprev = td; double tc[2] = { tcx, tcy }, lc[2] = { pan_lx, pan_ly }; int done = 1;
-          for (int ax = 0; ax < 2; ax++) {
-              double inst = (tc[ax] - lc[ax]) / dt; pan_tsp[ax] = 0.7 * pan_tsp[ax] + 0.3 * inst;
-              double err = tc[ax] - pan_d[ax], sg = err > 0 ? 1.0 : -1.0, boost = err * pan_tsp[ax] > 0 ? 1.0 + (0.04 * fabs(err) < 0.6 ? 0.04 * fabs(err) : 0.6) : 1.0;
-              double vd = pan_tsp[ax] * boost, dv = vd - pan_v[ax], lim = 120.0 * dt;
-              if (dv * sg < 0 && pan_v[ax] * sg > 0) { double need = pan_v[ax] * pan_v[ax] / (2.0 * (fabs(err) > 0.5 ? fabs(err) : 0.5)) * dt; if (need > lim) lim = need; }          /* frenada */
-              if (dv > lim) dv = lim; if (dv < -lim) dv = -lim; pan_v[ax] += dv;
-              double nd = pan_d[ax] + pan_v[ax] * dt; if ((nd - tc[ax]) * sg > 0) { nd = tc[ax]; pan_v[ax] = pan_tsp[ax]; }
-              if (fabs(tc[ax] - nd) > 200) nd = tc[ax];
-              pan_d[ax] = nd; if (fabs(tc[ax] - nd) > 0.05) done = 0;
-          }
-          if (done) pan_follow = 0; else { vx = pan_d[0] - tcx; vy = pan_d[1] - tcy; }
-      }
+          if (fabs(vx) > 200 || fabs(vy) > 200) { pan_lock = 0; vx = vy = 0; }          /* seguro: el heroe se alejo tanto que saldria de la ventana */
+      } else pan_lock = 0;                                                    /* vuelta de la tienda: nivel recien cargado, camara del juego sin desplazamiento */
       if (vx != 0 || vy != 0) { int px = rnd(vx * Sc), py = rnd(vy * Sc); pl->bgx += px; pl->bgy += py; for (int q = 0; q < pl->items.n; q++) { pl->items.it[q].xs += px; pl->items.it[q].ys += py; } }
-      { static int pl_ = -1; if (pl_ < 0) pl_ = getenv("GODS_PANLOG") != NULL; if (pl_ && (host_post_score || pan_follow)) fprintf(stderr, "PAN f%llu cam=%.1f,%.1f desplaza=%.1f,%.1f%c", (unsigned long long)frame_count, tcx, tcy, vx, vy, 10); }
+      { static int pl_ = -1; if (pl_ < 0) pl_ = getenv("GODS_PANLOG") != NULL; if (pl_ && host_post_score) fprintf(stderr, "PAN f%llu cam=%.1f,%.1f desplaza=%.1f,%.1f%c", (unsigned long long)frame_count, tcx, tcy, vx, vy, 10); }
       { static int cp = -1; if (cp < 0) cp = getenv("GODS_CAMPRES") != NULL; if (cp) fprintf(stderr, "CP %.5f %.3f %.3f %.2f%c", td, tcx + vx, tcy + vy, f, 10); }
       pan_note(tcx, tcy); }
     if (hold_t0 >= 0 && a->t > hold_t0 + 1e-6) { if (ramp_t0 < 0) ramp_t0 = td; hold_t0 = -1; }          /* primera escena nueva tras la espera: fundido de entrada de 12 fotogramas */
