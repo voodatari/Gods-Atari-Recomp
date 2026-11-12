@@ -182,7 +182,8 @@ int host_copy_punish;
  * puntuacion se pone a 0 para que no entre en la tabla. */
 int host_cheat_lives, host_cheat_energy, host_cheat_money;
 static uint64_t last_loop_frame, cam_set_frame;
-int host_level_running(void) { return frame_count < last_loop_frame + 4; }                    /* cam_set_frame: ultima colocacion de la camara en otro sitio (puerta, nivel) */
+int host_level_running(void) { return frame_count < last_loop_frame + 4; }
+int host_offlevel(void) { return frame_count > last_loop_frame + 8; }                                  /* fuera del nivel (intro, cargas, menu, tienda): los arreglos de los fundidos de machine.c */                    /* cam_set_frame: ultima colocacion de la camara en otro sitio (puerta, nivel) */
 int host_track_reset;                                    /* la carga de una partida y los huecos largos del bucle de nivel (nivel nuevo, tienda) lo ponen a 1: reinicia el seguimiento de reapariciones */
 void host_apply_cheats(void)
 {
