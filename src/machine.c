@@ -323,7 +323,7 @@ static void fade_update(void)                                                 /*
         double fr = (double)(frame_count - fd_tK + 1) / fd_per; if (fr > 1) fr = 1;
         double Kd = fd_K - fd_dK + fd_dK * fr; if (Kd > fd_Kmax) Kd = fd_Kmax; if (Kd < 0) Kd = 0;          /* un paso por detras del juego: empieza en S y llega a T sin saltos */
         fd_g = fd_fin ? 1.0 : Kd / fd_Kmax;
-        fd_dur = fd_slow() ? (fd_allzero(fd_T) ? 0.5 : fd_allzero(fd_S) ? 1.0 : 0.16) : 0.16;          /* a negro 0,5 s, desde negro 1 s; el resto al menos 160 ms */
+        fd_dur = fd_slow() ? (fd_allzero(fd_T) ? 0.5 : fd_allzero(fd_S) ? 1.0 : 0.16) : 0.04;          /* a negro 0,5 s, desde negro 1 s; el resto al menos 160 ms */
         if (!fd_tick_seen) { double g = fd_g, mx = fd_a + 0.02 / fd_dur; if (g > mx) g = mx; if (g > fd_a) fd_a = g; }          /* sin anfitrion (pruebas sin ventana): por fotogramas */
         fd_colors();
     }
