@@ -278,7 +278,8 @@ static void host_wide_gate(void)
     if (last_loop_frame != seen_tick) { seen_tick = last_loop_frame; run_ticks++; }                  /* pasos del bucle de nivel seguidos sin salir del nivel */
     if (!host_wide_req) { host_wide = 0; host_wide_mode = 0; host_wide_zoomed = 0; return; }
     int mode;
-    if (frame_count < last_loop_frame + 4) { mode = 0; llstart = frame_count; prev_ll = 1; }
+    if (!last_loop_frame) { mode = 2; prev_ll = 0; }          /* aun no se ha jugado ningun paso de nivel (arranque, intro, menu): la pagina negra o la del casco coincidia al 46 % con el mapa (camara 0,0) y salia un instante el lienzo ampliado con la imagen encogida */
+    else if (frame_count < last_loop_frame + 4) { mode = 0; llstart = frame_count; prev_ll = 1; }
     else if (!scene_page_is_level() && !scene_page_unchanged() && !(frame_count < last_loop_frame + 40 && run_ticks >= 40 && rd16(0x508) == 0 && rd16(0x3AE) == 0)) { mode = 2; prev_ll = 0; run_ticks = frame_count < load_frame + 90 ? 40 : 0; }
     else {
         if (!prev_ll) llstart = frame_count;
