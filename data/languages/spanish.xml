@@ -392,6 +392,14 @@
   <string id="valhint.palette.0">La paleta del propio juego: 12 bits por color, como la muestran el STE y el Amiga.</string>
   <string id="valhint.palette.1">Solo 3 bits por componente de color, como el Atari ST original (512 colores).</string>
   <string id="valhint.palette.2">Interpola el color entre cada línea en que el juego lo cambia: degradados suaves.</string>
+  <string id="menu.fade_mode">Fundidos</string>
+  <string id="menu.fade_mode.hint">Cómo funde la pantalla (a negro o a blanco y desde ellos, títulos, textos). Original: los pasos del propio juego. Suave: el mismo recorrido de colores sin escalones. Lineal: un fundido real en 24 bits entre los colores de partida y los de destino.</string>
+  <string id="val.fade.0">Original (pasos del juego)</string>
+  <string id="val.fade.1">Pasos suavizados (24 bits)</string>
+  <string id="val.fade.2">Fundido lineal (24 bits)</string>
+  <string id="valhint.fade.0">El juego cambia cada componente de color un paso cada pocos fotogramas: se ven escalones y los fundidos desde negro pasan por grises.</string>
+  <string id="valhint.fade.1">El mismo recorrido de colores que el juego, pero repartido entre los fotogramas en 24 bits: sin escalones.</string>
+  <string id="valhint.fade.2">Mezcla los colores de partida y de destino en 24 bits: los fundidos parten de verdad de negro (o de blanco), sin grises.</string>
   <string id="menu.start_level">Nivel con el que empezar</string>
   <string id="menu.start_level.hint">El nivel en el que empieza 'Begin quest' en la pantalla de título (mundos 1 a 4).</string>
   <string id="menu.state_slot">Ranura de partida guardada</string>

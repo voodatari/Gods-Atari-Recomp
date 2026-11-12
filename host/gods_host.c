@@ -42,7 +42,7 @@ int widegl_max_tex(void);
 unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *w, int *h);
 unsigned widegl_render_raw(const uint32_t *px, int S, int vw, int vh, int *w, int *h);
 extern int audio_lowpass;
-extern int sound_set, amiga_filter, amsnd_poly, amiga_test_active, machine_palette_mode;
+extern int sound_set, amiga_filter, amsnd_poly, amiga_test_active, machine_palette_mode, machine_fade_mode;
 void amiga_music_start_at(int order);
 void amiga_music_stop(void);
 int amiga_music_playing(void);
@@ -100,6 +100,7 @@ static void load_options(void)
     skin_mode = skin_find(cfg_str("skin_tiles", "Atari")); { const char *m = cfg_str("skin_map", "same"); skin_map = _stricmp(m, "same") ? skin_find(m) + 1 : 0; }
     host_cheat_lives = cfg_bool("cheat_lives", 0); host_cheat_energy = cfg_bool("cheat_energy", 0); host_cheat_money = cfg_bool("cheat_money", 0);
     if (!getenv("GODS_PALMODE")) machine_palette_mode = (int)cfg_num("palette_mode", 0);
+    if (!getenv("GODS_FADEMODE")) machine_fade_mode = (int)cfg_num("fade_mode", 0);
 }
 
 static void apply_video_cfg(void)
@@ -144,7 +145,7 @@ static void save_options(void)
     cfg_set_bool("copy_punishment", host_copy_punish); cfg_set_bool("rapid_fire", host_rapid_fire); cfg_set_bool("force_raster", host_force_raster);
     cfg_set_str("skin_tiles", skin_name(skin_mode)); cfg_set_str("skin_map", skin_map ? skin_name(skin_map - 1) : "same");
     cfg_set_bool("cheat_lives", host_cheat_lives); cfg_set_bool("cheat_energy", host_cheat_energy); cfg_set_bool("cheat_money", host_cheat_money);
-    cfg_set_num("palette_mode", machine_palette_mode);
+    cfg_set_num("palette_mode", machine_palette_mode); cfg_set_num("fade_mode", machine_fade_mode);
     cfg_set_str("preset", vcfg.preset);
     cfg_set_str("external", vcfg.external[0] ? vcfg.external : "");
     cfg_set_bool("crt_average", vcfg.src_mode == 1);
@@ -211,6 +212,11 @@ static int pm_nch(void) { return 3; }
 static const char *pm_txt(int i) { static const char *V[3] = { "val.palette.0", "val.palette.1", "val.palette.2" }; return V[i % 3]; }
 static int pm_get(void) { return machine_palette_mode; }
 static void pm_set(int i) { machine_palette_mode = i; }
+static int fm_nch(void) { return 3; }
+static const char *fm_txt(int i) { static const char *V[3] = { "val.fade.0", "val.fade.1", "val.fade.2" }; return V[i % 3]; }
+static int fm_get(void) { return machine_fade_mode; }
+static void fm_set(int i) { machine_fade_mode = i; }
+static const char *fm_hint(int i) { static const char *H[3] = { "valhint.fade.0", "valhint.fade.1", "valhint.fade.2" }; return H[i % 3]; }
 static const char *pm_hint(int i) { static const char *H[3] = { "valhint.palette.0", "valhint.palette.1", "valhint.palette.2" }; return H[i % 3]; }
 static int g_poly(void) { return amsnd_poly; }
 static void s_poly(int v) { amsnd_poly = v; }
@@ -395,7 +401,7 @@ static void s_eorig(int v), s_chl(int v), s_che(int v), s_chm(int v), sk_set(int
 static void act_restore(void)
 {
     cfg_clear();
-    s_snd(1); s_vol(1.0); s_smooth(1); s_cpuo(0); s_eorig(0); s_chl(0); s_che(0); s_chm(0); sk_set(0); skm_set(0); sound_set = 0; amiga_filter = 0; machine_palette_mode = 0;
+    s_snd(1); s_vol(1.0); s_smooth(1); s_cpuo(0); s_eorig(0); s_chl(0); s_che(0); s_chm(0); sk_set(0); skm_set(0); sound_set = 0; amiga_filter = 0; machine_palette_mode = 0; machine_fade_mode = 0;
     s_fs(1);
     apply_video_cfg();
     input_cfg_load();
@@ -645,6 +651,8 @@ static void menu_build(int have_gl)
     if (have_gl) {
         add_choice("menu.palette_mode", "menu.palette_mode.hint", pm_nch, pm_txt, pm_get, pm_set);
         menu_last_valhint(menu_cur, pm_hint);
+        add_choice("menu.fade_mode", "menu.fade_mode.hint", fm_nch, fm_txt, fm_get, fm_set);
+        menu_last_valhint(menu_cur, fm_hint);
         add_choice("menu.aspect_ratio", "menu.aspect_ratio.hint", a_nch, a_txt, a_get, a_set);
         menu_last_valhint(menu_cur, a_hint);
         add_bool("menu.crt_average", "menu.crt_average.hint", crt_get, crt_set);

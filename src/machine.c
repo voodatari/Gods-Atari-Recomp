@@ -182,13 +182,106 @@ static uint32_t pal_rgb_st(uint16_t w)
 const uint32_t *machine_rgb_plane;
 const uint16_t (*machine_pal_override)[16];                  /* paleta por linea de otro instante (el presentador ensena el juego con 3 VBL de retraso y el raster de colores debe ir con la imagen); NULL = la del ultimo fotograma */
 void machine_get_line_pal(uint16_t (*dst)[16]) { memcpy(dst, line_pal, sizeof line_pal); }
+
+/* Fundidos (opcion machine_fade_mode): 0 = los del juego tal cual; 1 (A) = el mismo recorrido de colores pero sin escalones (24 bits, repartido entre los fotogramas);
+ * 2 (B) = mezcla lineal en 24 bits entre la paleta de partida y la de destino (de negro / blanco de verdad, sin pasar por grises).
+ * El juego funde acercando cada componente de cada color 1 paso hacia su destino cada pocos VBL. Se compara la paleta de la linea 100 con la de antes del cambio (S) y se busca
+ * el destino (T): negro, blanco o un bloque de 16 colores de la RAM (el juego guarda ahi la paleta a la que va) que cumpla el modelo: cada componente avanzo K pasos desde S hacia T
+ * o ya llego. Los colores de cada linea que coinciden con los de la linea 100 se pintan con el valor filtrado; el resto (raster) tal cual. */
+int machine_fade_mode = 0;
+static uint16_t fd_S[16], fd_T[16], fd_prev[16]; static int fd_act, fd_K, fd_dK, fd_Kmax, fd_per; static uint64_t fd_tK; static uint32_t fd_col[16];
+static int fd_l(uint16_t w, int sh) { int n = (w >> sh) & 15; return ((n & 7) << 1) | (n >> 3); }          /* componente en 0..15 (STE: el bit 3 es el bit bajo) */
+static int fd_model(const uint16_t *S, const uint16_t *P, const uint16_t *T)          /* pasos K (>= 1) si P esta en el camino de S a T, -1 si no */
+{
+    int kfix = -1, ksat = 0;
+    for (int c = 0; c < 16; c++) {
+        if (T[c] & 0xF000) return -1;
+        for (int sh = 0; sh <= 8; sh += 4) {
+            int s = fd_l(S[c], sh), p = fd_l(P[c], sh), t = fd_l(T[c], sh), d = t - s;
+            if (!d) { if (p != s) return -1; continue; }
+            int st = d > 0 ? p - s : s - p, ad = d > 0 ? d : -d;
+            if (st < 0 || st > ad) return -1;
+            if (st < ad) { if (kfix >= 0 && kfix != st) return -1; kfix = st; } else if (ad > ksat) ksat = ad;
+        }
+    }
+    if (kfix < 0) return -1;                                                   /* todo ha llegado (P == T) o nada se ha movido */
+    return kfix >= ksat && kfix >= 1 ? kfix : -1;
+}
+static int fd_find(const uint16_t *S, const uint16_t *P)                      /* busca T; deja el resultado en fd_T */
+{
+    static const uint16_t fill[3] = { 0x000, 0x777, 0xFFF };
+    uint16_t T[16];
+    for (int k = 0; k < 3; k++) { for (int c = 0; c < 16; c++) T[c] = fill[k]; if (memcmp(T, P, sizeof T) && fd_model(S, P, T) >= 1) { memcpy(fd_T, T, sizeof T); return 1; } }
+    for (int k = 0; k < 3; k++) { for (int c = 0; c < 16; c++) T[c] = P[c] != S[c] ? fill[k] : S[c]; if (memcmp(T, P, sizeof T) && fd_model(S, P, T) >= 1) { memcpy(fd_T, T, sizeof T); return 1; } }          /* solo algunos colores van a negro / blanco (textos, logotipo) */
+    int best = -1;                                                             /* en el primer paso varios bloques encajan (un componente que vale K puede ir a K o mas alla): el mas cercano a P */
+    for (int pass = 0; pass < 2 && best < 0; pass++)                         /* 2a pasada: los colores que no se han movido se dan por quietos (la tabla de destino puede traer otra cosa en ellos) */
+    for (uint32_t a = 0x400; a + 32 <= RAMSIZE; a += 2) {
+        if (ram[a] & 0xF0) continue;
+        for (int c = 0; c < 16; c++) T[c] = pass && P[c] == S[c] ? S[c] : (uint16_t)((ram[a + c * 2] << 8) | ram[a + c * 2 + 1]);
+        if (!memcmp(T, P, sizeof T) || !memcmp(T, S, sizeof T)) continue;
+        if (fd_model(S, P, T) >= 1) {
+            int dist = 0; for (int c = 0; c < 16; c++) for (int sh = 0; sh <= 8; sh += 4) { int d = fd_l(T[c], sh) - fd_l(P[c], sh); dist += d < 0 ? -d : d; }
+            if (best < 0 || dist < best) { best = dist; memcpy(fd_T, T, sizeof T); }
+        }
+    }
+    return best >= 0;
+}
+static uint32_t fd_rgb(double r, double g, double b)                          /* componentes 0..15 (con decimales) a RGB de 24 bits */
+{
+    double m = machine_palette_mode == 1 ? 255.0 / 14.0 : 17.0;
+    int R = (int)(r * m + 0.5), G = (int)(g * m + 0.5), B = (int)(b * m + 0.5);
+    if (R > 255) R = 255; if (G > 255) G = 255; if (B > 255) B = 255;
+    return 0xFF000000u | ((uint32_t)R << 16) | ((uint32_t)G << 8) | (uint32_t)B;
+}
+static void fade_update(void)                                                 /* una vez por fotograma emulado, con la paleta de la linea 100 */
+{
+    { static int init; if (!init) { init = 1; if (getenv("GODS_FADEMODE")) machine_fade_mode = atoi(getenv("GODS_FADEMODE")); } }
+    const uint16_t *P = line_pal[100];
+    int changed = memcmp(P, fd_prev, sizeof fd_prev) != 0;
+    if (!machine_fade_mode) { fd_act = 0; memcpy(fd_prev, P, sizeof fd_prev); return; }
+    static int fd_fin;
+    int fd_new = 0;
+    if (fd_act && fd_fin) { if (changed && memcmp(P, fd_T, sizeof fd_T)) { fd_act = 0; fd_fin = 0; fd_new = 1; } else if (frame_count - fd_tK + 1 >= (uint64_t)fd_per) { fd_act = 0; fd_fin = 0; } }          /* ultimo tramo (un paso por detras del juego); si empieza otro fundido se busca ya */
+    else if (fd_act) {
+        if (!memcmp(P, fd_T, sizeof fd_T)) { int Km = 1; for (int c = 0; c < 16; c++) for (int sh = 0; sh <= 8; sh += 4) { int d = fd_l(fd_T[c], sh) - fd_l(fd_S[c], sh); if (d < 0) d = -d; if (d > Km) Km = d; }
+            fd_dK = Km - fd_K; if (fd_dK < 1) fd_dK = 1; fd_K = Km; fd_tK = frame_count; fd_fin = 1; }          /* ha llegado: se termina el tramo que falta */
+        else if (changed) {
+            int K = fd_model(fd_S, P, fd_T);
+            if (K < 0 && fd_find(fd_S, P)) K = fd_model(fd_S, P, fd_T);        /* otro destino desde la misma partida */
+            if (K < 0) { fd_act = 0; fd_new = 1; }
+            else { if (K != fd_K) { fd_per = (int)(frame_count - fd_tK); if (fd_per < 1) fd_per = 1; if (fd_per > 25) fd_per = 25; fd_dK = K - fd_K; if (fd_dK < 1) fd_dK = 1; fd_K = K; fd_tK = frame_count; } }
+        }
+        else if (frame_count - fd_tK > (uint64_t)(fd_per * 3 + 6)) fd_act = 0;   /* el fundido se ha parado a medias */
+    }
+    if (!fd_act && changed && 1) {
+        memcpy(fd_S, fd_prev, sizeof fd_S);
+        if (fd_find(fd_S, P)) { fd_act = 1; fd_fin = 0; fd_K = fd_model(fd_S, P, fd_T); fd_dK = fd_K; fd_per = 4; fd_tK = frame_count; }
+    }
+    memcpy(fd_prev, P, sizeof fd_prev);
+    if (fd_act) {
+        fd_Kmax = 1;
+        for (int c = 0; c < 16; c++) for (int sh = 0; sh <= 8; sh += 4) { int d = fd_l(fd_T[c], sh) - fd_l(fd_S[c], sh); if (d < 0) d = -d; if (d > fd_Kmax) fd_Kmax = d; }
+        double fr = (double)(frame_count - fd_tK + 1) / fd_per; if (fr > 1) fr = 1;
+        double Kd = fd_K - fd_dK + fd_dK * fr; if (Kd > fd_Kmax) Kd = fd_Kmax; if (Kd < 0) Kd = 0;          /* un paso por detras del juego: empieza en S y llega a T sin saltos */
+        for (int c = 0; c < 16; c++) {
+            double v[3];
+            for (int i = 0; i < 3; i++) {
+                int sh = 8 - 4 * i; double s = fd_l(fd_S[c], sh), t = fd_l(fd_T[c], sh), d = t - s;
+                if (machine_fade_mode == 1) { double ad = d < 0 ? -d : d, st = Kd < ad ? Kd : ad; v[i] = s + (d < 0 ? -st : st); }
+                else v[i] = s + d * (Kd / fd_Kmax);
+            }
+            fd_col[c] = fd_rgb(v[0], v[1], v[2]);
+        }
+    }
+    { static int fl = -1; if (fl < 0) fl = getenv("GODS_FADELOG") != NULL; if (fl && (changed || fd_act)) { fprintf(stderr, "[f%llu] fundido %d K=%d dK=%d per=%d Kmax=%d P0..3 %03X %03X %03X %03X T %03X %03X %03X %03X%c", (unsigned long long)frame_count, fd_act, fd_K, fd_dK, fd_per, fd_Kmax, P[1], P[2], P[8], P[9], fd_T[1], fd_T[2], fd_T[8], fd_T[9], 10); } }
+}
 static void resolve(const uint8_t *src_idx, int S, uint32_t *dst)
 {
     static uint32_t col[SCR_H][16];
-    const uint16_t (*line_pal_)[16] = machine_pal_override ? machine_pal_override : line_pal;
+    const uint16_t (*line_pal_)[16] = machine_pal_override && !fd_act ? machine_pal_override : line_pal;          /* durante un fundido filtrado, la paleta de ahora (el filtro va con ella) */
     { static int init; if (!init) { init = 1; if (getenv("GODS_PALMODE")) machine_palette_mode = atoi(getenv("GODS_PALMODE")); } }
     for (int y = 0; y < SCR_H; y++)
-        for (int c = 0; c < 16; c++) col[y][c] = machine_palette_mode == 1 ? pal_rgb_st(line_pal_[y][c]) : pal_rgb(line_pal_[y][c]);
+        for (int c = 0; c < 16; c++) col[y][c] = fd_act && line_pal_[y][c] == line_pal[100][c] ? fd_col[c] : machine_palette_mode == 1 ? pal_rgb_st(line_pal_[y][c]) : pal_rgb(line_pal_[y][c]);
     if (machine_palette_mode == 2) {
         /* degradados: un color que cambia varias veces en el fotograma con saltos pequenos se interpola linealmente entre cada cambio (24 bits) */
         for (int c = 0; c < 16; c++) {
@@ -831,6 +924,7 @@ void machine_run_frame(void)
         mfp_advance(lcyc);
         if (disp >= 0 && disp < SCR_H) render_line(disp);
     }
+    fade_update();
     machine_resolve_frame();
     { static int pl = -1; static uint16_t lp[16]; if (pl < 0) pl = getenv("GODS_PALLOG") != NULL; if (pl && memcmp(lp, line_pal[100], sizeof lp)) { memcpy(lp, line_pal[100], sizeof lp); fprintf(stderr, "[f%llu] base=%06X pal", (unsigned long long)frame_count, vid_base()); for (int i = 0; i < 16; i++) fprintf(stderr, " %03X", lp[i] & 0xFFF); fprintf(stderr, "%c", 10); } }          /* prueba: paleta de la linea 100 cuando cambia */
     { static int vf = -1; if (vf < 0) vf = getenv("GODS_VIDFR") != NULL; if (vf && frame_count < 400) { int nz = 0; for (int i = 0; i < SCR_W * SCR_H; i++) if (framebuf[i] & 0xFFFFFFu) nz++; fprintf(stderr, "[f%llu] base=%06X pal=%03X %03X %03X %03X visibles=%d en_negro=%d%c", (unsigned long long)frame_count, vid_base(), vid.pal[0], vid.pal[1], vid.pal[2], vid.pal[15], nz, host_blank_video(0), 10); } }

@@ -392,6 +392,14 @@
   <string id="valhint.palette.0">The game's own palette: 12 bits per colour, as the STE and the Amiga show it.</string>
   <string id="valhint.palette.1">Only 3 bits per colour component, like the original Atari ST (512 colours).</string>
   <string id="valhint.palette.2">Interpolates the colour between each line where the game changes it: smooth gradients.</string>
+  <string id="menu.fade_mode">Fades</string>
+  <string id="menu.fade_mode.hint">How the screen fades in and out (to and from black or white, titles, texts). Original: the game's own steps. Smooth: the same colour path without steps. Linear: a true 24-bit fade between the start and end colours.</string>
+  <string id="val.fade.0">Original (game steps)</string>
+  <string id="val.fade.1">Smooth steps (24-bit)</string>
+  <string id="val.fade.2">Linear fade (24-bit)</string>
+  <string id="valhint.fade.0">The game changes each colour component one step every few frames: visible steps, and fades from black pass through greys.</string>
+  <string id="valhint.fade.1">Same colour path as the game, but spread over the frames in 24-bit: no steps.</string>
+  <string id="valhint.fade.2">Mixes the start and end colours in 24-bit: fades really start from black (or white), without greys.</string>
   <string id="menu.start_level">Level to start at</string>
   <string id="menu.start_level.hint">The level that 'Begin quest' starts at on the title screen (worlds 1 to 4).</string>
   <string id="menu.state_slot">Saved game slot</string>
