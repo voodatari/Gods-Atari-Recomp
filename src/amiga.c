@@ -148,11 +148,13 @@ void amiga_filter_changed(void)
     if (g_mpt) mpt_apply(g_mpt);
 }
 
+static int g_fade_n, g_fade_left;                                              /* al parar la musica (cortar la intro) se baja en 60 ms: cortarla en seco daba un chasquido; luego se libera */
 /* Empieza la musica desde el principio */
 void amiga_music_start(void)
 {
     if (getenv("GODS_NOMOD") || !amiga_available()) return;
     if (g_mpt) { openmpt_module_destroy(g_mpt); g_mpt = NULL; }
+    g_fade_left = 0;
     int err = 0;
     g_mpt = openmpt_module_create_from_memory2(g_mod, g_modlen, NULL, NULL, NULL, NULL, &err, NULL, NULL);
     if (!g_mpt) return;
@@ -169,7 +171,9 @@ void amiga_music_start_at(int order)
 int amiga_music_orders(void) { return amiga_available() ? 40 : 0; }
 void amiga_music_stop(void)
 {
-    g_playing = 0;
+    if (getenv("GODS_MODLOG")) fprintf(stderr, "[f%llu] musica: parar (sonando %d)%c", (unsigned long long)frame_count, g_playing, 10);
+    if (g_playing && g_mpt && !getenv("GODS_NOMODFADE")) { if (!g_fade_left) { g_fade_n = g_fade_left = AUDIO_FS * 60 / 1000; } return; }
+    g_playing = 0; g_fade_left = 0;
     if (g_mpt) { openmpt_module_destroy(g_mpt); g_mpt = NULL; }
 }
 int amiga_music_playing(void) { return g_playing; }
@@ -184,6 +188,12 @@ int amiga_music_mix(float *out, int n)
         int c = n - done; if (c > 8192) c = 8192;
         size_t k = openmpt_module_read_interleaved_float_stereo(g_mpt, AUDIO_FS, (size_t)c, buf);
         if (!k) { g_playing = 0; break; }
+        if (g_fade_left) {
+            for (size_t i = 0; i < k; i++) { float g = g_fade_left > 0 ? (float)g_fade_left / (float)g_fade_n : 0.0f; g = g * g; out[2 * ((size_t)done + i)] += buf[2 * i] * g; out[2 * ((size_t)done + i) + 1] += buf[2 * i + 1] * g; if (g_fade_left > 0) g_fade_left--; }
+            done += (int)k;
+            if (g_fade_left <= 0) { g_playing = 0; g_fade_left = 0; openmpt_module_destroy(g_mpt); g_mpt = NULL; break; }
+            continue;
+        }
         for (size_t i = 0; i < k * 2; i++) out[2 * (size_t)done + i] += buf[i];
         done += (int)k;
     }
