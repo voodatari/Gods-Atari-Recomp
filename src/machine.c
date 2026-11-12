@@ -207,22 +207,62 @@ static int fd_model(const uint16_t *S, const uint16_t *P, const uint16_t *T)    
     if (kfix < 0) return -1;                                                   /* todo ha llegado (P == T) o nada se ha movido */
     return kfix >= ksat && kfix >= 1 ? kfix : -1;
 }
+static int fd_find_(const uint16_t *S, const uint16_t *P);
+#include <time.h>
 static int fd_find(const uint16_t *S, const uint16_t *P)                      /* busca T; deja el resultado en fd_T */
+{
+    static int tl = -1; if (tl < 0) tl = getenv("GODS_FADETIME") != NULL;
+    clock_t c0 = tl ? clock() : 0; int r = fd_find_(S, P);
+    if (tl) fprintf(stderr, "[f%llu] busqueda de destino: %ld ms (%d)%c", (unsigned long long)frame_count, (long)((clock() - c0) * 1000 / CLOCKS_PER_SEC), r, 10);
+    return r;
+}
+static int fd_find_(const uint16_t *S, const uint16_t *P)
 {
     static const uint16_t fill[3] = { 0x000, 0x777, 0xFFF };
     uint16_t T[16];
     for (int k = 0; k < 3; k++) { for (int c = 0; c < 16; c++) T[c] = fill[k]; if (memcmp(T, P, sizeof T) && fd_model(S, P, T) >= 1) { memcpy(fd_T, T, sizeof T); return 1; } }
     for (int k = 0; k < 3; k++) { for (int c = 0; c < 16; c++) T[c] = P[c] != S[c] ? fill[k] : S[c]; if (memcmp(T, P, sizeof T) && fd_model(S, P, T) >= 1) { memcpy(fd_T, T, sizeof T); return 1; } }          /* solo algunos colores van a negro / blanco (textos, logotipo) */
     int best = -1;                                                             /* en el primer paso varios bloques encajan (un componente que vale K puede ir a K o mas alla): el mas cercano a P */
-    for (int pass = 0; pass < 2 && best < 0; pass++)                         /* 2a pasada: los colores que no se han movido se dan por quietos (la tabla de destino puede traer otra cosa en ellos) */
-    for (uint32_t a = 0x400; a + 32 <= RAMSIZE; a += 2) {
-        if (ram[a] & 0xF0) continue;
-        for (int c = 0; c < 16; c++) T[c] = pass && P[c] == S[c] ? S[c] : (uint16_t)((ram[a + c * 2] << 8) | ram[a + c * 2 + 1]);
-        if (!memcmp(T, P, sizeof T) || !memcmp(T, S, sizeof T)) continue;
-        if (fd_model(S, P, T) >= 1) {
-            int dist = 0; for (int c = 0; c < 16; c++) for (int sh = 0; sh <= 8; sh += 4) { int d = fd_l(T[c], sh) - fd_l(P[c], sh); dist += d < 0 ? -d : d; }
-            if (best < 0 || dist < best) { best = dist; memcpy(fd_T, T, sizeof T); }
+    int uc[16], nu = 0, cc[16], nc = 0, kf = -1;                               /* colores quietos y movidos; K de los componentes que no han llegado (todos el mismo) */
+    for (int c = 0; c < 16; c++) { if (P[c] == S[c]) uc[nu++] = c; else cc[nc++] = c; }
+    if (!nc) return 0;
+    { int uni = 1; for (int c = 1; c < 16; c++) if (P[c] != P[0]) uni = 0; if (uni && (P[0] == 0 || P[0] == 0x777 || P[0] == 0xFFF)) return 0; }          /* ya es negro / blanco: no hay destino mas alla */
+    static int8_t ftab[16][4096], fsat[16][4096];                              /* por color movido y valor de destino: K que implica (-1: todo llegado, -2: no encaja) y el mayor recorrido ya completo */
+    for (int q = 0; q < nc; q++) { int c = cc[q]; for (int t = 0; t < 4096; t++) {
+        int k = -1, ks = 0, bad = 0;
+        for (int sh = 0; sh <= 8 && !bad; sh += 4) {
+            int sv = fd_l(S[c], sh), pv = fd_l(P[c], sh), tv = fd_l((uint16_t)t, sh), d = tv - sv;
+            if (!d) { if (pv != sv) bad = 1; continue; }
+            int st = d > 0 ? pv - sv : sv - pv, ad = d > 0 ? d : -d;
+            if (st < 0 || st > ad) { bad = 1; break; }
+            if (st < ad) { if (k >= 0 && k != st) bad = 1; k = st; } else if (ad > ks) ks = ad;
         }
+        ftab[q][t] = (int8_t)(bad ? -2 : k); fsat[q][t] = (int8_t)ks; } }
+    uint8_t pb[32]; for (int c = 0; c < 16; c++) { pb[c * 2] = (uint8_t)(P[c] >> 8); pb[c * 2 + 1] = (uint8_t)P[c]; }
+    for (int pass = 0; pass < 2 && best < 0; pass++)                         /* 2a pasada: los colores que no se han movido se dan por quietos (la tabla de destino puede traer otra cosa en ellos) */
+    for (uint32_t a = 0x400; a + 32 <= 0x100000; a += 2) {                   /* la memoria del STE del juego (1 MB) */
+        const uint8_t *m = &ram[a];
+        if (m[0] & 0xF0) continue;
+        if (m[0] == pb[0] && m[1] == pb[1] && !memcmp(m, pb, 32)) continue;   /* la propia paleta (copias de trabajo, zonas a cero con la pantalla en negro) */
+        int ok = 1;
+        if (!pass) for (int q = 0; q < nu && ok; q++) { int c = uc[q]; if ((uint16_t)((m[c * 2] << 8) | m[c * 2 + 1]) != S[c]) ok = 0; }          /* rechazo rapido: palabra exacta */
+        if (!ok) continue;
+        kf = -1; int ksat = 0, same = 1;
+        for (int q = 0; q < nc && ok; q++) {
+            int c = cc[q]; uint16_t t = (uint16_t)((m[c * 2] << 8) | m[c * 2 + 1]);
+            if (t & 0xF000) { ok = 0; break; }
+            int8_t v = ftab[q][t];
+            if (v == -2) { ok = 0; break; }
+            if (t != P[c]) same = 0;
+            if (v >= 0) { if (kf >= 0 && kf != v) { ok = 0; break; } kf = v; }
+            if (fsat[q][t] > ksat) ksat = fsat[q][t];
+        }
+        if (!ok || same || kf < 1 || kf < ksat) continue;                      /* same: T == P en lo que se mueve (no es un destino) */
+        for (int c = 0; c < 16; c++) T[c] = (pass || P[c] != S[c]) && P[c] == S[c] ? S[c] : (uint16_t)((m[c * 2] << 8) | m[c * 2 + 1]);
+        if (pass) for (int q = 0; q < nu; q++) T[uc[q]] = S[uc[q]];
+        if (!memcmp(T, S, sizeof T) || fd_model(S, P, T) < 1) continue;
+        int dist = 0; for (int q = 0; q < nc; q++) { int c = cc[q]; for (int sh = 0; sh <= 8; sh += 4) { int d = fd_l(T[c], sh) - fd_l(P[c], sh); dist += d < 0 ? -d : d; } }
+        if (best < 0 || dist < best) { best = dist; memcpy(fd_T, T, sizeof T); if (!dist) break; }
     }
     return best >= 0;
 }
