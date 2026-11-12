@@ -1248,6 +1248,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
             double rate = machine_hz60() ? 60.0 : 50.0;
             { static double fh = -2; if (fh == -2) fh = getenv("GODS_FIXEDHZ") ? atof(getenv("GODS_FIXEDHZ")) : -1; if (fh > 0) dt = 1.0 / fh; }          /* prueba: cada vuelta dura exactamente 1 / Hz (independiente del tiempo real: capturas por vuelta deterministas) */
             acc += dt; if (acc > 0.25) acc = 0.25;
+            { extern int machine_fade_block(void); if (machine_fade_block()) acc = 0; }          /* fundidos largos fuera del nivel: el juego espera a que termine el que se ensena */
             scene_frame_dur = 1.0 / rate;
             while (acc >= 1.0 / rate) {
                 scene_vtime = vtime;
@@ -1279,6 +1280,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
             }
         }
         if (perf_on) { pf_t[1] = now_s(); if (pf_t[1] - pf_t[0] > pf_run) pf_run = pf_t[1] - pf_t[0]; }
+        { extern int machine_fade_tick(double); if (machine_fade_tick(dt) && !ran) ran = 1; }          /* el fundido ensenado avanza con el reloj real */
         render_S = smooth_video ? smooth_S : 1;
         /* estado de la pantalla (host_wide_gate en hostfns.c): 0 juego ampliado, 1 el nivel se ve pero el bucle esta parado un rato (puntuacion, guardian): zoom suave hasta 1x y vuelta si se reanuda, 2 no es el nivel
          * (titulo, menu, intro, tienda): 1x al instante. wz = progreso del zoom (0 ampliado, 1 a 1x); el lienzo que se presenta encoge de host_vw x host_vh a 320 x 192 con aceleracion y deceleracion */
@@ -1350,7 +1352,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
           if (sf && sd) { long last = 0; for (const char *q = sf; q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL) last = atol(q); if (game_frames > last + 2 || (game_frames >= last && lastshot >= last)) app_running = 0; }          /* tras la ultima captura de la lista (o pasado su fotograma aunque se haya saltado) la prueba termina sola: no dejar la ventana abierta */
           if (sf && sd && game_frames != lastshot) { char key[24]; snprintf(key, sizeof key, ",%ld,", game_frames); char all[1200]; snprintf(all, sizeof all, ",%s,", sf); if (strstr(all, key)) { char pth[900]; snprintf(pth, sizeof pth, "%s/f%ld.png", sd, game_frames); video_screenshot(pth); lastshot = game_frames; if (getenv("GODS_SHOTLOG")) fprintf(stderr, "SHOT game=%ld emu=%llu%c", game_frames, (unsigned long long)frame_count, 10); } } }
         { static long it = 0; static const char *sa = NULL; static int sinit; static long a0, a1; if (!sinit) { sinit = 1; sa = getenv("GODS_SHOTITER"); if (sa) sscanf(sa, "%ld:%ld", &a0, &a1); }          /* prueba: GODS_SHOTITER=desde:hasta captura CADA vuelta del bucle de presentacion en GODS_SHOTDIR (con GODS_FIXEDHZ) */
-          it++; if (sa && getenv("GODS_SHOTDIR") && it >= a0 && it <= a1 && game_frames > 0) { char pth[900]; snprintf(pth, sizeof pth, "%s/i%05ld.png", getenv("GODS_SHOTDIR"), it); video_screenshot(pth); } }
+          it++; if (sa && getenv("GODS_SHOTDIR") && it >= a0 && it <= a1 && game_frames > 0) { char pth[900]; snprintf(pth, sizeof pth, "%s/i%05ld.png", getenv("GODS_SHOTDIR"), it); video_screenshot(pth); if (getenv("GODS_SHOTLOG")) fprintf(stderr, "SHOTITER %ld emu=%llu%c", it, (unsigned long long)frame_count, 10); } }
         video_draw();
         if (perf_on) { double t3 = now_s(); if (t3 - pf_t[2] > pf_draw) pf_draw = t3 - pf_t[2]; { static int hl = -1; if (hl < 0) hl = getenv("GODS_HITCH") != NULL; if (hl && t3 - pf_t[0] > 0.022) fprintf(stderr, "HITCH f%llu juego %ld: total %.1f ms (maquina+audio %.1f, imagen %.1f, dibujo+espera %.1f; max escena %.1f, color %.1f, subida %.1f)%c", (unsigned long long)frame_count, game_frames, (t3 - pf_t[0]) * 1000, (pf_t[1] - pf_t[0]) * 1000, (pf_t[2] - pf_t[1]) * 1000, (t3 - pf_t[2]) * 1000, pf_sub[0] * 1000, pf_sub[1] * 1000, pf_sub[2] * 1000, 10); }
             if (t3 - pf_last > 5.0) { host_log("perf: refresco %.2f Hz, %d iteraciones, %d con dt > 1,5 refrescos (max dt %.1f ms); maximos: maquina+audio %.1f ms, imagen suave+subida %.1f ms (escena %.1f, color %.1f, subida %.1f), dibujo+espera %.1f ms", pf_Test > 0 ? 1.0 / pf_Test : 0.0, pf_n, pf_late, pf_dtmax * 1000, pf_run * 1000, pf_pres * 1000, pf_sub[0] * 1000, pf_sub[1] * 1000, pf_sub[2] * 1000, pf_draw * 1000); pf_sub[0] = pf_sub[1] = pf_sub[2] = 0; pf_last = t3; pf_n = pf_late = 0; pf_dtmax = pf_run = pf_pres = pf_draw = 0; } }

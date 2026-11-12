@@ -208,7 +208,13 @@ static int fd_model(const uint16_t *S, const uint16_t *P, const uint16_t *T)    
     return kfix >= ksat && kfix >= 1 ? kfix : -1;
 }
 static int fd_find_(const uint16_t *S, const uint16_t *P);
-static double fd_a;                                                            /* progreso que se ensena (0 = S, 1 = T): va tras el del juego y no mas deprisa que 1/8 por fotograma (un fundido dura al menos 160 ms) */
+static double fd_a, fd_g, fd_dur = 0.16; static int fd_tick_seen;
+int host_offlevel(void);
+static int fd_slow(void) { return machine_fade_mode && host_in_engine() && host_offlevel(); }          /* fuera del nivel con el motor cargado (carga, menu, tienda): fundidos largos y el juego espera a que terminen; en la intro no (va con la musica) */
+static int fd_allzero(const uint16_t *p) { for (int c = 0; c < 16; c++) if (p[c] & 0xFFF) return 0; return 1; }
+static int fd_fin; static int fd_fin_get(void) { return fd_fin; }
+static uint8_t fo_idx[SCR_H][SCR_W]; static int fo_on;                          /* fundido a negro: la imagen del principio (el juego la borra al acabar el suyo, el nuestro dura mas) */
+                                                           /* progreso que se ensena (0 = S, 1 = T): va tras el del juego y no mas deprisa que 1/8 por fotograma (un fundido dura al menos 160 ms) */
 #include <time.h>
 static int fd_find(const uint16_t *S, const uint16_t *P)                      /* busca T; deja el resultado en fd_T */
 {
@@ -274,13 +280,25 @@ static uint32_t fd_rgb(double r, double g, double b)                          /*
     if (R > 255) R = 255; if (G > 255) G = 255; if (B > 255) B = 255;
     return 0xFF000000u | ((uint32_t)R << 16) | ((uint32_t)G << 8) | (uint32_t)B;
 }
+static void fd_colors(void)                                                   /* colores filtrados con el progreso que se ensena (fd_a) */
+{
+    double Kd = fd_a * fd_Kmax;
+    for (int c = 0; c < 16; c++) {
+        double v[3];
+        for (int i = 0; i < 3; i++) {
+            int sh = 8 - 4 * i; double s = fd_l(fd_S[c], sh), t = fd_l(fd_T[c], sh), d = t - s;
+            if (machine_fade_mode == 1) { double ad = d < 0 ? -d : d, st = Kd < ad ? Kd : ad; v[i] = s + (d < 0 ? -st : st); }
+            else v[i] = s + d * fd_a;
+        }
+        fd_col[c] = fd_rgb(v[0], v[1], v[2]);
+    }
+}
 static void fade_update(void)                                                 /* una vez por fotograma emulado, con la paleta de la linea 100 */
 {
     { static int init; if (!init) { init = 1; if (getenv("GODS_FADEMODE")) machine_fade_mode = atoi(getenv("GODS_FADEMODE")); } }
     const uint16_t *P = line_pal[100];
     int changed = memcmp(P, fd_prev, sizeof fd_prev) != 0;
     if (!machine_fade_mode) { fd_act = 0; memcpy(fd_prev, P, sizeof fd_prev); return; }
-    static int fd_fin;
     int fd_new = 0;
     if (fd_act && fd_fin) { if (changed && memcmp(P, fd_T, sizeof fd_T)) { fd_act = 0; fd_fin = 0; fd_new = 1; } else if (fd_a >= 1.0) { fd_act = 0; fd_fin = 0; } }          /* ultimo tramo (un paso por detras del juego); si empieza otro fundido se busca ya */
     else if (fd_act) {
@@ -296,7 +314,7 @@ static void fade_update(void)                                                 /*
     }
     if (!fd_act && changed && 1) {
         memcpy(fd_S, fd_prev, sizeof fd_S);
-        if (fd_find(fd_S, P)) { fd_act = 1; fd_fin = 0; fd_K = fd_model(fd_S, P, fd_T); fd_dK = fd_K; fd_per = 4; fd_tK = frame_count; fd_a = 0; }
+        if (fd_find(fd_S, P)) { fd_act = 1; fd_fin = 0; fd_K = fd_model(fd_S, P, fd_T); fd_dK = fd_K; fd_per = 4; fd_tK = frame_count; fd_a = 0; fo_on = fd_allzero(fd_T); if (fo_on) memcpy(fo_idx, line_idx, sizeof fo_idx); }
     }
     memcpy(fd_prev, P, sizeof fd_prev);
     if (fd_act) {
@@ -304,18 +322,12 @@ static void fade_update(void)                                                 /*
         for (int c = 0; c < 16; c++) for (int sh = 0; sh <= 8; sh += 4) { int d = fd_l(fd_T[c], sh) - fd_l(fd_S[c], sh); if (d < 0) d = -d; if (d > fd_Kmax) fd_Kmax = d; }
         double fr = (double)(frame_count - fd_tK + 1) / fd_per; if (fr > 1) fr = 1;
         double Kd = fd_K - fd_dK + fd_dK * fr; if (Kd > fd_Kmax) Kd = fd_Kmax; if (Kd < 0) Kd = 0;          /* un paso por detras del juego: empieza en S y llega a T sin saltos */
-        { double g = Kd / fd_Kmax; if (fd_fin && fr >= 1) g = 1; if (g > fd_a + 0.125) g = fd_a + 0.125; if (g > fd_a) fd_a = g; Kd = fd_a * fd_Kmax; }
-        for (int c = 0; c < 16; c++) {
-            double v[3];
-            for (int i = 0; i < 3; i++) {
-                int sh = 8 - 4 * i; double s = fd_l(fd_S[c], sh), t = fd_l(fd_T[c], sh), d = t - s;
-                if (machine_fade_mode == 1) { double ad = d < 0 ? -d : d, st = Kd < ad ? Kd : ad; v[i] = s + (d < 0 ? -st : st); }
-                else v[i] = s + d * (Kd / fd_Kmax);
-            }
-            fd_col[c] = fd_rgb(v[0], v[1], v[2]);
-        }
+        fd_g = fd_fin ? 1.0 : Kd / fd_Kmax;
+        fd_dur = fd_slow() ? (fd_allzero(fd_T) ? 0.5 : fd_allzero(fd_S) ? 1.0 : 0.16) : 0.16;          /* a negro 0,5 s, desde negro 1 s; el resto al menos 160 ms */
+        if (!fd_tick_seen) { double g = fd_g, mx = fd_a + 0.02 / fd_dur; if (g > mx) g = mx; if (g > fd_a) fd_a = g; }          /* sin anfitrion (pruebas sin ventana): por fotogramas */
+        fd_colors();
     }
-    { static int fl = -1; if (fl < 0) fl = getenv("GODS_FADELOG") != NULL; if (fl && (changed || fd_act)) { fprintf(stderr, "[f%llu] fundido %d K=%d dK=%d per=%d Kmax=%d P0..3 %03X %03X %03X %03X T %03X %03X %03X %03X%c", (unsigned long long)frame_count, fd_act, fd_K, fd_dK, fd_per, fd_Kmax, P[1], P[2], P[8], P[9], fd_T[1], fd_T[2], fd_T[8], fd_T[9], 10); } }
+    { static int fl = -1; if (fl < 0) fl = getenv("GODS_FADELOG") != NULL; if (fl && (changed || fd_act)) { fprintf(stderr, "[f%llu] fundido %d a=%.2f g=%.2f fin=%d K=%d dK=%d per=%d Kmax=%d P0..3 %03X %03X %03X %03X T %03X %03X %03X %03X%c", (unsigned long long)frame_count, fd_act, fd_a, fd_g, fd_fin, fd_K, fd_dK, fd_per, fd_Kmax, P[1], P[2], P[8], P[9], fd_T[1], fd_T[2], fd_T[8], fd_T[9], 10); } }
 }
 /* Fuera del nivel, con los fundidos A / B: (1) si la paleta pasa a negro de golpe (sin fundido) se mantiene la imagen anterior hasta 6 fotogramas (el juego pone la paleta a negro un
  * fotograma al cambiar de pagina: tras "Loading game" se veia un destello negro); (2) una linea con la paleta entera a negro y la de referencia no (cambio de paleta a mitad del barrido,
@@ -371,7 +383,7 @@ static void resolve(const uint8_t *src_idx, int S, uint32_t *dst)
         uint32_t *out = &dst[(size_t)Y * SCR_W * S];
         if (line_blank[y]) { for (int x = 0; x < SCR_W * S; x++) out[x] = 0xFF000000u; continue; }
         const uint32_t *pc = col[y];
-        const uint8_t *in = src_idx ? &src_idx[(size_t)Y * SCR_W * S] : hold_on ? hold_idx[y] : line_idx[y];
+        const uint8_t *in = src_idx ? &src_idx[(size_t)Y * SCR_W * S] : hold_on ? hold_idx[y] : fd_act && fo_on && fd_slow() ? fo_idx[y] : line_idx[y];
         if (src_idx) {
             const uint32_t *rp = machine_rgb_plane ? machine_rgb_plane + (size_t)Y * SCR_W * S : NULL;
             for (int x = 0; x < SCR_W * S; x++) out[x] = (in[x] == 0xFE && rp) ? rp[x] : pc[in[x] & 15];
@@ -379,7 +391,28 @@ static void resolve(const uint8_t *src_idx, int S, uint32_t *dst)
         else for (int x = 0; x < SCR_W; x++) { uint32_t c = pc[in[x]]; for (int k = 0; k < S; k++) out[x * S + k] = c; }
     }
 }
-void machine_resolve_frame(void) { resolve(NULL, 1, framebuf); }
+static uint32_t xf_from[SCR_W * SCR_H]; static int xf_on; static double xf_t;          /* fundido cruzado entre dos paginas casi iguales (tras la carga: el casco con y sin "Loading game") */
+void machine_resolve_frame(void)
+{
+    resolve(NULL, 1, framebuf);
+    if (xf_on) for (int i = 0; i < SCR_W * SCR_H; i++) {
+        uint32_t a = xf_from[i], b = framebuf[i], o = 0xFF000000u;
+        for (int sh = 0; sh < 24; sh += 8) { int va = (a >> sh) & 255, vb = (b >> sh) & 255; o |= (uint32_t)(va + (int)((vb - va) * xf_t)) << sh; }
+        framebuf[i] = o;
+    }
+}
+/* el anfitrion la llama en cada vuelta con el tiempo real: avanza los fundidos ensenados (aunque el juego espere); 1 si hay que volver a subir la imagen */
+int machine_fade_tick(double dt)
+{
+    int ch = 0; fd_tick_seen = 1;
+    if (dt > 0.1) dt = 0.1;
+    if (fd_act && fd_a < fd_g) { fd_a += dt / fd_dur; if (fd_a > fd_g) fd_a = fd_g; fd_colors(); ch = 1; }
+    if (xf_on) { xf_t += dt / 0.5; if (xf_t >= 1) { xf_t = 1; xf_on = 0; } ch = 1; }
+    if (ch) machine_resolve_frame();
+    return ch;
+}
+/* el juego espera (no se emulan fotogramas) mientras el fundido ensenado va por detras y el juego ya ha terminado el suyo */
+int machine_fade_block(void) { return fd_slow() && (xf_on || (fd_act && fd_fin_get() && fd_a < 1.0)); }
 /* indices de una linea del ultimo fotograma (para el rotulo inferior, que el juego mueve en cada VBL) */
 const uint8_t *machine_line_indices(int y) { return line_idx[y]; }
 uint32_t machine_display_base(void) { return vid.latched; }                       /* pagina que se ve (base del video del fotograma) */
@@ -983,9 +1016,16 @@ void machine_run_frame(void)
         mfp_advance(lcyc);
         if (disp >= 0 && disp < SCR_H) render_line(disp);
     }
-    hold_update();
-    fade_update();
-    machine_resolve_frame();
+    { static uint32_t prevfb[SCR_W * SCR_H]; static uint32_t pbase; int sl = fd_slow();
+      if (sl && !xf_on) memcpy(prevfb, framebuf, sizeof prevfb);                 /* lo ultimo que se ha ensenado */
+      hold_update();
+      fade_update();
+      machine_resolve_frame();
+      if (sl && !xf_on && !hold_on && pbase && vid.latched != pbase && !pal_black(line_pal[100])) {
+          long eq = 0, n = 0; for (int i = 0; i < SCR_W * SCR_H; i += 3) { n++; eq += (framebuf[i] & 0xFFFFFF) == (prevfb[i] & 0xFFFFFF); }
+          if (eq * 100 >= n * 75 && eq * 1000 < n * 998) { memcpy(xf_from, prevfb, sizeof xf_from); xf_on = 1; xf_t = 0; machine_resolve_frame(); if (getenv("GODS_FADELOG")) fprintf(stderr, "[f%llu] fundido cruzado (%ld %% igual)%c", (unsigned long long)frame_count, eq * 100 / n, 10); }
+      }
+      pbase = vid.latched; }
     { static int fl = -1; if (fl < 0) fl = getenv("GODS_FRLOG") != NULL; if (fl) { int nz[3] = { 0, 0, 0 }; for (int y = 0; y < 192; y++) for (int x = 0; x < 320; x += 4) if (line_idx[y][x]) nz[y / 64]++; fprintf(stderr, "[f%llu] base=%06X pal1=%03X pal8=%03X tercios %d %d %d%c", (unsigned long long)frame_count, vid.latched, line_pal[100][1], line_pal[100][8], nz[0], nz[1], nz[2], 10); } }          /* prueba: cada fotograma, pagina, paleta y pixeles no nulos por tercio */
     { static int pl = -1; static uint16_t lp[16]; if (pl < 0) pl = getenv("GODS_PALLOG") != NULL; if (pl && memcmp(lp, line_pal[100], sizeof lp)) { memcpy(lp, line_pal[100], sizeof lp); fprintf(stderr, "[f%llu] base=%06X pal", (unsigned long long)frame_count, vid_base()); for (int i = 0; i < 16; i++) fprintf(stderr, " %03X", lp[i] & 0xFFF); fprintf(stderr, "%c", 10); } }          /* prueba: paleta de la linea 100 cuando cambia */
     { static int vf = -1; if (vf < 0) vf = getenv("GODS_VIDFR") != NULL; if (vf && frame_count < 400) { int nz = 0; for (int i = 0; i < SCR_W * SCR_H; i++) if (framebuf[i] & 0xFFFFFFu) nz++; fprintf(stderr, "[f%llu] base=%06X pal=%03X %03X %03X %03X visibles=%d en_negro=%d%c", (unsigned long long)frame_count, vid_base(), vid.pal[0], vid.pal[1], vid.pal[2], vid.pal[15], nz, host_blank_video(0), 10); } }

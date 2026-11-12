@@ -29,6 +29,8 @@ struct AudioOut {
     int underruns, drops;
     double last_push_t; /* when the emulation thread last gave audio (to explain a gap) */
     long pushed;
+    double lastL, lastR; /* last sample sent to the device (anti-click: a gap decays from it to 0 instead of jumping) */
+    int fadein;          /* samples of fade-in left after a gap */
 #ifdef _WIN32
     CRITICAL_SECTION cs;
     HWAVEOUT hwo;
@@ -130,9 +132,10 @@ static void fill(AudioOut *a, int16_t *dst, int frames) {
 #endif
     size_t target = bytes_for(a, a->target_ms);
     if (!a->started) {
-        if (a->len >= target)
+        if (a->len >= target) {
             a->started = 1;
-        else {
+            a->fadein = a->fs / 200;
+        } else {
             memset(out, 0, need);
             goto done;
         }
@@ -143,6 +146,10 @@ static void fill(AudioOut *a, int16_t *dst, int frames) {
         memset(out + n, 0, need - n);
         ring_drop(a, n);
         a->started = 0;
+        { int i0 = (int)(n / 4); if (i0 > 0) { a->lastL = dst[2 * i0 - 2]; a->lastR = dst[2 * i0 - 1]; }          /* anti-click: from the last sample down to 0 in ~5 ms */
+          double k = exp(-1.0 / (a->fs * 0.0015));
+          for (int i = i0; i < frames; i++) { a->lastL *= k; a->lastR *= k; dst[2 * i] = (int16_t)a->lastL; dst[2 * i + 1] = (int16_t)a->lastR; }
+          a->lastL = a->lastR = 0; }
         a->underruns++;
         if (a->underruns <= 40)
             host_log_file("audio: gap no. %d (the buffer ran empty: %d samples missing; the emulation thread last gave "
@@ -193,6 +200,11 @@ static void fill(AudioOut *a, int16_t *dst, int frames) {
             }
         }
     }
+    if (a->fadein > 0) {                                                       /* after a gap the sound comes back from 0 (anti-click) */
+        int n0 = a->fs / 200;
+        for (int i = 0; i < frames && a->fadein > 0; i++, a->fadein--) { double g = 1.0 - (double)a->fadein / n0; dst[2 * i] = (int16_t)(dst[2 * i] * g); dst[2 * i + 1] = (int16_t)(dst[2 * i + 1] * g); }
+    }
+    a->lastL = dst[2 * frames - 2]; a->lastR = dst[2 * frames - 1];
 done:
 #ifdef _WIN32
     LeaveCriticalSection(&a->cs);
