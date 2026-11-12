@@ -201,7 +201,7 @@ void host_apply_cheats(void)
 #include "wide_sites.h"
 int host_wide_freeze, host_post_score; int host_wide, host_vw = 427, host_vh = 192, host_pvw = 427, host_pvh = 192;
 int host_force_raster, host_after_score;                 /* host_after_score: acaba de terminar la pantalla de puntuacion y el juego aun no ha vuelto al bucle (el presentador mantiene la ultima imagen) */                                  /* opcion: raster de colores siempre activo en los mapas que lo tienen ($36A > 0), sin esperar a la casilla "raster si" */
-int host_wide_req, host_wide_mode, host_wide_zoomed, host_score_screen;
+int host_wide_req, host_wide_mode = 2, host_wide_zoomed, host_score_screen;
 int host_hit_ox, host_hit_oy;                          /* desplazamiento de las coordenadas de la rejilla de impactos (ver gen/wide_patch.py) */
 /* Rejilla de impactos ($526: ver gen/wide_patch.py). Con el area ampliada es mas grande (ancho de fila hg_s, margen hg_off, limites hg_uba y hg_ubb: 48, 100, 1500 y 1505 con la ventana original) y vive en la RAM libre
  * (HG_BIG); el puntero $526 apunta a ella mientras la logica va ensanchada. La tabla de desplazamientos de casillas de $952A ($B34E, 48 palabras: fila * 48 + columna) se reescribe con el ancho de turno. */
@@ -278,8 +278,8 @@ static void host_wide_gate(void)
     if (last_loop_frame != seen_tick) { seen_tick = last_loop_frame; run_ticks++; }                  /* pasos del bucle de nivel seguidos sin salir del nivel */
     if (!host_wide_req) { host_wide = 0; host_wide_mode = 0; host_wide_zoomed = 0; return; }
     int mode;
-    if (!last_loop_frame) { mode = 2; prev_ll = 0; }          /* aun no se ha jugado ningun paso de nivel (arranque, intro, menu): la pagina negra o la del casco coincidia al 46 % con el mapa (camara 0,0) y salia un instante el lienzo ampliado con la imagen encogida */
-    else if (frame_count < last_loop_frame + 4) { mode = 0; llstart = frame_count; prev_ll = 1; }
+    if (!last_loop_frame) { host_wide_mode = 2; host_wide = 0; host_score_screen = 0; host_after_score = 0; host_post_score = 0; host_wide_freeze = 0; return; }          /* hasta que se juega el primer paso de nivel (arranque, intro, menu, carga) todo es 1x: la pagina del casco coincidia con el mapa y $3AE trae basura (se tomaba por la pantalla de puntuacion) y salia el lienzo ampliado con la imagen encogida */
+    if (frame_count < last_loop_frame + 4) { mode = 0; llstart = frame_count; prev_ll = 1; }
     else if (!scene_page_is_level() && !scene_page_unchanged() && !(frame_count < last_loop_frame + 40 && run_ticks >= 40 && rd16(0x508) == 0 && rd16(0x3AE) == 0)) { mode = 2; prev_ll = 0; run_ticks = frame_count < load_frame + 90 ? 40 : 0; }
     else {
         if (!prev_ll) llstart = frame_count;

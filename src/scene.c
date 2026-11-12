@@ -874,6 +874,7 @@ static int scene_present_in(double td, int scale, uint8_t *out)
 int scene_present(double td, int scale, uint8_t *out)
 {
     int r = scene_present_in(td, scale, out);
+    if (!r && (nclosed < 1 || td - S[closed[nclosed - 1]].t > 0.5)) machine_pal_override = NULL;         /* fuera del nivel (intro, cargas, menu, tienda) la imagen del juego va con su propia paleta: con la del historial, en cada cambio de pantalla la imagen nueva salia un fotograma con colores de la anterior (un color en blanco, el menu en rojo) */
     /* imagen del propio juego: con la paleta del historial elegida para td (pal_select), como las escenas; con la de ahora el brillo saltaba en los fundidos al alternar escena e imagen del juego */
     return r;
 }
