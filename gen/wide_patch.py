@@ -344,7 +344,7 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
     raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
     for m in list(re.finditer(r'/\* ([0-9A-F]{6}) [0-9a-f]+ \w+\.w src=EA\(absw r=0 d=0 v=(4d6|4d8)\)', t))[::-1]:
         ad = int(m.group(1), 16)
-        if not 0x9000 <= ad <= 0xB600: continue
+        if not 0x9000 <= ad <= 0xB600 or ad in (0x9556, 0x955A): continue
         cam = m.group(2).upper()
         e = t.find('*/', m.start()); j = t.find('rd16(0x%sU)' % cam, e)
         if 0 < j - e < 120 and 'host_wide' not in t[e:j]:
@@ -354,3 +354,48 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
         if 'extern int host_wide;' not in t[:3000] and 'extern int host_wide,' not in t[:3000]: t = t.replace('#include "e.h"', '#include "e.h"' + LF + 'extern int host_wide;', 1)
         open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(nai, 'lecturas de la camara de la IA de enemigos con la camara oculta')
+
+# Activacion de objetos con la camara original (ver host_lscan en src/hostfns.c): se repite la rutina $43CA/$43DA con la camara oculta en las llamadas de fuera, y los anotadores de la lista de objetos a la vista
+# ($4856, $5128) solo anotan los objetos activos ahi (antes: una ventana fija respecto a la oculta).
+nls = nmig = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    for ent in ('43CA', '43DA'):
+        for m in list(re.finditer(r'( +)CALL\(e_0043%s, (0x[0-9A-F]+U)\);' % ent[2:], t))[::-1]:
+            pre = t[max(0, m.start() - 160):m.start()]
+            if 'host_lscan' in pre[-120:]: continue
+            t = t[:m.start()] + m.group(1) + '{ extern void host_lscan(int); host_lscan(0x%s); }  /* host_lscan */' % ent + LF + t[m.start():]; nls += 1
+    n0 = t.count('host_occ_skip(int, int)')
+    t = re.sub(r'extern int host_wide, host_occ_skip\(int, int\); if \(host_wide && host_occ_skip\(', 'extern int host_wide, host_lact_ok(uint32_t, int, int); if (host_wide && !host_lact_ok(a0, ', t)
+    nmig += n0 - t.count('host_occ_skip(int, int)')
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(nls, 'llamadas con el escaneo logico;', nmig, 'filtros de la lista cambiados a la activacion original')
+
+# prueba: gancho de diagnostico en $95A2 (rechazo entre cuerpos): host_dbg952 (GODS_DBG952=desde,hasta)
+ndbg = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    key = '    ITR(0x95A2U, 12);' + LF; k = 0
+    ins = '    { extern void host_dbg952(uint32_t, uint32_t); host_dbg952(a5, a3); }  /* host_dbg952 */' + LF
+    while True:
+        k = t.find(key, k)
+        if k < 0: break
+        if 'host_dbg952' not in t[k:k + len(key) + 120]: t = t[:k + len(key)] + ins + t[k + len(key):]; ndbg += 1
+        k += len(key) + len(ins)
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(ndbg, 'ganchos de diagnostico en $95A2')
+
+# Rechazo entre cuerpos ($952A): las lecturas de las casillas vecinas ($95B0 y $95CA) con el area ampliada pasan por host_peek952 (reproduce la lectura fuera de la rejilla del juego)
+npk = 0
+OLDR = 'rd8((a3 + 0x0U + ((uint32_t)(int32_t)(int16_t)d1)))'
+NEWR = '(host_wide ? host_peek952(a5, (int16_t)d1) : rd8((a3 + 0x0U + ((uint32_t)(int32_t)(int16_t)d1))))'
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    for ad in ('0095B0', '0095CA'):
+        for m in list(re.finditer(r'/\* %s [0-9a-f]+ [^\n]*\*/\n[^\n]*' % ad, t))[::-1]:
+            seg = m.group(0)
+            if OLDR in seg: t = t[:m.start()] + seg.replace(OLDR, NEWR) + t[m.end():]; npk += 1
+    if t != t0:
+        if 'extern uint8_t host_peek952' not in t[:3000]: t = t.replace('#include "e.h"', '#include "e.h"' + LF + 'extern uint8_t host_peek952(uint32_t, int);', 1)
+        open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(npk, 'lecturas de casillas de $952A con host_peek952')

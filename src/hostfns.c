@@ -1,5 +1,6 @@
 /* hostfns.c - lo que el juego recompilado necesita del anfitrion: TOS minimo (XBIOS/BIOS/GEMDOS), controlador de disquete,
  * salto de la proteccion y seleccion del programa activo (arranque -> etapa 2 -> introduccion -> motor). */
+#include <math.h>
 #include "cpu.h"
 #include "native.h"
 #include "machine.h"
@@ -220,23 +221,31 @@ void host_grid_clear_wide(void)
     if (base && base + (uint32_t)hg_sz <= RAMSZ) memset(ram + base, fe ? 0xFE : 0, (size_t)hg_sz);
     d0 = d1 = d2 = d3 = d4 = d5 = d6 = d7 = v; a1 = a2 = a3 = a4 = a5 = a6 = v; a0 = base;
 }
+uint32_t host_game_g;                                                      /* la rejilla de impactos del juego (la de 48 de ancho que se cambia por HG_BIG) */
 static void host_apply_grid(void)
 {
     static int16_t tb[48]; static int tb_have;
     if (host_wide) { hg_s = (host_vw + 64 + 7) / 8; hg_sz = hg_s * ((host_vh + 64 + 7) / 8 + 1) + 16; hg_off = 2 * hg_s + 4; hg_uba = hg_sz - hg_off; hg_ubb = hg_sz - 2 * hg_s + 1; }
     else { hg_s = 48; hg_sz = 1600; hg_off = 100; hg_uba = 1500; hg_ubb = 1505; }
-    static uint32_t game_g;                                                    /* la rejilla del juego: $E04 en los mundos 1-3, ($E00) - $C0 en el 4 ($2B14); antes solo se cambiaba la de $E04 y en el mundo 4 a 3x el heroe
+    uint32_t game_g = host_game_g;                                             /* la rejilla del juego: $E04 en los mundos 1-3, ($E00) - $C0 en el 4 ($2B14); antes solo se cambiaba la de $E04 y en el mundo 4 a 3x el heroe
                                                                                   marcaba ($417E) hasta 8 KB mas alla de la rejilla de 48 de ancho */
     uint32_t g = rd32(0x526);
-    if (host_wide && g && g != HG_BIG && g < RAMSZ) { game_g = g; wr32(0x526, HG_BIG); } else if (!host_wide && g == HG_BIG) { uint32_t o = game_g ? game_g : rd16(0x352) == 4 ? rd32(0xE00) - 0xC0 : rd32(0xE04); if (o) wr32(0x526, o); }          /* sin saber cual era (partida cargada): la que pone el juego ($2AFA / $2B14) */
-    if (!tb_have && rd16(0xB34E) == (uint16_t)-49 && rd16(0xB350) == (uint16_t)-48 && rd16(0xB352) == (uint16_t)-47) { for (int i = 0; i < 48; i++) tb[i] = (int16_t)rd16(0xB34E + 2 * i); tb_have = 1; }
+    if (host_wide && g && g != HG_BIG && g < RAMSZ) { game_g = host_game_g = g; wr32(0x526, HG_BIG); } else if (!host_wide && g == HG_BIG) { uint32_t o = game_g ? game_g : rd16(0x352) == 4 ? rd32(0xE00) - 0xC0 : rd32(0xE04); if (o) wr32(0x526, o); }          /* sin saber cual era (partida cargada): la que pone el juego ($2AFA / $2B14) */
+    static int src_s = 48;                                                      /* ancho de fila con el que estaba escrita la tabla al verla por primera vez (48 la original; otro si la partida se guardo con otro zoom) */
+    if (!tb_have) {
+        int v0 = (int16_t)rd16(0xB34E), v1 = (int16_t)rd16(0xB350), v2 = (int16_t)rd16(0xB352), ss = -v1;
+        if (v1 < 0 && v1 - v0 == 1 && v2 - v1 == 1 && ss >= 48 && ss <= 600) {          /* -s-1, -s, -s+1: la primera fila de vecinos de una tabla de ancho s */
+            for (int i = 0; i < 48; i++) { int v = (int16_t)rd16(0xB34E + 2 * i), r = (int)lrint((double)v / ss), c = v - r * ss; tb[i] = (int16_t)(r * 48 + c); }
+            src_s = ss; tb_have = 1;
+        }
+    }
     if (tb_have) {
         int on = rd16(0xB34E) == (uint16_t)tb[0] || 1; (void)on;
         for (int i = 0; i < 48; i++) {
             int row = (tb[i] + 24 + 480) / 48 - 10, col = tb[i] - 48 * row, want = host_wide ? row * hg_s + col : tb[i];
             uint32_t a = 0xB34Eu + 2u * (uint32_t)i;
             uint16_t cur = rd16(a);
-            if (cur == (uint16_t)tb[i] || cur == (uint16_t)(int16_t)(row * hg_s + col)) { if (cur != (uint16_t)(int16_t)want) wr16(a, (uint16_t)want); }
+            if (cur == (uint16_t)tb[i] || cur == (uint16_t)(int16_t)(row * hg_s + col) || cur == (uint16_t)(int16_t)(row * src_s + col)) { if (cur != (uint16_t)(int16_t)want) wr16(a, (uint16_t)want); }
         }
     }
 }
@@ -837,6 +846,65 @@ void host_grid_chk(uint32_t a, uint32_t site)
     uint32_t g = rd32(0x52A);
     if (a < g || a >= g + 400) { static int nn; fprintf(stderr, "[f%llu] rejilla $52A: escritura fuera en %06X (rejilla %06X) desde %06X heroe %d,%d%c", (unsigned long long)frame_count, a, g, site, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10);
         if (nn++ < 3) fprintf(stderr, "   enemigo a5=%06X (%d,%d) camara visible %d,%d oculta %d,%d d0=%d d1=%d d2=%d d3=%d d4=%08X d5=%d d6=%d d7=%d a3=%06X $766=%d $768=%d $776=%d%c", a5, (int16_t)rd16(a5), (int16_t)rd16(a5 + 2), (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), (int16_t)rd16(0x3FFF20), (int16_t)rd16(0x3FFF22), (int16_t)d0, (int16_t)d1, (int16_t)d2, (int16_t)d3, d4, (int16_t)d5, (int16_t)d6, (int16_t)d7, a3, (int16_t)rd16(0x766), (int16_t)rd16(0x768), (int16_t)rd16(0x776), 10); }
+}
+/* Activacion de objetos con la camara ORIGINAL. La rutina $43B2/$43CA/$43DA del juego marca como activos (6(a0)) los objetos de la tabla $1AF62 (200 de 8 bytes: x, y, tipo, marca) que caen en la caja
+ * [camara & ~31 - 64, + 384] x [camara & ~15 - 48, + 240] (camara = $4D6/$4D8) y solo se ejecuta cuando la camara se ha movido 32 px en vertical o esta alineada a 32 en horizontal. Con el area ampliada
+ * esa camara es la VISIBLE (distinta de la original y alineada de otra forma), asi que se activaban otros objetos y en otros momentos: las listas de objetos a la vista ($14C6) y la IA de los enemigos
+ * (volador del mundo 2) divergian del 1x. host_lscan repite la rutina con la camara oculta ($3FFF20/22) y guarda su propio mapa de activos (lact); los anotadores de la lista ($4856, $5128) solo
+ * anotan los que estan activos ahi. El dibujo sigue usando los activos de la visible. Se llama en las llamadas de fuera ($3FCA, $3C54...). */
+static uint8_t lact[200]; static int lact_valid; static uint16_t l428; static int ldce;
+void host_lscan(int entry)
+{
+    extern int host_wide;
+    if (!host_wide) { lact_valid = 0; return; }
+    int camx = (int16_t)rd16(0x3FFF20U), camy = (int16_t)rd16(0x3FFF22U);
+    if (host_track_reset || !lact_valid) { lact_valid = 0; }
+    if (entry == 0x43CA) {
+        if (camx & 31) { ldce = 0; entry = 0x43B6; }
+        else if (ldce) entry = 0x43B6;
+        else entry = 0x43DA;
+    }
+    if (entry == 0x43B6) { int dy = camy - (int16_t)l428; if (dy < 0) dy = -dy; if (!(dy & 32)) return; }
+    ldce = 1; l428 = (uint16_t)camy;
+    int x0 = (camx & ~31) - 64, x1 = (camx & ~31) + 384, y0 = (camy & ~15) - 48, y1 = (camy & ~15) + 240;
+    for (int i = 0; i < 200; i++) {
+        uint32_t a = 0x1AF62U + (uint32_t)i * 8;
+        int x = (int16_t)rd16(a), y = (int16_t)rd16(a + 2);
+        lact[i] = !((int16_t)rd16(a + 4) < 0) && x >= x0 && x <= x1 && y >= y0 && y <= y1;
+    }
+    lact_valid = 1;
+}
+/* Rechazo entre cuerpos ($952A) con el area ampliada: el juego mira las casillas de alrededor del cuerpo en la rejilla de impactos de 48 de ancho y 1600 bytes, y las que caen FUERA de ella (el cuerpo cerca del borde
+ * de la ventana) las lee de la memoria vecina (basura, igual en el 1x y en el ST). Con la rejilla grande esas casillas son del interior y valen 0, y los voladores/enemigos junto al borde decidian otro movimiento. Aqui
+ * se calcula la direccion que habria con la rejilla original (indice relativo a la camara oculta) y se lee de la rejilla grande si cae dentro y de la memoria del juego si cae fuera. */
+uint8_t host_peek952(uint32_t a5, int d1_3x)
+{
+    uint32_t g1 = host_game_g; if (!g1) return 0;
+    int xw = (int16_t)rd16(a5) - (int16_t)rd16(0x3FFF20U), yw = (int16_t)rd16(a5 + 2) - (int16_t)rd16(0x3FFF22U);
+    int rd = (int)lrint((double)d1_3x / hg_s), cd = d1_3x - rd * hg_s;                    /* desplazamiento de la tabla $B34E (fila * ancho + columna) */
+    int idx1 = 100 + ((xw & 4) ? 1 : 0) + (xw >> 3) + 6 * (yw & ~7) + rd * 48 + cd;      /* indice en la rejilla original */
+    if (idx1 >= 0 && idx1 < 1600) {
+        int lin = idx1 - 100, row = lin >= 0 ? lin / 48 : -((47 - lin) / 48), col = lin - row * 48;
+        int ox = ((int16_t)rd16(0x3FFF20U) - (int16_t)rd16(0x4D6U)) / 8, oy = ((int16_t)rd16(0x3FFF22U) - (int16_t)rd16(0x4D8U)) / 8;
+        int64_t a = (int64_t)hg_off + (int64_t)(row + oy) * hg_s + (col + ox);
+        return a >= 0 && a < hg_sz ? rd8(HG_BIG + (uint32_t)a) : 0;
+    }
+    return rd8(g1 + (uint32_t)idx1);
+}
+uint8_t host_peek952(uint32_t a5, int d1_3x);
+void host_dbg952(uint32_t a5, uint32_t a3)          /* prueba (GODS_DBG952=desde,hasta): fotograma, cuerpo y casillas que mira el rechazo entre cuerpos ($952A) */
+{
+    static long lo = -2, hi; if (lo == -2) { const char *e = getenv("GODS_DBG952"); lo = -1; if (e) sscanf(e, "%ld,%ld", &lo, &hi); } if (lo < 0 || (long)frame_count < lo || (long)frame_count > hi) return;
+    fprintf(stderr, "[f%llu] 952A cuerpo a5=%06X x,y=%d,%d a3=%06X camvis=%d,%d camoc=%d,%d casillas:", (unsigned long long)frame_count, a5, (int16_t)rd16(a5), (int16_t)rd16(a5 + 2), a3, (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), (int16_t)rd16(0x3FFF20), (int16_t)rd16(0x3FFF22));
+    fprintf(stderr, " $526=%06X d[0..7]=", rd32(0x526)); for (int i = 0; i < 8; i++) fprintf(stderr, " %d", (int16_t)rd16(0xB34E + 2 * i)); fprintf(stderr, " | ");
+    for (int i = 0; i < 48; i++) { int d = (int16_t)rd16(0xB34E + 2 * i); fprintf(stderr, " %02X", host_wide ? host_peek952(a5, d) : rd8(a3 + (uint32_t)d)); }
+    fprintf(stderr, "%c", 10);
+}
+int host_lact_ok(uint32_t a0, int rx, int ry)          /* el anotador de la lista: 1 si el objeto $a0 esta activo con la camara original (si aun no hay mapa, la ventana de antes) */
+{
+    uint32_t idx = (a0 - 0x1AF62U) >> 3;
+    if (!lact_valid || a0 < 0x1AF62U || idx >= 200) return !(rx < -64 || rx >= 352 || ry < -64 || ry >= 224);
+    return lact[idx];
 }
 int host_occ_skip(int rx, int ry) { static int a = 99999, b, c, d; if (a == 99999) { const char *e = getenv("GODS_OCCWIN"); a = -64; b = 352; c = -64; d = 224; if (e) sscanf(e, "%d,%d,%d,%d", &a, &b, &c, &d); } return rx < a || rx >= b || ry < c || ry >= d; }          /* posicion respecto a la camara oculta fuera de la ventana original (la rejilla de ocupacion solo la cubre a ella) */
 int host_occ_grid_out(int rx, int ry) { return rx < -160 || rx >= 480 || ry < -64 || ry >= 256; }          /* posicion (respecto a la camara oculta) fuera de la rejilla de ocupacion $52A: 20 columnas de 32 px desde -160 y 20 filas de 16 px desde -64 ($AD0E). El relleno de caminos ($A9E6) desde ahi escribiria fuera; dentro (aunque sea fuera de la pantalla original, p. ej. el ladron en la plataforma de la puerta) se hace como en el original */

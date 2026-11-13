@@ -6075,6 +6075,7 @@ L_003FC2: ;
 L_003FC4: ;
     ITR(0x3FC4U, 20);
     { /* 003FC4 003fc4 jsr src=EA(absl r=0 d=0 v=43ca) dst=None */
+        { extern void host_lscan(int); host_lscan(0x43CA); }  /* host_lscan */
         CALL(e_0043CA, 0x3FCAU);
     }
 L_003FCA: ;
@@ -10095,7 +10096,7 @@ L_004852: ;
     }
 L_004856: ;
     ITR(0x4856U, 16);
-    { extern int host_wide, host_occ_skip(int, int); if (host_wide && host_occ_skip((int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_00488A; }  /* host_occ_obj */
+    { extern int host_wide, host_lact_ok(uint32_t, int, int); if (host_wide && !host_lact_ok(a0, (int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_00488A; }  /* host_occ_obj */
     { /* 004856 004856 addq.w src=EA(imm r=0 d=0 v=1) dst=EA(absw r=0 d=0 v=153e) */
         { uint32_t t1 = 0x1U;
         uint32_t t4 = 0x153EU;
@@ -10804,7 +10805,7 @@ L_005124: ;
     }
 L_005128: ;
     ITR(0x5128U, 16);
-    { extern int host_wide, host_occ_skip(int, int); if (host_wide && host_occ_skip((int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_005142; }  /* host_occ_obj */
+    { extern int host_wide, host_lact_ok(uint32_t, int, int); if (host_wide && !host_lact_ok(a0, (int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_005142; }  /* host_occ_obj */
     { /* 005128 005128 addq.w src=EA(imm r=0 d=0 v=1) dst=EA(absw r=0 d=0 v=153e) */
         { uint32_t t1 = 0x1U;
         uint32_t t4 = 0x153EU;
@@ -11712,7 +11713,7 @@ L_004852: ;
     }
 L_004856: ;
     ITR(0x4856U, 16);
-    { extern int host_wide, host_occ_skip(int, int); if (host_wide && host_occ_skip((int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_00488A; }  /* host_occ_obj */
+    { extern int host_wide, host_lact_ok(uint32_t, int, int); if (host_wide && !host_lact_ok(a0, (int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_00488A; }  /* host_occ_obj */
     { /* 004856 004856 addq.w src=EA(imm r=0 d=0 v=1) dst=EA(absw r=0 d=0 v=153e) */
         { uint32_t t1 = 0x1U;
         uint32_t t4 = 0x153EU;
@@ -12421,7 +12422,7 @@ L_005124: ;
     }
 L_005128: ;
     ITR(0x5128U, 16);
-    { extern int host_wide, host_occ_skip(int, int); if (host_wide && host_occ_skip((int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_005142; }  /* host_occ_obj */
+    { extern int host_wide, host_lact_ok(uint32_t, int, int); if (host_wide && !host_lact_ok(a0, (int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_005142; }  /* host_occ_obj */
     { /* 005128 005128 addq.w src=EA(imm r=0 d=0 v=1) dst=EA(absw r=0 d=0 v=153e) */
         { uint32_t t1 = 0x1U;
         uint32_t t4 = 0x153EU;
@@ -13320,7 +13321,7 @@ L_004852: ;
     }
 L_004856: ;
     ITR(0x4856U, 16);
-    { extern int host_wide, host_occ_skip(int, int); if (host_wide && host_occ_skip((int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_00488A; }  /* host_occ_obj */
+    { extern int host_wide, host_lact_ok(uint32_t, int, int); if (host_wide && !host_lact_ok(a0, (int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_00488A; }  /* host_occ_obj */
     { /* 004856 004856 addq.w src=EA(imm r=0 d=0 v=1) dst=EA(absw r=0 d=0 v=153e) */
         { uint32_t t1 = 0x1U;
         uint32_t t4 = 0x153EU;
@@ -14051,7 +14052,7 @@ L_005124: ;
     }
 L_005128: ;
     ITR(0x5128U, 16);
-    { extern int host_wide, host_occ_skip(int, int); if (host_wide && host_occ_skip((int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_005142; }  /* host_occ_obj */
+    { extern int host_wide, host_lact_ok(uint32_t, int, int); if (host_wide && !host_lact_ok(a0, (int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_005142; }  /* host_occ_obj */
     { /* 005128 005128 addq.w src=EA(imm r=0 d=0 v=1) dst=EA(absw r=0 d=0 v=153e) */
         { uint32_t t1 = 0x1U;
         uint32_t t4 = 0x153EU;
@@ -15070,7 +15071,7 @@ L_004852: ;
     }
 L_004856: ;
     ITR(0x4856U, 16);
-    { extern int host_wide, host_occ_skip(int, int); if (host_wide && host_occ_skip((int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_00488A; }  /* host_occ_obj */
+    { extern int host_wide, host_lact_ok(uint32_t, int, int); if (host_wide && !host_lact_ok(a0, (int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_00488A; }  /* host_occ_obj */
     { /* 004856 004856 addq.w src=EA(imm r=0 d=0 v=1) dst=EA(absw r=0 d=0 v=153e) */
         { uint32_t t1 = 0x1U;
         uint32_t t4 = 0x153EU;
@@ -15919,7 +15920,7 @@ L_005124: ;
     }
 L_005128: ;
     ITR(0x5128U, 16);
-    { extern int host_wide, host_occ_skip(int, int); if (host_wide && host_occ_skip((int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_005142; }  /* host_occ_obj */
+    { extern int host_wide, host_lact_ok(uint32_t, int, int); if (host_wide && !host_lact_ok(a0, (int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_005142; }  /* host_occ_obj */
     { /* 005128 005128 addq.w src=EA(imm r=0 d=0 v=1) dst=EA(absw r=0 d=0 v=153e) */
         { uint32_t t1 = 0x1U;
         uint32_t t4 = 0x153EU;
@@ -16827,7 +16828,7 @@ L_004852: ;
     }
 L_004856: ;
     ITR(0x4856U, 16);
-    { extern int host_wide, host_occ_skip(int, int); if (host_wide && host_occ_skip((int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_00488A; }  /* host_occ_obj */
+    { extern int host_wide, host_lact_ok(uint32_t, int, int); if (host_wide && !host_lact_ok(a0, (int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_00488A; }  /* host_occ_obj */
     { /* 004856 004856 addq.w src=EA(imm r=0 d=0 v=1) dst=EA(absw r=0 d=0 v=153e) */
         { uint32_t t1 = 0x1U;
         uint32_t t4 = 0x153EU;
@@ -17635,7 +17636,7 @@ L_005124: ;
     }
 L_005128: ;
     ITR(0x5128U, 16);
-    { extern int host_wide, host_occ_skip(int, int); if (host_wide && host_occ_skip((int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_005142; }  /* host_occ_obj */
+    { extern int host_wide, host_lact_ok(uint32_t, int, int); if (host_wide && !host_lact_ok(a0, (int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U), (int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U))) goto L_005142; }  /* host_occ_obj */
     { /* 005128 005128 addq.w src=EA(imm r=0 d=0 v=1) dst=EA(absw r=0 d=0 v=153e) */
         { uint32_t t1 = 0x1U;
         uint32_t t4 = 0x153EU;
@@ -28853,7 +28854,7 @@ L_009552: ;
 L_009556: ;
     ITR(0x9556U, 12);
     { /* 009556 009556 sub.w src=EA(absw r=0 d=0 v=4d6) dst=EA(dn r=0 d=0 v=0) */
-        { uint32_t t1 = rd16(host_wide ? 0x3FFF20U : 0x4D6U);
+        { uint32_t t1 = rd16(0x4D6U);
         uint32_t t2 = (d0 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         SETW(d0, t3);
@@ -28862,7 +28863,7 @@ L_009556: ;
 L_00955A: ;
     ITR(0x955AU, 12);
     { /* 00955A 00955a sub.w src=EA(absw r=0 d=0 v=4d8) dst=EA(dn r=1 d=0 v=0) */
-        { uint32_t t1 = rd16(host_wide ? 0x3FFF22U : 0x4D8U);
+        { uint32_t t1 = rd16(0x4D8U);
         uint32_t t2 = (d1 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         SETW(d1, t3);
@@ -52535,6 +52536,7 @@ L_013BF2: ;
 L_013BF6: ;
     ITR(0x13BF6U, 18);
     { /* 013BF6 013bf6 jsr src=EA(absw r=0 d=0 v=43da) dst=None */
+        { extern void host_lscan(int); host_lscan(0x43DA); }  /* host_lscan */
         CALL(e_0043DA, 0x13BFAU);
     }
 L_013BFA: ;
