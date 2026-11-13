@@ -336,3 +336,21 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
             k += len(key) + len(ins)
     if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(nturn, 'ganchos del giro de enemigos')
+
+# TODA la IA de enemigos ($9000-$B600: zonas de pantalla del heroe $9D9A, comprobaciones de "a la vista", busqueda de objetivos...) mide posiciones respecto a la ventana ORIGINAL de 320 x 192: con el area ampliada
+# debe leer la camara oculta ($3FFF20 / $3FFF22), no la visible. Faltaban las restas heroe - camara (p. ej. $9DAA / $9DAE, la zona donde esta el heroe, que usa el volador del mundo 2: a 3x elegia otros movimientos que a 1x).
+nai = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    for m in list(re.finditer(r'/\* ([0-9A-F]{6}) [0-9a-f]+ \w+\.w src=EA\(absw r=0 d=0 v=(4d6|4d8)\)', t))[::-1]:
+        ad = int(m.group(1), 16)
+        if not 0x9000 <= ad <= 0xB600: continue
+        cam = m.group(2).upper()
+        e = t.find('*/', m.start()); j = t.find('rd16(0x%sU)' % cam, e)
+        if 0 < j - e < 120 and 'host_wide' not in t[e:j]:
+            new = 'rd16(host_wide ? 0x%sU : 0x%sU)' % ('3FFF20' if cam == '4D6' else '3FFF22', cam)
+            t = t[:j] + new + t[j + len('rd16(0x%sU)' % cam):]; nai += 1
+    if t != t0:
+        if 'extern int host_wide;' not in t[:3000] and 'extern int host_wide,' not in t[:3000]: t = t.replace('#include "e.h"', '#include "e.h"' + LF + 'extern int host_wide;', 1)
+        open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(nai, 'lecturas de la camara de la IA de enemigos con la camara oculta')

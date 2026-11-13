@@ -28523,7 +28523,7 @@ L_0092E6: ;
 L_0092EA: ;
     ITR(0x92EAU, 12);
     { /* 0092EA 0092ea sub.w src=EA(absw r=0 d=0 v=4d6) dst=EA(dn r=0 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D6U);
+        { uint32_t t1 = rd16(host_wide ? 0x3FFF20U : 0x4D6U);
         uint32_t t2 = (d0 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         SETW(d0, t3);
@@ -28532,7 +28532,7 @@ L_0092EA: ;
 L_0092EE: ;
     ITR(0x92EEU, 12);
     { /* 0092EE 0092ee sub.w src=EA(absw r=0 d=0 v=4d8) dst=EA(dn r=1 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D8U);
+        { uint32_t t1 = rd16(host_wide ? 0x3FFF22U : 0x4D8U);
         uint32_t t2 = (d1 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         SETW(d1, t3);
@@ -28769,7 +28769,7 @@ L_009552: ;
 L_009556: ;
     ITR(0x9556U, 12);
     { /* 009556 009556 sub.w src=EA(absw r=0 d=0 v=4d6) dst=EA(dn r=0 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D6U);
+        { uint32_t t1 = rd16(host_wide ? 0x3FFF20U : 0x4D6U);
         uint32_t t2 = (d0 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         SETW(d0, t3);
@@ -28778,7 +28778,7 @@ L_009556: ;
 L_00955A: ;
     ITR(0x955AU, 12);
     { /* 00955A 00955a sub.w src=EA(absw r=0 d=0 v=4d8) dst=EA(dn r=1 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D8U);
+        { uint32_t t1 = rd16(host_wide ? 0x3FFF22U : 0x4D8U);
         uint32_t t2 = (d1 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         SETW(d1, t3);
@@ -29882,7 +29882,7 @@ L_009D50: ;
 L_009D54: ;
     ITR(0x9D54U, 12);
     { /* 009D54 009d54 sub.w src=EA(absw r=0 d=0 v=4d6) dst=EA(dn r=0 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D6U);
+        { uint32_t t1 = rd16(host_wide ? 0x3FFF20U : 0x4D6U);
         uint32_t t2 = (d0 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         SETW(d0, t3);
@@ -29891,7 +29891,7 @@ L_009D54: ;
 L_009D58: ;
     ITR(0x9D58U, 12);
     { /* 009D58 009d58 sub.w src=EA(absw r=0 d=0 v=4d8) dst=EA(dn r=1 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D8U);
+        { uint32_t t1 = rd16(host_wide ? 0x3FFF22U : 0x4D8U);
         uint32_t t2 = (d1 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         SETW(d1, t3);
