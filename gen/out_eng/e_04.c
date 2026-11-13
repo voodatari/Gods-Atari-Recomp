@@ -30824,6 +30824,7 @@ L_00A496: ;
     }
 L_00A498: ;
     ITR(0xA498U, 16);
+    { extern void host_enemy_turn(uint32_t, int); host_enemy_turn(a5, 1); }  /* host_turn */
     { /* 00A498 00a498 move.w src=EA(imm r=0 d=0 v=1) dst=EA(d16 r=5 d=10 v=0) */
         { uint32_t t1 = 0x1U;
         wr16((a5 + 0xAU), t1);
@@ -30837,6 +30838,7 @@ L_00A49E: ;
     }
 L_00A4A0: ;
     ITR(0xA4A0U, 16);
+    { extern void host_enemy_turn(uint32_t, int); host_enemy_turn(a5, 0); }  /* host_turn */
     { /* 00A4A0 00a4a0 move.w src=EA(imm r=0 d=0 v=0) dst=EA(d16 r=5 d=10 v=0) */
         { uint32_t t1 = 0x0U;
         wr16((a5 + 0xAU), t1);

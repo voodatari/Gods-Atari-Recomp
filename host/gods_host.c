@@ -36,6 +36,7 @@ static int fullscreen = 0, overlay_on = 0, menu_open_flag = 0;
 static char menu_drawn_sig[600] = "";
 #define MAXS 4
 static int sound_on = 1, cpu_original = 0, smooth_audio = 1, smooth_video = 1, smooth_S = 3;
+extern int host_smooth_turn;
 static int opt_wide; static double opt_zoom = 1.0;       /* zoom: 1 = el area ampliada normal; hasta 3 se aleja la camara (la ventana logica del juego crece) */                                      /* opcion "area de juego ampliada (16:9)"; host_wide (hostfns.c) es la efectiva: necesita el movimiento suave y OpenGL */
 int widegl_init(void);
 int widegl_max_tex(void);
@@ -90,7 +91,7 @@ static void load_options(void)
     cpu_original = cfg_bool("cpu_original", 0); machine_cpu_original = cpu_original;
     smooth_audio = cfg_bool("smooth_audio", 1); audio_lowpass = smooth_audio;
     opt_zoom = cfg_num("wide_zoom", 1.0); if (opt_zoom < 1.0) opt_zoom = 1.0; if (opt_zoom > 3.0) opt_zoom = 3.0; if (getenv("GODS_ZOOMOPT")) opt_zoom = atof(getenv("GODS_ZOOMOPT"));
-    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 0); scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
+    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 0); host_smooth_turn = cfg_bool("smooth_turn", 0); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = 1; scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
     if (!sound_set) sound_set = (int)cfg_num("sound_set", 0);
     amiga_filter = (int)cfg_num("amiga_filter", 0);
     amsnd_poly = cfg_bool("amiga_16_channels", 1);
@@ -137,7 +138,7 @@ static void save_options(void)
     cfg_set_num("volume", master_volume);
     cfg_set_bool("cpu_original", cpu_original);
     cfg_set_bool("smooth_audio", smooth_audio);
-    cfg_set_bool("wide_16_9", opt_wide); cfg_set_num("wide_zoom", opt_zoom); cfg_set_bool("smooth_vertical", scene_smooth_vert); cfg_set_bool("fixed_delay", scene_fixed_delay); cfg_set_bool("smooth_video", smooth_video); cfg_set_num("smooth_scale", smooth_S);
+    cfg_set_bool("wide_16_9", opt_wide); cfg_set_num("wide_zoom", opt_zoom); cfg_set_bool("smooth_vertical", scene_smooth_vert); cfg_set_bool("smooth_turn", host_smooth_turn); cfg_set_bool("fixed_delay", scene_fixed_delay); cfg_set_bool("smooth_video", smooth_video); cfg_set_num("smooth_scale", smooth_S);
     cfg_set_num("sound_set", sound_set);
     cfg_set_num("amiga_filter", amiga_filter);
     cfg_set_bool("amiga_16_channels", amsnd_poly);
@@ -187,6 +188,8 @@ static int skm_nch(void) { return skin_count() + 1; }
 static const char *skm_txt(int i) { return i == 0 ? "val.skinmap.0" : skin_name(i - 1); }
 static int skm_get(void) { return skin_map; }
 static void skm_set(int i) { skin_map = i; }
+static int g_stn(void) { return host_smooth_turn; }
+static void s_stn(int v) { host_smooth_turn = v; }
 static int g_svv(void) { return scene_smooth_vert; }
 static void s_svv(int v) { scene_smooth_vert = v; }
 static int g_fxd(void) { return scene_fixed_delay; }
@@ -641,6 +644,7 @@ static void menu_build(int have_gl)
     menu_last_enabled(menu_cur, sub_enabled);
     add_bool("menu.force_raster", "menu.force_raster.hint", g_fraster, s_fraster);
     add_bool("menu.smooth_vertical", "menu.smooth_vertical.hint", g_svv, s_svv);
+    add_bool("menu.smooth_turn", "menu.smooth_turn.hint", g_stn, s_stn);
     add_bool("menu.fixed_delay", "menu.fixed_delay.hint", g_fxd, s_fxd);
     add_choice("menu.skin_tiles", "menu.skin_tiles.hint", sk_nch, sk_txt, sk_get, sk_set);
     menu_last_enabled(menu_cur, sub_enabled);

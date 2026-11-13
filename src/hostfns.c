@@ -201,6 +201,8 @@ void host_apply_cheats(void)
  * La camara del juego (zona muerta y topes) no se toca: ver "Camara original oculta" mas abajo; sus sitios son de eje 8 (se quedan en su valor original). */
 #include "wide_sites.h"
 int host_wide_freeze, host_post_score; int host_wide, host_vw = 427, host_vh = 192, host_pvw = 427, host_pvh = 192;
+int host_smooth_turn;                                              /* opcion: los enemigos que andan se dan la vuelta sin la pausa extra (ver gen/wide_patch.py, TURN) */
+void host_enemy_turn(uint32_t a5, int nd) { if (host_smooth_turn && rd16(a5 + 10) != (uint16_t)nd) wr16(a5 + 6, 0); }
 int host_force_raster, host_after_score;                 /* host_after_score: acaba de terminar la pantalla de puntuacion y el juego aun no ha vuelto al bucle (el presentador mantiene la ultima imagen) */                                  /* opcion: raster de colores siempre activo en los mapas que lo tienen ($36A > 0), sin esperar a la casilla "raster si" */
 int host_wide_req, host_wide_mode = 2, host_wide_zoomed, host_score_screen;
 int host_hit_ox, host_hit_oy;                          /* desplazamiento de las coordenadas de la rejilla de impactos (ver gen/wide_patch.py) */

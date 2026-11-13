@@ -318,3 +318,21 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
         if 'extern int host_wide;' not in t[:3000] and 'extern int host_wide,' not in t[:3000]: t = t.replace('#include "e.h"', '#include "e.h"' + LF + 'extern int host_wide;', 1)
         open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(nrd, 'lecturas de la lista de objetos con la camara oculta')
+
+# Giro suave de los enemigos que andan ($A434: paso de la IA; $A3C6 anima/mueve). La IA decide el giro en dos pasos de logica (el primero sigue hacia la pared, el segundo ya da la vuelta) y el
+# contador de velocidad ($6(a5), un paso de movimiento cada 2 pasos) hace que el primer paso en el otro sentido llegue un paso mas tarde: 9 fotogramas parado en vez de 6. Con la opcion
+# "giro suave" (host_smooth_turn) se pone el contador a 0 cuando el enemigo cambia el sentido ($A(a5) = 1 derecha / 0 izquierda), asi anda en cuanto se da la vuelta. Sitios donde se escribe el sentido:
+TURN = [('00A498', 1), ('00A4A0', 0), ('00A4B4', 0), ('00A576', 0), ('00A57C', 1), ('00A590', 1)]
+nturn = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    for ad, nd in TURN:
+        key = '    ITR(0x%sU, 16);' % ad[2:] + LF; k = 0
+        ins = '    { extern void host_enemy_turn(uint32_t, int); host_enemy_turn(a5, %d); }  /* host_turn */' % nd + LF
+        while True:
+            k = t.find(key, k)
+            if k < 0: break
+            if 'host_turn' not in t[k:k + len(key) + 120]: t = t[:k + len(key)] + ins + t[k + len(key):]; nturn += 1
+            k += len(key) + len(ins)
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(nturn, 'ganchos del giro de enemigos')

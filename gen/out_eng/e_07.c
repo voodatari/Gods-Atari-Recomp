@@ -30580,6 +30580,7 @@ L_00A442: ;
     }
 L_00A4B4: ;
     ITR(0xA4B4U, 16);
+    { extern void host_enemy_turn(uint32_t, int); host_enemy_turn(a5, 0); }  /* host_turn */
     { /* 00A4B4 00a4b4 move.w src=EA(imm r=0 d=0 v=0) dst=EA(d16 r=5 d=10 v=0) */
         { uint32_t t1 = 0x0U;
         wr16((a5 + 0xAU), t1);
@@ -30844,6 +30845,7 @@ L_00A574: ;
     }
 L_00A576: ;
     ITR(0xA576U, 16);
+    { extern void host_enemy_turn(uint32_t, int); host_enemy_turn(a5, 0); }  /* host_turn */
     { /* 00A576 00a576 clr.w src=None dst=EA(d16 r=5 d=10 v=0) */
         wr16((a5 + 0xAU), 0);
         fn = 0; fz = 1; fv = 0; fc = 0;
@@ -30855,6 +30857,7 @@ L_00A57A: ;
     }
 L_00A57C: ;
     ITR(0xA57CU, 16);
+    { extern void host_enemy_turn(uint32_t, int); host_enemy_turn(a5, 1); }  /* host_turn */
     { /* 00A57C 00a57c move.w src=EA(imm r=0 d=0 v=1) dst=EA(d16 r=5 d=10 v=0) */
         { uint32_t t1 = 0x1U;
         wr16((a5 + 0xAU), t1);
@@ -30898,6 +30901,7 @@ L_00A58E: ;
     }
 L_00A590: ;
     ITR(0xA590U, 16);
+    { extern void host_enemy_turn(uint32_t, int); host_enemy_turn(a5, 1); }  /* host_turn */
     { /* 00A590 00a590 move.w src=EA(imm r=0 d=0 v=1) dst=EA(d16 r=5 d=10 v=0) */
         { uint32_t t1 = 0x1U;
         wr16((a5 + 0xAU), t1);

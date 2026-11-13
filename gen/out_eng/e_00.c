@@ -30752,6 +30752,7 @@ L_00A542: ;
     { e_00A546(); return; }
 L_00A590: ;
     ITR(0xA590U, 16);
+    { extern void host_enemy_turn(uint32_t, int); host_enemy_turn(a5, 1); }  /* host_turn */
     { /* 00A590 00a590 move.w src=EA(imm r=0 d=0 v=1) dst=EA(d16 r=5 d=10 v=0) */
         { uint32_t t1 = 0x1U;
         wr16((a5 + 0xAU), t1);

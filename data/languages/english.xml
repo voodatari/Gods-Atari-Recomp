@@ -146,6 +146,8 @@
   <string id="menu.fixed_delay.hint">OFF: the image delay adapts between 3 and 6 steps of 1/60 s (usually 3.2) so the interpolation never runs out of data: smooth scroll, no sprite hops, about 4 ms more lag on average (10 ms worst case measured). ON: always 3 steps (50 ms at 60 Hz), the minimum lag, but now and then a sprite hops or the scroll stutters when a game step takes longer.</string>
   <string id="menu.smooth_vertical">Smooth vertical camera (experimental)</string>
   <string id="menu.smooth_vertical.hint">Smooths vertical movement on ladders: the game moves the camera 4, 2, 4, 2 pixels and the hero 6, 0, 6, 0; this spreads it evenly (3, 3, 3). Adds half a logic step (30 ms) of delay vertically. Needs smooth motion. Press F8 to toggle it while playing.</string>
+  <string id="menu.smooth_turn">Smooth enemy turns (experimental)</string>
+  <string id="menu.smooth_turn.hint">Walking enemies (thieves...) take an extra logic step to start walking again after hitting a wall (9 frames standing instead of 6). With this they walk as soon as they turn. Not as in the original.</string>
   <string id="menu.skin_tiles">Tile graphics</string>
   <string id="menu.skin_tiles.hint">Which tiles are drawn in the backgrounds: the Atari ones (the game's) or those of the Amiga version, which has more and different ones (balls at the end of the ladders, other decorations). The Amiga ones are read from the Amiga disk image (data/Amiga/Disk.2). Needs smooth motion.</string>
   <string id="val.skin.0">Atari</string>
