@@ -28526,7 +28526,7 @@ L_0092E6: ;
 L_0092EA: ;
     ITR(0x92EAU, 12);
     { /* 0092EA 0092ea sub.w src=EA(absw r=0 d=0 v=4d6) dst=EA(dn r=0 d=0 v=0) */
-        { uint32_t t1 = rd16(host_wide ? 0x3FFF20U : 0x4D6U);
+        { uint32_t t1 = rd16(0x4D6U);
         uint32_t t2 = (d0 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         SETW(d0, t3);
@@ -28535,7 +28535,7 @@ L_0092EA: ;
 L_0092EE: ;
     ITR(0x92EEU, 12);
     { /* 0092EE 0092ee sub.w src=EA(absw r=0 d=0 v=4d8) dst=EA(dn r=1 d=0 v=0) */
-        { uint32_t t1 = rd16(host_wide ? 0x3FFF22U : 0x4D8U);
+        { uint32_t t1 = rd16(0x4D8U);
         uint32_t t2 = (d1 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         SETW(d1, t3);

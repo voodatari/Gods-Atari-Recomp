@@ -344,7 +344,7 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
     raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
     for m in list(re.finditer(r'/\* ([0-9A-F]{6}) [0-9a-f]+ \w+\.w src=EA\(absw r=0 d=0 v=(4d6|4d8)\)', t))[::-1]:
         ad = int(m.group(1), 16)
-        if not 0x9000 <= ad <= 0xB600 or ad in (0x9556, 0x955A): continue
+        if not 0x9000 <= ad <= 0xB600 or ad in (36930, 36934, 36998, 37002, 37100, 37104, 37610, 37614, 41028, 41032, 41098, 41102, 41756, 41760, 45860, 45864, 38230, 38234): continue          # dibujo de sprites (posicion en pantalla: camara visible) e indices de la rejilla de impactos (visible)
         cam = m.group(2).upper()
         e = t.find('*/', m.start()); j = t.find('rd16(0x%sU)' % cam, e)
         if 0 < j - e < 120 and 'host_wide' not in t[e:j]:
