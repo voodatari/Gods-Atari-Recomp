@@ -236,16 +236,17 @@ static void host_apply_grid(void)
         int v0 = (int16_t)rd16(0xB34E), v1 = (int16_t)rd16(0xB350), v2 = (int16_t)rd16(0xB352), ss = -v1;
         if (v1 < 0 && v1 - v0 == 1 && v2 - v1 == 1 && ss >= 48 && ss <= 600) {          /* -s-1, -s, -s+1: la primera fila de vecinos de una tabla de ancho s */
             for (int i = 0; i < 48; i++) { int v = (int16_t)rd16(0xB34E + 2 * i), r = (int)lrint((double)v / ss), c = v - r * ss; tb[i] = (int16_t)(r * 48 + c); }
-            src_s = ss; tb_have = 1;
+            src_s = ss; tb_have = 1; if (getenv("GODS_GRIDLOG2")) fprintf(stderr, "[f%llu] tabla de vecinos: ss=%d tb0=%d tb1=%d tb6=%d hg_s=%d wide=%d%c", (unsigned long long)frame_count, ss, tb[0], tb[1], tb[6], hg_s, host_wide, 10);
         }
     }
     if (tb_have) {
         int on = rd16(0xB34E) == (uint16_t)tb[0] || 1; (void)on;
+        int cs = 0; { int v0 = (int16_t)rd16(0xB34E), v1 = (int16_t)rd16(0xB350), v2 = (int16_t)rd16(0xB352); if (v1 < 0 && v1 - v0 == 1 && v2 - v1 == 1 && -v1 >= 48 && -v1 <= 600) cs = -v1; }          /* ancho con el que esta escrita ahora (una partida guardada con otro zoom que la primera que se vio) */
         for (int i = 0; i < 48; i++) {
             int row = (tb[i] + 24 + 480) / 48 - 10, col = tb[i] - 48 * row, want = host_wide ? row * hg_s + col : tb[i];
             uint32_t a = 0xB34Eu + 2u * (uint32_t)i;
             uint16_t cur = rd16(a);
-            if (cur == (uint16_t)tb[i] || cur == (uint16_t)(int16_t)(row * hg_s + col) || cur == (uint16_t)(int16_t)(row * src_s + col)) { if (cur != (uint16_t)(int16_t)want) wr16(a, (uint16_t)want); }
+            if (cur == (uint16_t)tb[i] || cur == (uint16_t)(int16_t)(row * hg_s + col) || cur == (uint16_t)(int16_t)(row * src_s + col) || (cs && cur == (uint16_t)(int16_t)(row * cs + col))) { if (cur != (uint16_t)(int16_t)want) { if (getenv("GODS_GRIDLOG2") && i == 1) fprintf(stderr, "[f%llu] tabla[1]: %d -> %d (hg_s=%d src_s=%d tb=%d)%c", (unsigned long long)frame_count, (int16_t)cur, want, hg_s, src_s, tb[1], 10); wr16(a, (uint16_t)want); } }
         }
     }
 }
@@ -365,7 +366,8 @@ void host_cam_snap_get(uint8_t *o)                                              
     for (int i = 0; i < 8; i++) { uint16_t v = rd16(i < 4 ? CAMO_X + 2u * (unsigned)i : 0x3FFF30u + 2u * (unsigned)(i - 4)); o[2 * i] = (uint8_t)(v >> 8); o[2 * i + 1] = (uint8_t)v; }
     o[16] = 'H'; o[17] = 'C'; o[18] = 'A'; o[19] = '2';
 }
-void host_cam_snap_set(const uint8_t *i, int n)
+void host_lact_rebuild(void);
+static void host_cam_snap_set_impl(const uint8_t *i, int n)
 {
     run_ticks = 40; load_frame = frame_count;
     int full = n == 20 && i[16] == 'H' && i[17] == 'C' && i[18] == 'A' && i[19] == '2', part = n >= 12 && i[8] == 'H' && i[9] == 'C' && i[10] == 'A' && i[11] == 'M';          /* HCA2: oculta y copias; HCAM (version anterior): solo la oculta */
@@ -387,6 +389,7 @@ void host_cam_snap_set(const uint8_t *i, int n)
     wr16(0x418, (uint16_t)nx); wr16(0x41C, (uint16_t)nx); wr16(0x41A, (uint16_t)ny); wr16(0x41E, (uint16_t)ny);
     wr16(0x3FFF30, (uint16_t)nx); wr16(0x3FFF34, (uint16_t)nx); wr16(0x3FFF32, (uint16_t)ny); wr16(0x3FFF36, (uint16_t)ny);
 }
+void host_cam_snap_set(const uint8_t *i, int n) { host_cam_snap_set_impl(i, n); host_lact_rebuild(); }          /* la camara oculta de la partida cargada: el mapa de objetos activos (lact) se rehace con ella, no se queda con el de la partida de antes
 /* Al cambiar el ensanchado las copias guardadas de la camara ($418/$41A, $41C/$41E: el juego dibuja el fondo con la del paso anterior) se pasan al tamano nuevo, si eran coherentes con el anterior (con su pareja oculta): si no, el primer paso tras el cambio dibujaba el fondo con la camara ensanchada y se veia la zona equivocada unos fotogramas */
 static void cam_convert_saved(int odx, int ody, int dx, int dy)
 {
@@ -858,7 +861,7 @@ void host_lscan(int entry)
     extern int host_wide;
     if (!host_wide) { lact_valid = 0; return; }
     int camx = (int16_t)rd16(0x3FFF20U), camy = (int16_t)rd16(0x3FFF22U);
-    if (host_track_reset || !lact_valid) { lact_valid = 0; }
+    if (host_track_reset || !lact_valid) { lact_valid = 0; ldce = 0; l428 = (uint16_t)camy; entry = 0x43DA; }          /* sin mapa (nivel nuevo, partida cargada, 1x -> ampliado): ldce y l428 de antes no valen, recalcula entero */
     if (entry == 0x43CA) {
         if (camx & 31) { ldce = 0; entry = 0x43B6; }
         else if (ldce) entry = 0x43B6;
@@ -873,6 +876,13 @@ void host_lscan(int entry)
         lact[i] = !((int16_t)rd16(a + 4) < 0) && x >= x0 && x <= x1 && y >= y0 && y <= y1;
     }
     lact_valid = 1;
+    if (getenv("GODS_LSCANLOG")) fprintf(stderr, "[f%llu] lscan entry=%X cam=%d,%d vis=%d,%d lact[120]=%d lact[58]=%d reset=%d%c", (unsigned long long)frame_count, entry, camx, camy, (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), lact[120], lact[58], host_track_reset, 10);
+}
+void host_lact_rebuild(void)
+{
+    extern int host_wide;
+    ldce = 0; lact_valid = 0;
+    if (host_wide) host_lscan(0x43DA);
 }
 /* Rechazo entre cuerpos ($952A) con el area ampliada: el juego mira las casillas de alrededor del cuerpo en la rejilla de impactos de 48 de ancho y 1600 bytes, y las que caen FUERA de ella (el cuerpo cerca del borde
  * de la ventana) las lee de la memoria vecina (basura, igual en el 1x y en el ST). Con la rejilla grande esas casillas son del interior y valen 0, y los voladores/enemigos junto al borde decidian otro movimiento. Aqui

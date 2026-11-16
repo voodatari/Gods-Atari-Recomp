@@ -1260,6 +1260,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
             while (acc >= 1.0 / rate) {
                 scene_vtime = vtime;
                 int j = joy;
+                { static int hr = -2; if (hr == -2) hr = getenv("GODS_HOSTREPLAY") ? atoi(getenv("GODS_HOSTREPLAY")) : -1; if (hr >= 0 && game_frames == hr) rec_play(); }          /* prueba: R3 (cargar la ranura 6 y reproducir) en ese fotograma, por el mismo camino que el juego */
                 { static int hl = -2; if (hl == -2) hl = getenv("GODS_HOSTLOAD") ? atoi(getenv("GODS_HOSTLOAD")) : -1; if (hl >= 0 && game_frames == hl) { int r = do_load(); host_log("prueba: do_load = %d", r); } }          { static int hs = -2, hl2 = -2; if (hs == -2) { hs = getenv("GODS_HOSTSAVE") ? atoi(getenv("GODS_HOSTSAVE")) : -1; hl2 = getenv("GODS_HOSTLOAD2") ? atoi(getenv("GODS_HOSTLOAD2")) : -1; }
             if (hs >= 0 && game_frames == hs) { int r = do_save(); host_log("prueba: do_save = %d", r); } if (hl2 >= 0 && game_frames == hl2) { int r = do_load(); host_log("prueba: do_load2 = %d", r); } }          /* prueba: cargar la ranura actual en ese fotograma */
                 script_input(joyscript, keyscript, game_frames, &j);
