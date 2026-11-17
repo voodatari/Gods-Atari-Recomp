@@ -405,7 +405,8 @@ static void host_cam_snap_set_impl(const uint8_t *i, int n)
     wr16(0x418, (uint16_t)nx); wr16(0x41C, (uint16_t)nx); wr16(0x41A, (uint16_t)ny); wr16(0x41E, (uint16_t)ny);
     wr16(0x3FFF30, (uint16_t)nx); wr16(0x3FFF34, (uint16_t)nx); wr16(0x3FFF32, (uint16_t)ny); wr16(0x3FFF36, (uint16_t)ny);
 }
-void host_cam_snap_set(const uint8_t *i, int n) { host_cam_snap_set_impl(i, n); host_lact_rebuild(); }          /* la camara oculta de la partida cargada: el mapa de objetos activos (lact) se rehace con ella, no se queda con el de la partida de antes
+void host_levers_fix(void);
+void host_cam_snap_set(const uint8_t *i, int n) { host_cam_snap_set_impl(i, n); host_lact_rebuild(); host_levers_fix(); }          /* la camara oculta de la partida cargada: el mapa de objetos activos (lact) se rehace con ella, no se queda con el de la partida de antes
 /* Al cambiar el ensanchado las copias guardadas de la camara ($418/$41A, $41C/$41E: el juego dibuja el fondo con la del paso anterior) se pasan al tamano nuevo, si eran coherentes con el anterior (con su pareja oculta): si no, el primer paso tras el cambio dibujaba el fondo con la camara ensanchada y se veia la zona equivocada unos fotogramas */
 static void cam_convert_saved(int odx, int ody, int dx, int dy)
 {
@@ -951,8 +952,44 @@ int host_lact_obj(uint32_t a0)          /* $4712, solo en la prueba GODS_PARITY 
 }
 int host_occ_skip(int rx, int ry) { static int a = 99999, b, c, d; if (a == 99999) { const char *e = getenv("GODS_OCCWIN"); a = -64; b = 352; c = -64; d = 224; if (e) sscanf(e, "%d,%d,%d,%d", &a, &b, &c, &d); } return rx < a || rx >= b || ry < c || ry >= d; }          /* posicion respecto a la camara oculta fuera de la ventana original (la rejilla de ocupacion solo la cubre a ella) */
 int host_occ_grid_out(int rx, int ry) { return rx < -160 || rx >= 480 || ry < -64 || ry >= 256; }          /* posicion (respecto a la camara oculta) fuera de la rejilla de ocupacion $52A: 20 columnas de 32 px desde -160 y 20 filas de 16 px desde -64 ($AD0E). El relleno de caminos ($A9E6) desde ahi escribiria fuera; dentro (aunque sea fuera de la pantalla original, p. ej. el ladron en la plataforma de la puerta) se hace como en el original */
+/* Palancas de clase 3 de los tipos 24 y 25 (subida / bajada). Los niveles las ponen en los mundos 1, 2 (22 en la parte a, seis de ellas junto a las puertas del pasillo; 16 en la b) y 4 (una), pero el banco de sprites de objetos
+ * de los mundos 2 y 4 de ST tiene en los sprites 194 y 195 (tipo + 170) la copa dorada (mundo 2) o una gema (mundo 4): salian copas y gemas "volando" pegadas a la pared que no se pueden coger (clase 3).
+ * En el mundo 1 de ST y en la version de Amiga (mapas completos) son la placa con la palanca. Los dos graficos estan en la hoja comun de objetos del disco (cobj1.pi1, fila 16, columnas de 16 px 4 y 5):
+ * se sacan de ahi al arrancar y, si el nivel tiene objetos de tipo 24 o 25 y el sprite 194 de su banco no es la palanca, las entradas 194 y 195 de la tabla de sprites ($10E6: 8 bytes, +4 = grafico)
+ * se apuntan a una copia en LEVER_GFX (RAM del anfitrion, por encima del primer MB: al cargar una partida se borra y se vuelve a escribir). Las demas entradas (la copa que se recoge, tipo 28) no se tocan. */
+#define LEVER_GFX 0x3E0000u
+static uint8_t lever_bits[2][15 * 8]; static int lever_ok = -1;
+static int lever_load(void)
+{
+    if (lever_ok >= 0) return lever_ok;
+    extern size_t skin_st_file(const char *name, uint8_t *out, size_t max);
+    static uint8_t pi1[32034 + 512]; int nz = 0;
+    lever_ok = 0;
+    if (skin_st_file("cobj1.pi1", pi1, sizeof pi1) < 32034) return 0;
+    for (int k = 0; k < 2; k++) for (int r = 0; r < 15; r++) { memcpy(lever_bits[k] + r * 8, pi1 + 34 + (16 + r) * 160 + (4 + k) * 8, 8); for (int b = 0; b < 8; b++) nz |= lever_bits[k][r * 8 + b]; }
+    lever_ok = nz != 0;
+    return lever_ok;
+}
+void host_levers_fix(void)
+{
+    static int off = -1; if (off < 0) off = getenv("GODS_NOLEVERFIX") != NULL; if (off) return;          /* prueba: como el ST original (copas) */
+    uint32_t tb = rd32(0x10E6U) & 0xFFFFFFu;
+    if (tb < 0x400 || tb + 196 * 8 > 0x100000u) return;
+    if (rd32(tb + 194 * 8 + 4) != LEVER_GFX) {
+        int any = 0;
+        for (int i = 0; i < 200 && !any; i++) { uint16_t ty = (uint16_t)rd16(0x1AF62U + (uint32_t)i * 8 + 4); any = ty == 24 || ty == 25; }
+        if (!any || !lever_load()) return;
+        uint32_t p = rd32(tb + 194 * 8 + 4) & 0xFFFFFFu; int same = p + sizeof lever_bits[0] <= 0x100000u;
+        for (unsigned b = 0; same && b < sizeof lever_bits[0]; b++) same = rd8(p + b) == lever_bits[0][b];
+        if (same) return;                                                   /* banco con la palanca (mundo 1) */
+        wr32(tb + 194 * 8 + 4, LEVER_GFX); wr32(tb + 195 * 8 + 4, LEVER_GFX + 0x80);
+        if (getenv("GODS_LEVERLOG")) fprintf(stderr, "[f%llu] palancas: sprites 194/195 del mundo %d -> grafico de la palanca (antes %06X)%c", (unsigned long long)frame_count, (int16_t)rd16(0x352), p, 10);
+    }
+    memcpy(ram + LEVER_GFX, lever_bits[0], sizeof lever_bits[0]); memcpy(ram + LEVER_GFX + 0x80, lever_bits[1], sizeof lever_bits[1]);          /* tras cargar una partida (se borra lo de encima del primer MB) */
+}
 uint32_t host_loop_tick(void)
 {
+    host_levers_fix();
     if (frame_count > last_loop_frame + 400) { host_track_reset = 1; lact_valid = 0; }          /* hueco muy largo (del titulo al nivel); la muerte y reaparicion dura ~70 VBL y no cuenta */
     /* primer paso del bucle de nivel tras un hueco largo (marcador de fin de nivel, reaparicion, tienda): sin esto el heroe (si el mando sigue pulsado) y la camara daban un paso de 4 px nada mas
      * desaparecer el marcador. Se anula el mando durante ese paso y la camara se queda donde estaba (scene_pin_cam, solo si el nuevo valor esta a menos de 8 px) */

@@ -45,6 +45,12 @@ static size_t load_file(const uint8_t *d, size_t dl, const char *name, uint8_t *
     return gods_depack(d + (size_t)lba * 512, (size_t)cnt * 512, out, max);
 }
 
+size_t skin_st_file(const char *name, uint8_t *out, size_t max)          /* fichero del disco de ST por nombre (GO2 y luego GO1), desempaquetado; 0 si no esta */
+{
+    for (int n = 1; n >= 0; n--) { uint32_t s = 0; const uint8_t *d = tos_disk(n, &s); size_t r = d ? load_file(d, s, name, out, max) : 0; if (r) return r; }
+    return 0;
+}
+
 static void decode_cell(const uint8_t *pi1, int id, uint8_t *out)
 {
     int row = (id - 1) / 10, col = (id - 1) % 10;

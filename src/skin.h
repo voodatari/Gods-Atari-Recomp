@@ -2,6 +2,7 @@
 #ifndef SKIN_H
 #define SKIN_H
 #include <stdint.h>
+#include <stddef.h>
 extern int skin_mode;                                       /* piel de los tiles (0 = Atari, el juego; i = la i-esima de skin_name) */
 extern int skin_map;                                        /* mapa que se dibuja: 0 = el de la piel de los tiles, i + 1 = el de la piel i (1 = el del Atari); la logica usa siempre el del Atari */
 extern int skin_rgb_test;                                   /* prueba: los tiles indexados pasan por el plano de 24 bits con una paleta de prueba (sepia) */
@@ -18,5 +19,6 @@ int skin_wide_begin(int cx, int cy, int ncols, int nrows, unsigned *gen);
 int skin_wide_cell(int col, int row, int *tile);
 const uint8_t *skin_wide_idx(int id);                       /* 32 x 16 indices del tile de la piel */
 const uint32_t *skin_wide_rgb(int id);                      /* 32 x 16 ARGB */
+size_t skin_st_file(const char *name, uint8_t *out, size_t max);          /* fichero del disco de ST por nombre, desempaquetado (0 si no esta) */
 const char *skin_status(void);                              /* texto de error o ""; para el menu */
 #endif
