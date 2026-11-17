@@ -1,6 +1,7 @@
 /* generado por port/gen/gen.py: no editar */
 #include "cpu.h"
 #include "e.h"
+extern uint32_t host_shot_x(uint32_t), host_shot_y(uint32_t), host_shot_lim(uint32_t, uint32_t);
 extern uint8_t host_peek952(uint32_t, int);
 extern void host_grid_chk(uint32_t, uint32_t);
 extern int host_att_dx, host_att_dy;
@@ -9566,7 +9567,7 @@ L_004692: ;
 L_004712: ;
     ITR(0x4712U, 12);
     { /* 004712 004712 tst.w src=None dst=EA(d16 r=0 d=6 v=0) */
-        { uint32_t t = rd16((a0 + 0x6U));
+        { uint32_t t = rd16((a0 + 0x6U)); { extern int host_lact_obj(uint32_t); if (t && !host_lact_obj(a0)) t = 0; }
         FLAGS_LOGIC(t, 0xFFFFU, 0x8000U);
         }
     }
@@ -11325,7 +11326,7 @@ L_004692: ;
 L_004712: ;
     ITR(0x4712U, 12);
     { /* 004712 004712 tst.w src=None dst=EA(d16 r=0 d=6 v=0) */
-        { uint32_t t = rd16((a0 + 0x6U));
+        { uint32_t t = rd16((a0 + 0x6U)); { extern int host_lact_obj(uint32_t); if (t && !host_lact_obj(a0)) t = 0; }
         FLAGS_LOGIC(t, 0xFFFFU, 0x8000U);
         }
     }
@@ -13668,7 +13669,7 @@ L_004692: ;
 L_004712: ;
     ITR(0x4712U, 12);
     { /* 004712 004712 tst.w src=None dst=EA(d16 r=0 d=6 v=0) */
-        { uint32_t t = rd16((a0 + 0x6U));
+        { uint32_t t = rd16((a0 + 0x6U)); { extern int host_lact_obj(uint32_t); if (t && !host_lact_obj(a0)) t = 0; }
         FLAGS_LOGIC(t, 0xFFFFU, 0x8000U);
         }
     }
@@ -15315,7 +15316,7 @@ L_004692: ;
 L_004712: ;
     ITR(0x4712U, 12);
     { /* 004712 004712 tst.w src=None dst=EA(d16 r=0 d=6 v=0) */
-        { uint32_t t = rd16((a0 + 0x6U));
+        { uint32_t t = rd16((a0 + 0x6U)); { extern int host_lact_obj(uint32_t); if (t && !host_lact_obj(a0)) t = 0; }
         FLAGS_LOGIC(t, 0xFFFFU, 0x8000U);
         }
     }
@@ -17040,7 +17041,7 @@ L_004692: ;
 L_004712: ;
     ITR(0x4712U, 12);
     { /* 004712 004712 tst.w src=None dst=EA(d16 r=0 d=6 v=0) */
-        { uint32_t t = rd16((a0 + 0x6U));
+        { uint32_t t = rd16((a0 + 0x6U)); { extern int host_lact_obj(uint32_t); if (t && !host_lact_obj(a0)) t = 0; }
         FLAGS_LOGIC(t, 0xFFFFU, 0x8000U);
         }
     }
@@ -23597,7 +23598,7 @@ L_0074F4: ;
     ITR(0x74F4U, 8);
     { /* 0074F4 0074f4 cmpi.w src=EA(imm r=0 d=0 v=ff90) dst=EA(dn r=0 d=0 v=0) */
         { uint32_t t1 = 0xFF90U;
-        uint32_t t2 = (d0 & 0xFFFF);
+        uint32_t t2 = host_shot_x(d0);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         FLAGS_SUB(t1, t2, t3, 0xFFFFU, 0x8000U, 0);
         }
@@ -37176,6 +37177,7 @@ L_00D732: ;
     }
 L_00D736: ;
     ITR(0xD736U, 4);
+    { extern int host_hit_skip(uint32_t, uint32_t); if (host_hit_skip(d0, d1)) { BUDGET_CHECK(0xD6F8U); goto L_00D6F8; } }
     { /* 00D736 00d736 addq.w src=EA(imm r=0 d=0 v=4) dst=EA(dn r=0 d=0 v=0) */
         { uint32_t t1 = 0x4U;
         uint32_t t2 = (d0 & 0xFFFF);
@@ -65155,6 +65157,7 @@ L_01A38A: ;
         }
     }
 L_01A38C: ;
+    { extern void host_obj_new(uint32_t, uint32_t); host_obj_new(a5, d6); }
     ITR(0x1A38CU, 4);
     { /* 01A38C 01a38c tst.w src=None dst=EA(dn r=6 d=0 v=0) */
         { uint32_t t = (d6 & 0xFFFF);

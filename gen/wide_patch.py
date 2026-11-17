@@ -399,3 +399,62 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
         if 'extern uint8_t host_peek952' not in t[:3000]: t = t.replace('#include "e.h"', '#include "e.h"' + LF + 'extern uint8_t host_peek952(uint32_t, int);', 1)
         open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(npk, 'lecturas de casillas de $952A con host_peek952')
+
+# Opcion "disparos como en la ventana original" (host_shots_orig): los limites con los que el bucle de disparos del heroe ($7338) borra un disparo ($74F4 / $7508 / $751C / $7530: -112 / 400 / -72 / 232
+# respecto a la camara) se comparan con la posicion respecto a la camara OCULTA y con los valores originales. Sin la opcion, como hasta ahora: respecto a la visible y con 400 / 232 ensanchados (wide_sites.h).
+nshot = 0
+SHOT = {'0074F4': ('d0', None), '007508': ('d0', '0x190U'), '00751C': ('d1', None), '007530': ('d1', '0xE8U')}
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    for ad, (rg, orig) in SHOT.items():
+        for m in list(re.finditer(r'/\* %s [0-9a-f]+ cmpi\.w [^\n]*\*/\n        \{ uint32_t t1 = ([^;]+);\n        uint32_t t2 = \(%s & 0xFFFF\);' % (ad, rg), t))[::-1]:
+            t1 = m.group(1)
+            if orig: t1 = 'host_shot_lim(%s, %s)' % (t1, orig)
+            seg = m.group(0)
+            seg = seg.replace('uint32_t t1 = %s;' % m.group(1), 'uint32_t t1 = %s;' % t1).replace('uint32_t t2 = (%s & 0xFFFF);' % rg, 'uint32_t t2 = host_shot_%s(%s);' % ('x' if rg == 'd0' else 'y', rg))
+            t = t[:m.start()] + seg + t[m.end():]; nshot += 1
+    if t != t0:
+        if 'extern uint32_t host_shot_x' not in t[:3000]: t = t.replace('#include "e.h"', '#include "e.h"' + LF + 'extern uint32_t host_shot_x(uint32_t), host_shot_y(uint32_t), host_shot_lim(uint32_t, uint32_t);', 1)
+        open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(nshot, 'limites de los disparos del heroe con la opcion de la ventana original')
+
+# Con la misma opcion, la prueba de impacto ($D716: anota el rectangulo de un proyectil, del heroe o de un cuerpo en la rejilla de impactos) descarta los rectangulos que en la ventana original quedarian fuera
+# de su rejilla (recorte de $D742-$D7A2 hecho con la posicion respecto a la camara OCULTA): en 1x un disparo a la izquierda del borde no alcanza a nadie; con el area ampliada si (la rejilla cubre toda la pantalla ancha).
+nhit = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    key = 'L_00D736: ;' + LF + '    ITR(0xD736U, 4);' + LF
+    k = t.find(key)
+    if k >= 0 and 'host_hit_skip' not in t[k:k + 400] and 'L_00D6F8: ;' in t:
+        ins = '    { extern int host_hit_skip(uint32_t, uint32_t); if (host_hit_skip(d0, d1)) { BUDGET_CHECK(0xD6F8U); goto L_00D6F8; } }' + LF
+        t = t[:k + len(key)] + ins + t[k + len(key):]; nhit += 1
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(nhit, 'recortes de la prueba de impacto con la opcion de la ventana original')
+
+# Solo en la prueba de paridad (GODS_PARITY, no es una opcion del menu): la actualizacion de los objetos de la tabla $1AF62 ($4702: solo los que tienen la marca 6(a0) de la activacion $43B2) se limita a los que estan
+# en la caja de activacion de la camara ORIGINAL (host_lact_obj). Asi la partida ampliada es identica a la de 1x y se pueden comparar fotograma a fotograma; en juego normal los objetos de los margenes se animan.
+nlo = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    key = 'L_004712: ;' + LF + '    ITR(0x4712U, 12);' + LF + '    { /* 004712 004712 tst.w src=None dst=EA(d16 r=0 d=6 v=0) */' + LF + '        { uint32_t t = rd16((a0 + 0x6U));'
+    k = 0
+    while True:
+        k = t.find(key, k)
+        if k < 0: break
+        ins = ' { extern int host_lact_obj(uint32_t); if (t && !host_lact_obj(a0)) t = 0; }'
+        if 'host_lact_obj' not in t[k:k + len(key) + 120]: t = t[:k + len(key)] + ins + t[k + len(key):]; nlo += 1
+        k += len(key) + len(ins)
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(nlo, 'actualizaciones de objetos limitadas a la ventana original con la opcion ($4712)')
+
+# Objetos que el juego crea entre dos recorridos de activacion: $1A370 busca una casilla libre de la tabla $1AF62 (la usan $84D8, llave u objeto que suelta un enemigo, y otros); en $1A38C (d6 >= 0: hay casilla)
+# se avisa a host_obj_new para que el mapa de activos de la camara original (lact) tome la marca que le pone el juego en vez de la del ultimo recorrido (ver host_lscan en hostfns.c).
+nnew = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    key = 'L_01A38C: ;' + LF
+    k = t.find(key)
+    if k >= 0 and 'host_obj_new' not in t[k:k + 300]:
+        t = t[:k + len(key)] + '    { extern void host_obj_new(uint32_t, uint32_t); host_obj_new(a5, d6); }' + LF + t[k + len(key):]; nnew += 1
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(nnew, 'avisos de objeto nuevo en $1A370')

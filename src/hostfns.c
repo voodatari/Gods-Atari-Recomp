@@ -185,6 +185,7 @@ int host_cheat_lives, host_cheat_energy, host_cheat_money;
 static uint64_t last_loop_frame, cam_set_frame;
 int host_level_running(void) { return frame_count < last_loop_frame + 4; }
 int host_offlevel(void) { return last_loop_frame == 0; }                                  /* solo hasta el primer paso de nivel (menu y carga del primer nivel): los fundidos largos de machine.c; la tienda y el resto no */                    /* cam_set_frame: ultima colocacion de la camara en otro sitio (puerta, nivel) */
+void host_lact_rebuild_req(void);
 int host_track_reset;                                    /* la carga de una partida y los huecos largos del bucle de nivel (nivel nuevo, tienda) lo ponen a 1: reinicia el seguimiento de reapariciones */
 void host_apply_cheats(void)
 {
@@ -202,6 +203,21 @@ void host_apply_cheats(void)
  * La camara del juego (zona muerta y topes) no se toca: ver "Camara original oculta" mas abajo; sus sitios son de eje 8 (se quedan en su valor original). */
 #include "wide_sites.h"
 int host_wide_freeze, host_post_score; int host_wide, host_vw = 427, host_vh = 192, host_pvw = 427, host_pvh = 192;
+int host_shots_orig;                                               /* opcion: los disparos del heroe ($7338) se borran donde lo harian en la ventana original (limites respecto a la camara oculta, ver gen/wide_patch.py) */
+static int shots_orig(void) { static int ev = -1; if (ev < 0) { ev = getenv("GODS_SHOTSORIG") != NULL || getenv("GODS_PARITY") != NULL; if (ev) host_shots_orig = 1; } return host_shots_orig; }          /* prueba sin menu: GODS_SHOTSORIG (o GODS_PARITY) */
+uint32_t host_shot_x(uint32_t d0) { extern int host_wide; return (host_wide && shots_orig() ? d0 + rd16(0x4D6U) - rd16(0x3FFF20U) : d0) & 0xFFFF; }
+uint32_t host_shot_y(uint32_t d1) { extern int host_wide; return (host_wide && shots_orig() ? d1 + rd16(0x4D8U) - rd16(0x3FFF22U) : d1) & 0xFFFF; }
+uint32_t host_shot_lim(uint32_t cur, uint32_t orig) { extern int host_wide; return host_wide && shots_orig() ? orig : cur; }
+int host_hit_skip(uint32_t d0, uint32_t d1)          /* $D736 (opcion host_shots_orig): 1 si el rectangulo (d0, d1 respecto a la camara visible; ancho $51A, alto $51C) queda fuera de la rejilla de la ventana original */
+{
+    extern int host_wide;
+    if (!host_wide || !shots_orig()) return 0;
+    int x0 = ((int16_t)d0 + (int16_t)rd16(0x4D6U) - (int16_t)rd16(0x3FFF20U) + 4) & ~7, y0 = ((int16_t)d1 + (int16_t)rd16(0x4D8U) - (int16_t)rd16(0x3FFF22U) + 4) & ~7;
+    int w = (int16_t)rd16(0x51AU), h = (int16_t)rd16(0x51CU);
+    if (y0 <= -16) { if (h + y0 + 16 <= 0) return 1; } else if (y0 + h >= 0xD0 && 0xD0 - y0 <= 0) return 1;
+    if (x0 <= -16) { if (w + x0 + 16 <= 0) return 1; } else if (x0 >= 0x150) return 1;
+    return 0;
+}
 int host_smooth_turn;                                              /* opcion: los enemigos que andan se dan la vuelta sin la pausa extra (ver gen/wide_patch.py, TURN) */
 void host_enemy_turn(uint32_t a5, int nd) { if (host_smooth_turn && rd16(a5 + 10) != (uint16_t)nd) wr16(a5 + 6, 0); }
 int host_force_raster, host_after_score;                 /* host_after_score: acaba de terminar la pantalla de puntuacion y el juego aun no ha vuelto al bucle (el presentador mantiene la ultima imagen) */                                  /* opcion: raster de colores siempre activo en los mapas que lo tienen ($36A > 0), sin esperar a la casilla "raster si" */
@@ -680,7 +696,7 @@ uint32_t host_flip_hook(void)
     amsnd_set_world(rd16(0x352), rd16(0x3D8));
     if (in_game_ctx() && !rd16(0x508) && !getenv("GODS_NORASTERFIX")) {                  /* raster de colores de las ventanas: lo activa/desactiva el heroe al pasar por casillas de aviso ($1A094 pone $3DA = 1, $1A0A0 lo pone a 0; al caer por el pozo se apaga) y el juego no lo restaura al reaparecer en el punto de control: quedaba apagado hasta recargar. Se guarda su valor al fijarse el punto de control ($420/$422) y se devuelve al reaparecer (salto grande del heroe) */
         static uint16_t lcx, lcy; static int cp_flag = -1, have_h; static int lhx, lhy;
-        { static uint16_t sig = 0xFFFF; uint16_t ns = (uint16_t)(rd16(0x352) * 16 + rd16(0x3E4)); if (ns != sig) { sig = ns; host_track_reset = 1; } }          /* otro mundo o parte */
+        { static uint16_t sig = 0xFFFF; uint16_t ns = (uint16_t)(rd16(0x352) * 16 + rd16(0x3E4)); if (ns != sig) { sig = ns; host_track_reset = 1; host_lact_rebuild_req(); } }          /* otro mundo o parte */
         if (host_track_reset) { if (getenv("GODS_RASTERLOG")) fprintf(stderr, "[f%llu] seguimiento de reapariciones reiniciado%c", (unsigned long long)frame_count, 10); host_track_reset = 0; cp_flag = -1; have_h = 0; }                 /* partida cargada o nivel nuevo: la posicion del heroe salta, pero no es una reaparicion */
         uint16_t cx = rd16(0x420), cy = rd16(0x422);
         int hx = (int16_t)rd16(0x35E), hy = (int16_t)rd16(0x360), resp = have_h && (abs(hx - lhx) > 96 || abs(hy - lhy) > 96);
@@ -854,8 +870,11 @@ void host_grid_chk(uint32_t a, uint32_t site)
  * [camara & ~31 - 64, + 384] x [camara & ~15 - 48, + 240] (camara = $4D6/$4D8) y solo se ejecuta cuando la camara se ha movido 32 px en vertical o esta alineada a 32 en horizontal. Con el area ampliada
  * esa camara es la VISIBLE (distinta de la original y alineada de otra forma), asi que se activaban otros objetos y en otros momentos: las listas de objetos a la vista ($14C6) y la IA de los enemigos
  * (volador del mundo 2) divergian del 1x. host_lscan repite la rutina con la camara oculta ($3FFF20/22) y guarda su propio mapa de activos (lact); los anotadores de la lista ($4856, $5128) solo
- * anotan los que estan activos ahi. El dibujo sigue usando los activos de la visible. Se llama en las llamadas de fuera ($3FCA, $3C54...). */
-static uint8_t lact[200]; static int lact_valid; static uint16_t l428; static int ldce;
+ * anotan los que estan activos ahi. El dibujo sigue usando los activos de la visible. Se llama en las llamadas de fuera ($3FCA, $3C54...).
+ * Los objetos que el juego CREA entre dos recorridos (llave u objeto que suelta un enemigo: $84D8 busca casilla libre con $1A370 y pone la marca a 1) estan activos en 1x desde ese momento hasta el
+ * siguiente recorrido; lact los daba por inactivos (la casilla estaba libre en el ultimo recorrido) y con la camara quieta no se recalculaba: el ladron del 2-1 no veia la llave que acababa de caer y
+ * se iba a por el heroe. Para esas casillas (libres en el ultimo recorrido o asignadas despues por $1A370: lfree / lnew) vale la marca que puso el juego. */
+static uint8_t lact[200], lbox[200], lfree[200], lnew[200]; static int lact_valid; static uint16_t l428; static int ldce;
 void host_lscan(int entry)
 {
     extern int host_wide;
@@ -873,11 +892,15 @@ void host_lscan(int entry)
     for (int i = 0; i < 200; i++) {
         uint32_t a = 0x1AF62U + (uint32_t)i * 8;
         int x = (int16_t)rd16(a), y = (int16_t)rd16(a + 2);
-        lact[i] = !((int16_t)rd16(a + 4) < 0) && x >= x0 && x <= x1 && y >= y0 && y <= y1;
+        lbox[i] = x >= x0 && x <= x1 && y >= y0 && y <= y1;
+        lfree[i] = (int16_t)rd16(a + 4) < 0; lnew[i] = 0;
+        lact[i] = !lfree[i] && lbox[i];
     }
     lact_valid = 1;
     if (getenv("GODS_LSCANLOG")) fprintf(stderr, "[f%llu] lscan entry=%X cam=%d,%d vis=%d,%d lact[120]=%d lact[58]=%d reset=%d%c", (unsigned long long)frame_count, entry, camx, camy, (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), lact[120], lact[58], host_track_reset, 10);
 }
+void host_obj_new(uint32_t a5, uint32_t d6) { uint32_t idx = (a5 - 0x1AF62U) >> 3; if (!((int16_t)d6 < 0) && a5 >= 0x1AF62U && idx < 200) lnew[idx] = 1; }          /* $1A38C: $1A370 ha dado la casilla a5 para un objeto nuevo */
+void host_lact_rebuild_req(void) { lact_valid = 0; }          /* mundo o parte nueva: el mapa de antes no vale (se rehace en el siguiente recorrido) */
 void host_lact_rebuild(void)
 {
     extern int host_wide;
@@ -914,13 +937,23 @@ int host_lact_ok(uint32_t a0, int rx, int ry)          /* el anotador de la list
 {
     uint32_t idx = (a0 - 0x1AF62U) >> 3;
     if (!lact_valid || a0 < 0x1AF62U || idx >= 200) return !(rx < -64 || rx >= 352 || ry < -64 || ry >= 224);
+    if (lfree[idx] || lnew[idx]) return rd16(a0 + 6U) != 0;          /* creado despues del ultimo recorrido: la marca que le puso el juego (en 1x, igual hasta el siguiente) */
     return lact[idx];
+}
+int host_lact_obj(uint32_t a0)          /* $4712, solo en la prueba GODS_PARITY (todo como en 1x, sin animar nada fuera de la ventana original): 1 si el objeto $a0 se actualiza (caja de activacion de la camara original) */
+{
+    extern int host_wide; uint32_t idx = (a0 - 0x1AF62U) >> 3;
+    static int par = -1; if (par < 0) par = getenv("GODS_PARITY") != NULL;
+    if (!host_wide || !par || a0 < 0x1AF62U || idx >= 200) return 1;
+    if (lact_valid) return lfree[idx] || lnew[idx] || lbox[idx];
+    int camx = (int16_t)rd16(0x3FFF20U), camy = (int16_t)rd16(0x3FFF22U), x = (int16_t)rd16(a0), y = (int16_t)rd16(a0 + 2);          /* aun sin mapa (nivel recien empezado): la caja con la camara original de ahora */
+    return x >= (camx & ~31) - 64 && x <= (camx & ~31) + 384 && y >= (camy & ~15) - 48 && y <= (camy & ~15) + 240;
 }
 int host_occ_skip(int rx, int ry) { static int a = 99999, b, c, d; if (a == 99999) { const char *e = getenv("GODS_OCCWIN"); a = -64; b = 352; c = -64; d = 224; if (e) sscanf(e, "%d,%d,%d,%d", &a, &b, &c, &d); } return rx < a || rx >= b || ry < c || ry >= d; }          /* posicion respecto a la camara oculta fuera de la ventana original (la rejilla de ocupacion solo la cubre a ella) */
 int host_occ_grid_out(int rx, int ry) { return rx < -160 || rx >= 480 || ry < -64 || ry >= 256; }          /* posicion (respecto a la camara oculta) fuera de la rejilla de ocupacion $52A: 20 columnas de 32 px desde -160 y 20 filas de 16 px desde -64 ($AD0E). El relleno de caminos ($A9E6) desde ahi escribiria fuera; dentro (aunque sea fuera de la pantalla original, p. ej. el ladron en la plataforma de la puerta) se hace como en el original */
 uint32_t host_loop_tick(void)
 {
-    if (frame_count > last_loop_frame + 400) host_track_reset = 1;                   /* hueco muy largo (del titulo al nivel); la muerte y reaparicion dura ~70 VBL y no cuenta */
+    if (frame_count > last_loop_frame + 400) { host_track_reset = 1; lact_valid = 0; }          /* hueco muy largo (del titulo al nivel); la muerte y reaparicion dura ~70 VBL y no cuenta */
     /* primer paso del bucle de nivel tras un hueco largo (marcador de fin de nivel, reaparicion, tienda): sin esto el heroe (si el mando sigue pulsado) y la camara daban un paso de 4 px nada mas
      * desaparecer el marcador. Se anula el mando durante ese paso y la camara se queda donde estaba (scene_pin_cam, solo si el nuevo valor esta a menos de 8 px) */
     if (last_loop_frame && frame_count > last_loop_frame + 60 && !getenv("GODS_NOJOYBLOCK")) { host_joy_block_until = frame_count + 4; machine_set_joy(0); wr8(0x3A4, 0); wr8(0x1E5CF, 0); scene_pin_cam(); }

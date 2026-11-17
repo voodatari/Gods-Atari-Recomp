@@ -1,6 +1,7 @@
 /* generado por port/gen/gen.py: no editar */
 #include "cpu.h"
 #include "e.h"
+extern uint32_t host_shot_x(uint32_t), host_shot_y(uint32_t), host_shot_lim(uint32_t, uint32_t);
 extern void host_grid_chk(uint32_t, uint32_t);
 extern void host_cam_enter(void), host_cam_leave(void), host_cam_set(int, uint32_t);
 extern int host_att_dx, host_att_dy;
@@ -9625,7 +9626,7 @@ L_004692: ;
 L_004712: ;
     ITR(0x4712U, 12);
     { /* 004712 004712 tst.w src=None dst=EA(d16 r=0 d=6 v=0) */
-        { uint32_t t = rd16((a0 + 0x6U));
+        { uint32_t t = rd16((a0 + 0x6U)); { extern int host_lact_obj(uint32_t); if (t && !host_lact_obj(a0)) t = 0; }
         FLAGS_LOGIC(t, 0xFFFFU, 0x8000U);
         }
     }
@@ -11278,7 +11279,7 @@ L_004692: ;
 L_004712: ;
     ITR(0x4712U, 12);
     { /* 004712 004712 tst.w src=None dst=EA(d16 r=0 d=6 v=0) */
-        { uint32_t t = rd16((a0 + 0x6U));
+        { uint32_t t = rd16((a0 + 0x6U)); { extern int host_lact_obj(uint32_t); if (t && !host_lact_obj(a0)) t = 0; }
         FLAGS_LOGIC(t, 0xFFFFU, 0x8000U);
         }
     }
@@ -13823,7 +13824,7 @@ L_004692: ;
 L_004712: ;
     ITR(0x4712U, 12);
     { /* 004712 004712 tst.w src=None dst=EA(d16 r=0 d=6 v=0) */
-        { uint32_t t = rd16((a0 + 0x6U));
+        { uint32_t t = rd16((a0 + 0x6U)); { extern int host_lact_obj(uint32_t); if (t && !host_lact_obj(a0)) t = 0; }
         FLAGS_LOGIC(t, 0xFFFFU, 0x8000U);
         }
     }
@@ -16019,7 +16020,7 @@ L_004692: ;
 L_004712: ;
     ITR(0x4712U, 12);
     { /* 004712 004712 tst.w src=None dst=EA(d16 r=0 d=6 v=0) */
-        { uint32_t t = rd16((a0 + 0x6U));
+        { uint32_t t = rd16((a0 + 0x6U)); { extern int host_lact_obj(uint32_t); if (t && !host_lact_obj(a0)) t = 0; }
         FLAGS_LOGIC(t, 0xFFFFU, 0x8000U);
         }
     }
@@ -17639,7 +17640,7 @@ L_004692: ;
 L_004712: ;
     ITR(0x4712U, 12);
     { /* 004712 004712 tst.w src=None dst=EA(d16 r=0 d=6 v=0) */
-        { uint32_t t = rd16((a0 + 0x6U));
+        { uint32_t t = rd16((a0 + 0x6U)); { extern int host_lact_obj(uint32_t); if (t && !host_lact_obj(a0)) t = 0; }
         FLAGS_LOGIC(t, 0xFFFFU, 0x8000U);
         }
     }
@@ -24007,7 +24008,7 @@ L_00751C: ;
     ITR(0x751CU, 8);
     { /* 00751C 00751c cmpi.w src=EA(imm r=0 d=0 v=ffb8) dst=EA(dn r=1 d=0 v=0) */
         { uint32_t t1 = 0xFFB8U;
-        uint32_t t2 = (d1 & 0xFFFF);
+        uint32_t t2 = host_shot_y(d1);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         FLAGS_SUB(t1, t2, t3, 0xFFFFU, 0x8000U, 0);
         }

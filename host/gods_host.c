@@ -36,7 +36,7 @@ static int fullscreen = 0, overlay_on = 0, menu_open_flag = 0;
 static char menu_drawn_sig[600] = "";
 #define MAXS 4
 static int sound_on = 1, cpu_original = 0, smooth_audio = 1, smooth_video = 1, smooth_S = 3;
-extern int host_smooth_turn;
+extern int host_smooth_turn, host_shots_orig;
 static int opt_wide; static double opt_zoom = 1.0;       /* zoom: 1 = el area ampliada normal; hasta 3 se aleja la camara (la ventana logica del juego crece) */                                      /* opcion "area de juego ampliada (16:9)"; host_wide (hostfns.c) es la efectiva: necesita el movimiento suave y OpenGL */
 int widegl_init(void);
 int widegl_max_tex(void);
@@ -91,7 +91,7 @@ static void load_options(void)
     cpu_original = cfg_bool("cpu_original", 0); machine_cpu_original = cpu_original;
     smooth_audio = cfg_bool("smooth_audio", 1); audio_lowpass = smooth_audio;
     opt_zoom = cfg_num("wide_zoom", 1.0); if (opt_zoom < 1.0) opt_zoom = 1.0; if (opt_zoom > 3.0) opt_zoom = 3.0; if (getenv("GODS_ZOOMOPT")) opt_zoom = atof(getenv("GODS_ZOOMOPT"));
-    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 0); host_smooth_turn = cfg_bool("smooth_turn", 0); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = 1; scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
+    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 0); host_smooth_turn = cfg_bool("smooth_turn", 0); host_shots_orig = cfg_bool("shots_original", 0); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = 1; scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
     if (!sound_set) sound_set = (int)cfg_num("sound_set", 0);
     amiga_filter = (int)cfg_num("amiga_filter", 0);
     amsnd_poly = cfg_bool("amiga_16_channels", 1);
@@ -138,7 +138,7 @@ static void save_options(void)
     cfg_set_num("volume", master_volume);
     cfg_set_bool("cpu_original", cpu_original);
     cfg_set_bool("smooth_audio", smooth_audio);
-    cfg_set_bool("wide_16_9", opt_wide); cfg_set_num("wide_zoom", opt_zoom); cfg_set_bool("smooth_vertical", scene_smooth_vert); cfg_set_bool("smooth_turn", host_smooth_turn); cfg_set_bool("fixed_delay", scene_fixed_delay); cfg_set_bool("smooth_video", smooth_video); cfg_set_num("smooth_scale", smooth_S);
+    cfg_set_bool("wide_16_9", opt_wide); cfg_set_num("wide_zoom", opt_zoom); cfg_set_bool("smooth_vertical", scene_smooth_vert); cfg_set_bool("smooth_turn", host_smooth_turn); cfg_set_bool("shots_original", host_shots_orig); cfg_set_bool("fixed_delay", scene_fixed_delay); cfg_set_bool("smooth_video", smooth_video); cfg_set_num("smooth_scale", smooth_S);
     cfg_set_num("sound_set", sound_set);
     cfg_set_num("amiga_filter", amiga_filter);
     cfg_set_bool("amiga_16_channels", amsnd_poly);
@@ -190,6 +190,8 @@ static int skm_get(void) { return skin_map; }
 static void skm_set(int i) { skin_map = i; }
 static int g_stn(void) { return host_smooth_turn; }
 static void s_stn(int v) { host_smooth_turn = v; }
+static int g_sho(void) { return host_shots_orig; }
+static void s_sho(int v) { host_shots_orig = v; }
 static int g_svv(void) { return scene_smooth_vert; }
 static void s_svv(int v) { scene_smooth_vert = v; }
 static int g_fxd(void) { return scene_fixed_delay; }
@@ -659,6 +661,7 @@ static void menu_build(int have_gl)
     add_bool("menu.force_raster", "menu.force_raster.hint", g_fraster, s_fraster);
     add_bool("menu.smooth_vertical", "menu.smooth_vertical.hint", g_svv, s_svv);
     add_bool("menu.smooth_turn", "menu.smooth_turn.hint", g_stn, s_stn);
+    add_bool("menu.shots_orig", "menu.shots_orig.hint", g_sho, s_sho);
     add_bool("menu.fixed_delay", "menu.fixed_delay.hint", g_fxd, s_fxd);
     add_choice("menu.skin_tiles", "menu.skin_tiles.hint", sk_nch, sk_txt, sk_get, sk_set);
     menu_last_enabled(menu_cur, sub_enabled);
@@ -1262,6 +1265,9 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
         { static const char *za; static int zi; if (!za) za = getenv("GODS_ZOOMAT") ? getenv("GODS_ZOOMAT") : ""; int zf; double zz; const char *zp = za; for (int k = 0; k < zi && zp; k++) { zp = strchr(zp, ','); if (zp) zp++; } if (zp && sscanf(zp, "%d:%lf", &zf, &zz) == 2 && (long)game_frames >= zf) { opt_zoom = zz; zi++; } }          /* prueba: GODS_ZOOMAT=fotograma:zoom,... cambia el zoom a mitad de partida */
         { static long ed = -2; if (ed == -2) ed = getenv("GODS_ENDUMP") ? atol(getenv("GODS_ENDUMP")) : -1; if (ed >= 0 && game_frames == ed) { for (int i = 0; i < 0x400; i += 2) { if (i % 32 == 0) fprintf(stderr, "%c%06X:", 10, 0x44694 + i); fprintf(stderr, " %04X", (ram[0x44694 + i] << 8) | ram[0x44695 + i]); } fprintf(stderr, "%c", 10); } }          /* prueba: volcado de la zona de fichas de enemigos en ese fotograma */
         { static const char *rd; static int rinit; if (!rinit) { rinit = 1; rd = getenv("GODS_RAMDUMP"); } if (rd) { const char *q = rd; while (q) { long f; char fn[600]; if (sscanf(q, "%ld:%599[^,]", &f, fn) == 2 && game_frames == f) { FILE *o = fopen(fn, "wb"); if (o) { fwrite(ram, 1, 0x100000, o); fwrite(ram + 0x3FFF00, 1, 0x100, o); fwrite(ram + 0x300000, 1, 0x4000, o); fclose(o); } } q = strchr(q, ','); if (q) q++; } } }          /* prueba: GODS_RAMDUMP=fotograma:fichero,... vuelca el primer MB de RAM */
+        if (getenv("GODS_FLYALL")) { uint32_t fb = ((uint32_t)ram[0xF94] << 24) | ((uint32_t)ram[0xF95] << 16) | ((uint32_t)ram[0xF96] << 8) | ram[0xF97]; fb &= 0xFFFFFF; fprintf(stderr, "[F%ld]", game_frames);          /* prueba: grupos de voladores ($154A, 10 de $12) y sus enemigos ($F94 + grupo * $F0, 24 bytes) en cada fotograma */
+          for (int g = 0; g < 10; g++) { uint32_t gs = 0x154A + g * 0x12; int st = (ram[gs] << 8) | ram[gs + 1]; if (!st) continue; fprintf(stderr, " G%d:%d", g, st); if (fb && fb < 0x100000) { uint32_t ds = ((uint32_t)ram[gs + 2] << 24) | ((uint32_t)ram[gs + 3] << 16) | ((uint32_t)ram[gs + 4] << 8) | ram[gs + 5]; int n = ds < 0x100000 ? ram[ds] : 0; for (int k = 0; k < n && k < 6; k++) { uint32_t e = fb + g * 0xF0 + k * 0x18; fprintf(stderr, " [%d,%d]", (int16_t)((ram[e] << 8) | ram[e + 1]), (int16_t)((ram[e + 2] << 8) | ram[e + 3])); } } }
+          fprintf(stderr, "%c", 10); }
         if (getenv("GODS_ENALL")) { fprintf(stderr, "[f%ld] z=%.2f cam=%d,%d:", game_frames, opt_zoom, (int16_t)((ram[0x4D6] << 8) | ram[0x4D7]), (int16_t)((ram[0x4D8] << 8) | ram[0x4D9])); for (int k = 0; k < 16; k++) { const uint8_t *q = &ram[0x44694 + k * 24]; fprintf(stderr, " |"); for (int i = 0; i < 6; i++) fprintf(stderr, " %d", (int16_t)((q[i * 2] << 8) | q[i * 2 + 1])); } fprintf(stderr, "%c", 10); }          /* prueba: todas las fichas (x, y, ...) en cada fotograma */
         if (getenv("GODS_ENLOG") && (game_frames % (atoi(getenv("GODS_ENLOG")) > 0 ? atoi(getenv("GODS_ENLOG")) : 3)) == 0) { fprintf(stderr, "[f%ld] z=%.2f hero=%d,%d :", game_frames, opt_zoom, (int16_t)((ram[0x35E] << 8) | ram[0x35F]), (int16_t)((ram[0x360] << 8) | ram[0x361])); for (int i = 0; i < 24; i += 2) fprintf(stderr, " %d", (int16_t)((ram[0x44694 + i] << 8) | ram[0x44695 + i])); fprintf(stderr, "%c", 10); }          /* prueba: fichas de enemigos */
         if (host_wide_req) { host_vw = (int)lrint(427.0 * opt_zoom); host_vh = (int)lrint(192.0 * opt_zoom); }
