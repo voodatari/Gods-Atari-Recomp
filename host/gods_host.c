@@ -413,6 +413,20 @@ static void act_restore(void)
     menu_drawn_sig[0] = 0;
 }
 
+/* ---- prueba: GODS_INPUTLOG=fichero apunta (sin tocar nada mas) el mando y las teclas que llegan al juego en cada fotograma de juego desde que arranca; GODS_INPUTFILE=fichero las da de nuevo ---- */
+static long inlog_gf = -1;                                                 /* fotograma de juego que se va a ejecutar */
+static FILE *inlog_f; static int inlog_init;
+static void inlog_line(const char *fmt, int a, int b) { if (!inlog_init) { inlog_init = 1; const char *e = getenv("GODS_INPUTLOG"); if (e) inlog_f = fopen(e, "w"); } if (inlog_f) { fprintf(inlog_f, fmt, inlog_gf, a, b); fflush(inlog_f); } }
+typedef struct { long f; int a, b; char t; } InEv;
+static InEv *inf_ev; static int inf_n, inf_i, inf_init;
+static void inf_apply(long f, int *joy)
+{
+    if (!inf_init) { inf_init = 1; const char *e = getenv("GODS_INPUTFILE"); FILE *fp = e ? fopen(e, "r") : NULL; if (fp) { char l[128]; int cap = 0; while (fgets(l, sizeof l, fp)) { InEv ev; if (sscanf(l, "J %ld %d", &ev.f, &ev.a) == 2) { ev.t = 'J'; ev.b = 0; } else if (sscanf(l, "K %ld %d %d", &ev.f, &ev.a, &ev.b) == 3) ev.t = 'K'; else continue; if (inf_n == cap) { cap = cap ? cap * 2 : 1024; inf_ev = (InEv *)realloc(inf_ev, cap * sizeof *inf_ev); } inf_ev[inf_n++] = ev; } fclose(fp); host_log("entradas: %d eventos de %s", inf_n, e); } }
+    static int cur = 0;
+    while (inf_i < inf_n && inf_ev[inf_i].f <= f) { if (inf_ev[inf_i].t == 'J') cur = inf_ev[inf_i].a; else machine_key((uint8_t)inf_ev[inf_i].a, inf_ev[inf_i].b); inf_i++; }
+    if (inf_n) *joy = cur;
+}
+
 /* ---- partidas guardadas y seleccion de nivel ---- */
 #define NSLOTS 5
 static const char *slot_path(int i)
@@ -946,7 +960,7 @@ static void key_in_game(const VEvent *ev)
     int joy_bit = kbd_joy_bit(vk);
     if (joy_bit) kbd_state = down ? (kbd_state | joy_bit) : (kbd_state & ~joy_bit);
     int sc = kbd_scancode(vk);
-    if (sc && !ev->rep && !host_rec_key((uint8_t)sc, down)) machine_key((uint8_t)sc, down);          /* la tecla tambien llega al juego (contrasenas, pausa...) */
+    if (sc && !ev->rep && !host_rec_key((uint8_t)sc, down)) { inlog_gf++; inlog_line("K %ld %d %d\n", sc, down); inlog_gf--; machine_key((uint8_t)sc, down); }          /* la tecla tambien llega al juego (contrasenas, pausa...) */
 }
 
 /* tecla o boton del mando: 0 = activar / desactivar el area ampliada, 1 = acercar, 2 = alejar */
@@ -1264,6 +1278,8 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
                 { static int hl = -2; if (hl == -2) hl = getenv("GODS_HOSTLOAD") ? atoi(getenv("GODS_HOSTLOAD")) : -1; if (hl >= 0 && game_frames == hl) { int r = do_load(); host_log("prueba: do_load = %d", r); } }          { static int hs = -2, hl2 = -2; if (hs == -2) { hs = getenv("GODS_HOSTSAVE") ? atoi(getenv("GODS_HOSTSAVE")) : -1; hl2 = getenv("GODS_HOSTLOAD2") ? atoi(getenv("GODS_HOSTLOAD2")) : -1; }
             if (hs >= 0 && game_frames == hs) { int r = do_save(); host_log("prueba: do_save = %d", r); } if (hl2 >= 0 && game_frames == hl2) { int r = do_load(); host_log("prueba: do_load2 = %d", r); } }          /* prueba: cargar la ranura actual en ese fotograma */
                 script_input(joyscript, keyscript, game_frames, &j);
+                inlog_gf = game_frames; if (getenv("GODS_INPUTFILE")) inf_apply(game_frames, &j);
+                { static int lj = -1; if (j != lj) { lj = j; inlog_line("J %ld %d%.0d\n", j, 0); } }
                 { static long rs = -2, re, rp; if (rs == -2) { rs = getenv("GODS_RECSTART") ? atol(getenv("GODS_RECSTART")) : -1; re = getenv("GODS_RECSTOP") ? atol(getenv("GODS_RECSTOP")) : -1; rp = getenv("GODS_REPLAY") ? atol(getenv("GODS_REPLAY")) : -1; }   /* pruebas: grabar, parar y reproducir en esos fotogramas */
                   if (rs >= 0 && game_frames == rs) rec_toggle(); if (re >= 0 && game_frames == re) rec_toggle(); if (rp >= 0 && game_frames == rp) rec_play(); }
                 if (host_rec_filter(&j)) toast(tr("msg.rec_end"));
