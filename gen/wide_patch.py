@@ -492,12 +492,12 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
     if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(nsnd, 'ganchos de la espera a que acabe el sonido ($13B7A / $13B8A)')
 
-# Guardian del mundo 2: dibuja sus piezas con rutinas propias ($D5C0: 32 px, $D662: 16 px; graficos de la tabla $F50 = $10E6 + $1C0 entradas, x alineada a 16) que no pasaban por las
+# Guardian del mundo 2: dibuja sus piezas con rutinas propias ($D2A4: cuerpo 80 px, enganchado en $CEDE para cubrir tambien la salida por $1FAFC, $D51A: 48 px, $D5C0: 32 px, $D662: 16 px; graficos de la tabla $F50 = $10E6 + $1C0 entradas, x alineada a 16) que no pasaban por las
 # primitivas registradas: con el movimiento suave (escenas) no se veia. Ganchos como los de las primitivas (host_spr_d5c0 / host_spr_d662).
 nboss = 0
 for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
     raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
-    for key, call in (('L_00D5C0: ;' + LF, 'host_spr_d5c0'), ('L_00D662: ;' + LF, 'host_spr_d662')):
+    for key, call in (('L_00D5C0: ;' + LF, 'host_spr_d5c0'), ('L_00D662: ;' + LF, 'host_spr_d662'), ('L_00D51A: ;' + LF, 'host_spr_d51a'), ('L_00CEDE: ;' + LF, 'host_spr_d2a4')):
         k = t.find(key)
         if k >= 0 and call not in t[k:k + 200]:
             t = t[:k + len(key)] + '    { extern uint32_t ' + call + '(void); uint32_t h_ = ' + call + '(); if (h_ == 1u) { RTS(); } }' + LF + t[k + len(key):]; nboss += 1

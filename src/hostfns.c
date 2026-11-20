@@ -1063,10 +1063,22 @@ uint32_t host_spr_176d0(void) { return spr_hook(0); }
 uint32_t host_spr_19634(void) { return spr_hook(1); }
 uint32_t host_spr_17b7a(void) { return spr_hook(2); }
 uint32_t host_spr_dot(void) { return spr_hook(3); }
-/* Guardian del mundo 2 ($D5C0 32 px, $D662 16 px): sprite de la tabla $F50 (= $10E6 + $1C0 entradas) con la x alineada a 16 px; se anota como las primitivas (indice + $1C0, x alineada) */
-static uint32_t boss_spr(int kind) { uint32_t sd0 = d0, sd2 = d2; d0 = (d0 & 0xFFFF0000u) | (d0 & 0xFFF0u); d2 = (d2 & 0xFFFF0000u) | ((d2 + 0x1C0u) & 0xFFFFu); uint32_t r = spr_hook(kind); d0 = sd0; d2 = sd2; return r; }
-uint32_t host_spr_d5c0(void) { return boss_spr(0); }
-uint32_t host_spr_d662(void) { return boss_spr(2); }                                       /* $C9F0: punto de 2x2 (particulas del guardian), d0 = x, d1 = y de pantalla; a0 = su ficha en la tabla $10EE */
+/* Guardian del mundo 2: sus piezas se dibujan con rutinas propias (graficos de la tabla $F50 = $10E6 + $1C0 entradas: palabra de ancho -(w - 1), filas - 1, puntero; x alineada a 16):
+ * $D2A4 cuerpo de 80 x 64, $D51A 48 px, $D5C0 32 px, $D662 16 px. Se anotan en la escena como columnas de 16 px (scene_sprite_strip) y el juego no las pinta. */
+int scene_sprite_strip(int x, int y, int groups, int rows, uint32_t gptr, int sid, int shift);
+/* Los fotogramas vienen predesplazados: el cuerpo y las piezas de $D51A en pasos de 2 px (indice + (x & 15) / 2), las de $D5C0/$D662 de 1 px (indice + (x & 15)). Se anotan con el grafico sin
+ * desplazar en la x de verdad y con el indice del fotograma base: asi el suavizado de movimiento los empareja paso a paso como a los demas sprites. */
+static uint32_t boss_spr(int groups, int rows_fixed, int half)
+{
+    int x = (int16_t)d0, sub = half ? (x & 15) >> 1 : (x & 15), sh = half ? (x & 14) : (x & 15), idx = (int16_t)(d2 & 0xFFFF);
+    uint32_t e = (rd32(0xF50) & 0xFFFFFF) + (uint32_t)idx * 8u;
+    int rows = rows_fixed ? rows_fixed : (int)rd16(e + 2) + 1;
+    return scene_sprite_strip(x & ~15, (int16_t)d1, groups, rows, rd32(e + 4) & 0xFFFFFF, idx - sub + 0x1C0, sh) ? 1u : 0u;
+}
+uint32_t host_spr_d2a4(void) { return boss_spr(5, 64, 1); }
+uint32_t host_spr_d51a(void) { return boss_spr(3, 0, 1); }
+uint32_t host_spr_d5c0(void) { return boss_spr(2, 0, 0); }
+uint32_t host_spr_d662(void) { return boss_spr(1, 0, 0); }                                       /* $C9F0: punto de 2x2 (particulas del guardian), d0 = x, d1 = y de pantalla; a0 = su ficha en la tabla $10EE */
 
 /* RUNME salta la proteccion: el cargador de ficheros "vuelve" al codigo cargado en $44FF4 -> se sigue en $6368 */
 uint32_t host_prot_skip(void)

@@ -35864,6 +35864,7 @@ void e_00CEDE(void)
         case 0xD2BCU: goto L_00D2BC;
         default: break; } }
 L_00CEDE: ;
+    { extern uint32_t host_spr_d2a4(void); uint32_t h_ = host_spr_d2a4(); if (h_ == 1u) { RTS(); } }
     ITR(0xCEDEU, 8);
     { /* 00CEDE 00cede cmpi.w src=EA(imm r=0 d=0 v=f0) dst=EA(dn r=0 d=0 v=0) */
         { uint32_t t1 = 0xF0U;

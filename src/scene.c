@@ -106,6 +106,36 @@ void scene_loop_tick(void)
     scene_active = scene_enabled;
 }
 
+/* Sprite ancho de rutinas propias del juego (guardian del mundo 2: $D2A4 80 px, $D51A 48 px, $D5C0 32 px, $D662 16 px; x alineada a 16): se anota como columnas de 16 px (como $17B7A) con
+ * los graficos de cada columna sacados de las filas de groups * 8 bytes. 1 = anotado (el juego no lo pinta: lo pinta el presentador); 0 = fuera del bucle de nivel o sin escenas (lo pinta el juego) */
+int scene_sprite_strip(int x, int y, int groups, int rows, uint32_t gptr, int sid, int shift)          /* shift: el grafico viene ya desplazado a la derecha esos pixeles (fotogramas predesplazados): se deshace y se anota en x + shift, para que el movimiento se pueda suavizar */
+{
+    scene_init();
+    if (!in_level() || !scene_enabled) return 0;
+    scene_active = 1;
+    if (true_back && rd32(0x110A) != true_back) return 0;
+    Scene *c = &S[rec_i];
+    if (rows <= 0 || rows > 256 || groups <= 0 || groups > 8 || gptr + (uint32_t)(rows * groups * 8) > RAMSZ) return 1;
+    if (c->nspr + groups > SC_MAXSPR || c->pool_used + (uint32_t)(rows * groups * 8) > c->pool_cap) return 1;
+    uint32_t ret = rd32(a7) & 0xFFFFFF; int W = groups * 16; shift &= 15;
+    uint32_t base_off = c->pool_used; c->pool_used += (uint32_t)(rows * groups * 8);
+    for (int k = 0; k < rows; k++) {
+        uint8_t ix[144]; const uint8_t *src = ram + gptr + (size_t)k * groups * 8;
+        for (int g = 0; g < groups; g++) { unsigned w[4]; for (int p = 0; p < 4; p++) w[p] = (src[g * 8 + 2 * p] << 8) | src[g * 8 + 2 * p + 1]; for (int i = 0; i < 16; i++) { int b = 15 - i; ix[g * 16 + i] = (uint8_t)(((w[0] >> b) & 1) | (((w[1] >> b) & 1) << 1) | (((w[2] >> b) & 1) << 2) | (((w[3] >> b) & 1) << 3)); } }
+        for (int i = 0; i < W; i++) ix[i] = i + shift < W ? ix[i + shift] : 0;
+        for (int g = 0; g < groups; g++) { unsigned w[4] = { 0, 0, 0, 0 }; for (int i = 0; i < 16; i++) { int b = 15 - i, v = ix[g * 16 + i]; for (int p = 0; p < 4; p++) w[p] |= ((v >> p) & 1u) << b; }
+            uint8_t *o = c->pool + base_off + (size_t)g * rows * 8 + (size_t)k * 8; for (int p = 0; p < 4; p++) { o[2 * p] = (uint8_t)(w[p] >> 8); o[2 * p + 1] = (uint8_t)w[p]; } }
+    }
+    for (int g = 0; g < groups; g++) {
+        SprRec *r = &c->spr[c->nspr];
+        r->sid = (int16_t)(sid * 8 + g); r->x = (int16_t)(x + shift + 16 * g); r->y = (int16_t)y; r->kind = 2; r->rows = (uint16_t)rows; r->dest = rd32(0x110A); r->ret = ret; r->gptr = 0;
+        r->goff = base_off + (uint32_t)g * rows * 8;
+        uint16_t ord = 0; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == r->ret) ord++;
+        r->ord = ord; r->ox = r->oy = 0;
+        c->nspr++;
+    }
+    return 1;
+}
 /* caja (minx, maxx, miny, maxy) de los pixeles no transparentes del sprite sidx de la tabla $10E6 (32 px de ancho); 0 si esta vacio */
 static int gfx_bbox(int sidx, int *bb)
 {

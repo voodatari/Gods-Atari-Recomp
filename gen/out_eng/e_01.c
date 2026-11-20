@@ -36901,6 +36901,7 @@ L_00D360: ;
     }
     { e_00D364(); return; }
 L_00D51A: ;
+    { extern uint32_t host_spr_d51a(void); uint32_t h_ = host_spr_d51a(); if (h_ == 1u) { RTS(); } }
     ITR(0xD51AU, 8);
     { /* 00D51A 00d51a cmpi.w src=EA(imm r=0 d=0 v=120) dst=EA(dn r=0 d=0 v=0) */
         { uint32_t t1 = 0x120U;
