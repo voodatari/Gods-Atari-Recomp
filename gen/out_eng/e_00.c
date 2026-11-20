@@ -51904,6 +51904,7 @@ L_013986: ;
         if (COND_6) goto L_013AC4;
     }
 L_01398A: ;
+    { extern void host_pass_begin(void); host_pass_begin(); }
     ITR(0x1398AU, 18);
     { /* 01398A 01398a bsr src=None dst=None cc=1 */
         CALL(e_013B04, 0x1398EU);
@@ -52100,6 +52101,7 @@ L_013AC0: ;
         CALL(e_0067B0, 0x13AC4U);
     }
 L_013AC4: ;
+    { extern void host_pass_end(void); host_pass_end(); }
     ITR(0x13AC4U, 28);
     { /* 013AC4 013ac4 move.l src=EA(post r=7 d=0 v=0) dst=EA(absw r=0 d=0 v=f8c) */
         uint32_t t2 = a7; a7 += 4;

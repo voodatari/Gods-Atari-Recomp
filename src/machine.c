@@ -180,7 +180,9 @@ static uint32_t pal_rgb_st(uint16_t w)
 }
 
 const uint32_t *machine_rgb_plane;
-const uint16_t (*machine_pal_override)[16];                  /* paleta por linea de otro instante (el presentador ensena el juego con 3 VBL de retraso y el raster de colores debe ir con la imagen); NULL = la del ultimo fotograma */
+const uint16_t (*machine_pal_override)[16];
+const void *machine_pal_forced;          /* si machine_pal_override es esta paleta (espera en negro y fundido propio del presentador ampliado, scene.c pal_scale) manda sobre el fundido filtrado: si no, la imagen alternaba negro y nivel */
+                  /* paleta por linea de otro instante (el presentador ensena el juego con 3 VBL de retraso y el raster de colores debe ir con la imagen); NULL = la del ultimo fotograma */
 void machine_get_line_pal(uint16_t (*dst)[16]) { memcpy(dst, line_pal, sizeof line_pal); }
 
 /* Fundidos (opcion machine_fade_mode): 0 = los del juego tal cual; 1 (A) = el mismo recorrido de colores pero sin escalones (24 bits, repartido entre los fotogramas);
@@ -349,10 +351,11 @@ static void hold_update(void)
 static void resolve(const uint8_t *src_idx, int S, uint32_t *dst)
 {
     static uint32_t col[SCR_H][16];
-    const uint16_t (*line_pal_)[16] = hold_on && !src_idx ? (const uint16_t (*)[16])hold_pal : machine_pal_override && !fd_act ? machine_pal_override : line_pal;          /* durante un fundido filtrado, la paleta de ahora (el filtro va con ella) */
+    int forced = src_idx && machine_pal_override && (const void *)machine_pal_override == machine_pal_forced;
+    const uint16_t (*line_pal_)[16] = hold_on && !src_idx ? (const uint16_t (*)[16])hold_pal : machine_pal_override && (!fd_act || forced) ? machine_pal_override : line_pal;          /* durante un fundido filtrado, la paleta de ahora (el filtro va con ella) */
     { static int init; if (!init) { init = 1; if (getenv("GODS_PALMODE")) machine_palette_mode = atoi(getenv("GODS_PALMODE")); } }
     for (int y = 0; y < SCR_H; y++)
-        for (int c = 0; c < 16; c++) col[y][c] = fd_act && line_pal_[y][c] == line_pal[100][c] ? fd_col[c] : machine_palette_mode == 1 ? pal_rgb_st(line_pal_[y][c]) : pal_rgb(line_pal_[y][c]);
+        for (int c = 0; c < 16; c++) col[y][c] = fd_act && !forced && line_pal_[y][c] == line_pal[100][c] ? fd_col[c] : machine_palette_mode == 1 ? pal_rgb_st(line_pal_[y][c]) : pal_rgb(line_pal_[y][c]);
     if (machine_palette_mode == 2) {
         /* degradados: un color que cambia varias veces en el fotograma con saltos pequenos se interpola linealmente entre cada cambio (24 bits) */
         for (int c = 0; c < 16; c++) {

@@ -54,7 +54,7 @@ typedef struct { const Scene *bg; int bgx, bgy; const Scene *main; WideItems ite
 void scene_snapshot_page(void);
 int scene_present_wide(double td, int S, WidePlan *pl);       /* 0 = el presentador no tiene escena (se ve la imagen del propio juego), 2 = el juego esta fuera del bucle de nivel (fundidos, muerte, fin de area) pero se ve su nivel: el mapa ampliado y, encima, la imagen del propio juego (rawpx, que pone el anfitrion) */
 void scene_wide_palette(uint32_t *out);                       /* 200 x 16 colores ARGB: la paleta de cada linea de la imagen presentada */
-extern int host_wide, host_wide_req, host_wide_mode, host_wide_zoomed, host_score_screen, host_vw, host_vh, host_pvw, host_pvh;   /* host_pvw/pvh: tamano del lienzo que se presenta (menor que vw x vh durante el zoom hacia 1x) */
+extern int host_wide, host_wide_req, host_wide_mode, host_wide_zoomed, host_score_screen, host_pass_screen, host_vw, host_vh, host_pvw, host_pvh;   /* host_pvw/pvh: tamano del lienzo que se presenta (menor que vw x vh durante el zoom hacia 1x) */
 int scene_page_is_level(void);                                  /* 1 si la imagen del propio juego es el nivel (mapa de la camara) */
 int scene_free_view(int cx, int cy, int Sc, int lw, WidePlan *pl);   /* modo marcar tiles: el mapa con una camara libre (solo el mapa) */
 int scene_mark_origin(double *ox, double *oy);                   /* esquina superior izquierda de la ultima imagen presentada en coordenadas del mundo (0 si no hay) */

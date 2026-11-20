@@ -458,3 +458,19 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
         t = t[:k + len(key)] + '    { extern void host_obj_new(uint32_t, uint32_t); host_obj_new(a5, d6); }' + LF + t[k + len(key):]; nnew += 1
     if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(nnew, 'avisos de objeto nuevo en $1A370')
+
+# Pantalla del codigo de nivel ($1396C, entre mundos): el juego dibuja el texto (LEVEL n PASSWORD, el codigo, FIRE TO CONTINUE) sobre el nivel con el bucle parado y $3AE = 0.
+# host_pass_begin en $1398A (ya ha decidido ensenarla) y host_pass_end en $13AC4 (salida, tambien cuando no la ensena): con el area ampliada se presenta como la de puntuacion.
+npass = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    for key, call in (('L_01398A: ;' + LF, 'host_pass_begin'), ('L_013AC4: ;' + LF, 'host_pass_end')):
+        k = 0
+        while True:
+            k = t.find(key, k)
+            if k < 0: break
+            ins = '    { extern void ' + call + '(void); ' + call + '(); }' + LF
+            if call not in t[k:k + len(key) + 80]: t = t[:k + len(key)] + ins + t[k + len(key):]; npass += 1
+            k += len(key)
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(npass, 'avisos de la pantalla del codigo de nivel ($1398A / $13AC4)')

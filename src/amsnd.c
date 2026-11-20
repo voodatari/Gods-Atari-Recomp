@@ -355,6 +355,7 @@ static void dispatch_trigger(int id, int prio)
      * apenas se apilan, repartidos en las 4 copias sonarian hasta 8 a la vez y mucho mas fuertes; las repeticiones van a la copia de la primera */
     if (id > 0 && id < 128) { if (burst_inst[id] >= 0) best = burst_inst[id]; else burst_inst[id] = best; }
     run_trigger(best, id, prio);
+    { static int tl = -1; if (tl < 0) tl = getenv("GODS_AMTRIG") != NULL; if (tl) { extern uint64_t frame_count; fprintf(stderr, "[f%llu] amiga efecto %d prio %d -> copia %d (libres antes %d, necesita %d; ahora libres %d)%c", (unsigned long long)frame_count, id, prio, best, bestfree, need, free_slots(best), 10); } }          /* prueba */
     if (id > 0 && id < 128 && (inst[0].mem[0x20BCE + id * 6] & 0x80)) loop_inst[id] = best;
 }
 

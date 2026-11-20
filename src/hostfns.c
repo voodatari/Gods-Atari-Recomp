@@ -222,6 +222,11 @@ int host_smooth_turn;                                              /* opcion: lo
 void host_enemy_turn(uint32_t a5, int nd) { if (host_smooth_turn && rd16(a5 + 10) != (uint16_t)nd) wr16(a5 + 6, 0); }
 int host_force_raster, host_after_score;                 /* host_after_score: acaba de terminar la pantalla de puntuacion y el juego aun no ha vuelto al bucle (el presentador mantiene la ultima imagen) */                                  /* opcion: raster de colores siempre activo en los mapas que lo tienen ($36A > 0), sin esperar a la casilla "raster si" */
 int host_wide_req, host_wide_mode = 2, host_wide_zoomed, host_score_screen;
+/* Pantalla del codigo de nivel entre mundos ($1396C: LEVEL n PASSWORD, el codigo y FIRE TO CONTINUE sobre el nivel, con el bucle parado y $3AE = 0; ganchos en $1398A y $13AC4, gen/wide_patch.py).
+ * Con el area ampliada se presenta como la de puntuacion: el mapa ampliado y, encima, solo el texto del juego a tamano 1x (x zoom) y centrado; sin zoom a 1x, sin congelar la imagen. */
+int host_pass_screen;
+void host_pass_begin(void) { host_pass_screen = 1; if (getenv("GODS_PASSLOG")) fprintf(stderr, "[f%llu] pantalla del codigo de nivel%c", (unsigned long long)frame_count, 10); }
+void host_pass_end(void) { if (host_pass_screen && getenv("GODS_PASSLOG")) fprintf(stderr, "[f%llu] fin de la pantalla del codigo de nivel%c", (unsigned long long)frame_count, 10); host_pass_screen = 0; }
 int host_hit_ox, host_hit_oy;                          /* desplazamiento de las coordenadas de la rejilla de impactos (ver gen/wide_patch.py) */
 /* Rejilla de impactos ($526: ver gen/wide_patch.py). Con el area ampliada es mas grande (ancho de fila hg_s, margen hg_off, limites hg_uba y hg_ubb: 48, 100, 1500 y 1505 con la ventana original) y vive en la RAM libre
  * (HG_BIG); el puntero $526 apunta a ella mientras la logica va ensanchada. La tabla de desplazamientos de casillas de $952A ($B34E, 48 palabras: fila * 48 + columna) se reescribe con el ancho de turno. */
@@ -320,17 +325,18 @@ static void host_wide_gate(void)
     { static int fa = -2, fl; if (fa == -2) { const char *e = getenv("GODS_WIDEFORCE"); fa = e ? atoi(e) : -1; fl = e && strchr(e, ':') ? atoi(strchr(e, ':') + 1) : 0; }   /* prueba: GODS_WIDEFORCE=fotograma:duracion simula un tramo sin bucle */
       if (fa >= 0 && (long)frame_count >= fa && (long)frame_count < fa + fl && mode == 0) mode = 1; }
     { static int gl = -1; if (gl < 0) gl = getenv("GODS_GATELOG") != NULL; if (gl) fprintf(stderr, "[f%llu] puerta: modo %d (ultimo paso de bucle f%llu) $508=%d $352=%d $F40=%d $3AE=%d heroe %d,%d%c", (unsigned long long)frame_count, mode, (unsigned long long)last_loop_frame, rd16(0x508), rd16(0x352), (int16_t)rd16(0xF40), rd16(0x3AE), (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10); }
-    if (rd16(0x3AE) == 0 && last_loop_frame && frame_count < last_loop_frame + 4) scene_snapshot_page();          /* solo tras un paso de bucle de verdad (al arrancar, last_loop_frame = 0, se copiaba una pantalla negra y los textos de la intro sobre negro "seguian siendo el nivel") */
-    host_score_screen = mode != 2 && rd16(0x3AE) != 0 && frame_count >= last_loop_frame + 2;            /* $3AE != 0: el heroe ha salido del nivel; el bucle parado ensena la pantalla de puntuacion: sin zoom, se queda en el modo en que este y el presentador dibuja solo su texto e iconos a tamano 1x (widegl.c) */
+    if (rd16(0x3AE) == 0 && !host_pass_screen && last_loop_frame && frame_count < last_loop_frame + 4) scene_snapshot_page();          /* solo tras un paso de bucle de verdad (al arrancar, last_loop_frame = 0, se copiaba una pantalla negra y los textos de la intro sobre negro "seguian siendo el nivel") */
+    host_score_screen = mode != 2 && ((rd16(0x3AE) != 0 && frame_count >= last_loop_frame + 2) || host_pass_screen);            /* $3AE != 0: el heroe ha salido del nivel; el bucle parado ensena la pantalla de puntuacion: sin zoom, se queda en el modo en que este y el presentador dibuja solo su texto e iconos a tamano 1x (widegl.c) */
     if (host_score_screen) mode = 0;
+    { static int sc_was; int now = host_score_screen && rd16(0x3AE) != 0; if (now && !sc_was) { extern void scene_score_begin(void); scene_score_begin(); } sc_was = now; }          /* empieza la puntuacion: los cuadros de los iconos tal como estan (scene.c) */
     { static uint64_t sc_last; if (rd16(0x3AE)) sc_last = frame_count;          /* justo despues de la pantalla de puntuacion el juego borra y redibuja: sin zoom ni paso a 1x (salian imagenes encogidas y en 4:3) */
       if (mode && sc_last && frame_count < sc_last + 30 && rd16(0x508) == 0) mode = 0;
-      host_after_score = sc_last && !rd16(0x3AE) && frame_count < sc_last + 60; }
+      host_after_score = sc_last && !rd16(0x3AE) && !host_pass_screen && frame_count < sc_last + 60; }
     { extern int scene_score_text_alive(void); static uint64_t sc_seen;                          /* tras la puntuacion el juego carga la tienda: mientras la pagina aun lleva el texto de la puntuacion (sobre un fondo basura de 1x) se mantiene congelada la ultima imagen ampliada en vez de saltar al 1x */
       if (rd16(0x3AE)) sc_seen = frame_count;
       static int ps_done; if (rd16(0x3AE)) ps_done = 0; else if (mode == 2 && sc_seen) ps_done = 1;          /* la fase termina al volver de la tienda (primera pantalla que no es el nivel tras la puntuacion) */
       host_post_score = host_wide_req && !ps_done && mode != 2 && sc_seen;          /* fase posterior a la puntuacion (hasta la tienda: camara bloqueada): sin zoom de presentacion a 1x (el zoom solo es para pausas en el nivel: guardian, etc.) */
-      host_wide_freeze = host_wide_req && mode >= 1 && rd16(0x3AE) == 0 && sc_seen && frame_count < sc_seen + 400 && scene_score_text_alive();
+      host_wide_freeze = host_wide_req && mode >= 1 && rd16(0x3AE) == 0 && !host_pass_screen && sc_seen && frame_count < sc_seen + 400 && scene_score_text_alive();
       { static int fl = -1; if (fl < 0) fl = getenv("GODS_FREEZELOG") != NULL; if (fl && frame_count > 500 && frame_count < 700) fprintf(stderr, "[f%llu] congelar=%d modo=%d visto=%llu texto=%d 3AE=%d 508=%d%c", (unsigned long long)frame_count, host_wide_freeze, mode, (unsigned long long)sc_seen, scene_score_text_alive(), rd16(0x3AE), rd16(0x508), 10); } }
     host_wide_mode = mode;
     host_wide = !(mode == 2 || (mode == 1 && host_wide_zoomed));
