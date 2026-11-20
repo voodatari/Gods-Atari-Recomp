@@ -50,8 +50,9 @@ typedef struct {
 
 typedef struct { struct { const SprRec *spr; const Scene *sc; int xs, ys; } it[SC_MAXSPR]; int n; } WideItems;       /* sprites de una imagen de la ruta ampliada: puntero al registro, escena de la que sale su grafico (NULL = la principal) y posicion a escala S */
 /* area ampliada (ruta GPU, host/widegl.c): lo que hace falta para componer una imagen entre dos pasos */
-typedef struct { const Scene *bg; int bgx, bgy; const Scene *main; WideItems items; int S; const uint8_t *tick; int tickw; int raw; const uint32_t *rawpx; int score; const uint8_t *fg; int rox, roy; } WidePlan;   /* bgx, bgy: posicion en pantalla, a escala S, de la esquina (ids_c0, ids_r0) del mapa de bg; tick: 8 filas del rotulo inferior a escala S (320 S de ancho) */
+typedef struct { const Scene *bg; int bgx, bgy; const Scene *main; WideItems items; int S; const uint8_t *tick; int tickw; int raw; const uint32_t *rawpx; int score; const uint8_t *fg; int rox, roy; int ov; const uint32_t *ovpx; } WidePlan;   /* bgx, bgy: posicion en pantalla, a escala S, de la esquina (ids_c0, ids_r0) del mapa de bg; tick: 8 filas del rotulo inferior a escala S (320 S de ancho) */
 void scene_snapshot_page(void);
+int scene_text_overlay(uint8_t *ix);          /* capa de texto de la puntuacion / del codigo de nivel (indices 320 x 192, 0xFF = transparente); 0 = no hay */
 int scene_present_wide(double td, int S, WidePlan *pl);       /* 0 = el presentador no tiene escena (se ve la imagen del propio juego), 2 = el juego esta fuera del bucle de nivel (fundidos, muerte, fin de area) pero se ve su nivel: el mapa ampliado y, encima, la imagen del propio juego (rawpx, que pone el anfitrion) */
 void scene_wide_palette(uint32_t *out);                       /* 200 x 16 colores ARGB: la paleta de cada linea de la imagen presentada */
 extern int host_wide, host_wide_req, host_wide_mode, host_wide_zoomed, host_score_screen, host_pass_screen, host_vw, host_vh, host_pvw, host_pvh;   /* host_pvw/pvh: tamano del lienzo que se presenta (menor que vw x vh durante el zoom hacia 1x) */

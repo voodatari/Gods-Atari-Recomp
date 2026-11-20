@@ -225,7 +225,7 @@ int host_wide_req, host_wide_mode = 2, host_wide_zoomed, host_score_screen;
 /* Pantalla del codigo de nivel entre mundos ($1396C: LEVEL n PASSWORD, el codigo y FIRE TO CONTINUE sobre el nivel, con el bucle parado y $3AE = 0; ganchos en $1398A y $13AC4, gen/wide_patch.py).
  * Con el area ampliada se presenta como la de puntuacion: el mapa ampliado y, encima, solo el texto del juego a tamano 1x (x zoom) y centrado; sin zoom a 1x, sin congelar la imagen. */
 int host_pass_screen;
-void host_pass_begin(void) { host_pass_screen = 1; if (getenv("GODS_PASSLOG")) fprintf(stderr, "[f%llu] pantalla del codigo de nivel%c", (unsigned long long)frame_count, 10); }
+void host_pass_begin(void) { extern uint64_t scene_pass_frame; scene_pass_frame = frame_count; host_pass_screen = 1; if (getenv("GODS_PASSLOG")) fprintf(stderr, "[f%llu] pantalla del codigo de nivel%c", (unsigned long long)frame_count, 10); }
 void host_pass_end(void) { if (host_pass_screen && getenv("GODS_PASSLOG")) fprintf(stderr, "[f%llu] fin de la pantalla del codigo de nivel%c", (unsigned long long)frame_count, 10); host_pass_screen = 0; }
 int host_hit_ox, host_hit_oy;                          /* desplazamiento de las coordenadas de la rejilla de impactos (ver gen/wide_patch.py) */
 /* Rejilla de impactos ($526: ver gen/wide_patch.py). Con el area ampliada es mas grande (ancho de fila hg_s, margen hg_off, limites hg_uba y hg_ubb: 48, 100, 1500 y 1505 con la ventana original) y vive en la RAM libre

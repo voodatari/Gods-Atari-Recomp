@@ -247,7 +247,7 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
             quad(x, y, x + 32 * S, y + 16 * S, 0, (float)(id * 16) / 4096.0f, 1, (float)(id * 16 + 16) / 4096.0f, 1);      /* los tiles son opacos (el indice 0 tambien se pinta) */
         }
     }
-    if (pl->raw && pl->rawpx) {                                                       /* fuera del bucle de nivel: la imagen del propio juego (320 x 192) sobre el mapa, sin las partes del marcador que se colocan en las esquinas */
+    if (pl->raw && pl->rawpx && !pl->score) {                                         /* fuera del bucle de nivel: la imagen del propio juego (320 x 192) sobre el mapa, sin las partes del marcador que se colocan en las esquinas */
         static uint32_t *rb; static size_t rb_cap;
         size_t n = (size_t)320 * S * 192 * S; if (rb_cap < n) { free(rb); rb = (uint32_t *)malloc(n * 4); rb_cap = n; }
         const Scene *hm = pl->main;
@@ -277,6 +277,13 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
         quad(x, y, x + w * S, y + r->rows * S, 0, v0, (float)w / 32.0f, v1, r->kind == 1 ? 1.0f : 0.0f);
     }
     glDisable(GL_SCISSOR_TEST);
+    if (pl->ovpx) {                                                                   /* capa de texto de la puntuacion / del codigo de nivel (320 x 192 a 1x, transparente): escalada a todo el alto de la ventana y centrada, encima de todo */
+        tbind(0, tex_raw); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 320 * S, 192 * S, 0, GL_BGRA, GL_UNSIGNED_BYTE, pl->ovpx);
+        p_glUniform1i((GLint)u_mode, 4);
+        float z = (float)vh / 192.0f, x0 = ((float)vw - 320.0f * z) * 0.5f * S;
+        quad(x0, 0, x0 + 320.0f * z * S, (float)vh * S, 0, 0, 1, 1, 0);
+        p_glUniform1i((GLint)u_mode, 0);
+    }
     /* marcador: dos mitades (izquierda y derecha) */
     tbind(0, tex_hud);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 320, 200, GL_RED, GL_UNSIGNED_BYTE, m->hud);

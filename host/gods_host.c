@@ -1340,6 +1340,16 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
             int Sx = render_S; { int mt = widegl_max_tex(); if (mt > 4096) mt = 4096; while (Sx > 1 && host_vw * Sx > mt - 64) Sx--; }                        /* la textura de la GPU no pasa de ~2700 px de ancho: al alejar se baja la escala */
             static int nzero; double tpw = now_s(); int wr = scene_present_wide(vtime + acc - scene_present_delay(1.0 / rate), Sx, &wplan); if (wr) nzero = 0; if (perf_on) { double t = now_s(); pf_sub[0] = t - tpw; pf_sub[1] = 0; }
             { static int pl_ = -1; if (pl_ < 0) pl_ = getenv("GODS_PRESWR") != NULL; if (pl_) fprintf(stderr, "[f%ld] presentador: wr=%d modo=%d lgc=%d vw=%d%c", game_frames, wr, host_wide_mode, host_wide, host_vw, 10); }
+            wplan.ovpx = NULL;
+            if (wr > 0 && wplan.ov) {                                             /* capa de texto (puntuacion, codigo de nivel): indices a 1x con transparencia -> ARGB con la paleta de la imagen, a escala Sx */
+                static uint8_t ix[320 * 192], oix[SCR_W * SCR_H * MAXS * MAXS]; static uint32_t ovb[SCR_W * SCR_H * MAXS * MAXS];
+                if (scene_text_overlay(ix)) {
+                    for (int y = 0; y < SCR_H * Sx; y++) { uint8_t *o = &oix[(size_t)y * SCR_W * Sx]; int sy = y / Sx; for (int x = 0; x < SCR_W * Sx; x++) { uint8_t v = sy < 192 ? ix[sy * 320 + x / Sx] : 0xFF; o[x] = v == 0xFF ? 0 : (uint8_t)(v & 15); } }
+                    const uint32_t *rp = machine_rgb_plane; machine_rgb_plane = NULL; machine_resolve_indexed(oix, Sx, ovb); machine_rgb_plane = rp;
+                    for (int y = 0; y < 192 * Sx; y++) { uint32_t *o = &ovb[(size_t)y * SCR_W * Sx]; int sy = y / Sx; for (int x = 0; x < SCR_W * Sx; x++) o[x] = ix[sy * 320 + x / Sx] == 0xFF ? 0u : (o[x] | 0xFF000000u); }
+                    wplan.ovpx = ovb;
+                }
+            }
             if (wr < 0) {                                                         /* aun no hay escenas con el tamano ampliado actual (recien activada la opcion o cambiado el zoom): se mantiene la imagen que habia */
                 if (wide_was && last_tx) video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph);
                 shown = 1; ran = 0; goto uploaded;
@@ -1358,6 +1368,10 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
                 nzero++; video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph); shown = 1; ran = 0; goto uploaded;
             }
             else {
+                if (host_wide_mode == 0 && !(ram[0x508] | ram[0x509])) {          /* en juego (no en la tienda) sin imagen de nivel ampliada (vuelta de la tienda mientras el juego carga y dibuja el nivel): negro, no la imagen del juego en pequeno y centrada */
+                    memset(scaled_buf, 0, (size_t)SCR_W * SCR_H * Sx * Sx * 4); wide_raw_ok = 1; tx = widegl_render_raw(scaled_buf, Sx, host_pvw, host_pvh, &tw, &th);
+                    if (tx) { video_set_ext_source(tx, tw, th, host_pvw, host_pvh); last_tx = tx; last_tw = tw; last_th = th; last_pw = host_pvw; last_ph = host_pvh; wide_was = 1; shown = 1; ran = 0; goto uploaded; }
+                }
                 if (ran || !shown || !wide_was) { int S = Sx; for (int y = 0; y < SCR_H * S; y++) { const uint32_t *src = &framebuf[(y / S) * SCR_W]; uint32_t *dst = &scaled_buf[(size_t)y * SCR_W * S]; for (int x = 0; x < SCR_W * S; x++) dst[x] = src[x / S]; } wide_raw_ok = 1; }
                 if (wide_raw_ok) tx = widegl_render_raw(scaled_buf, Sx, host_pvw, host_pvh, &tw, &th);
             }

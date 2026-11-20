@@ -63,6 +63,8 @@ void scene_init(void)
 }
 
 static void hud_untrack(void);
+static void decode_page(uint32_t page, uint8_t *out);
+static uint8_t pass_full[SC_W * SC_H]; static int pass_full_ok;          /* pagina del paso justo antes del texto del codigo de nivel */
 /* la tienda ($508 = 1) empieza dentro del paso del bucle de nivel: lo que el paso llevaba anotado (el heroe en la puerta) no va sobre su pantalla; en el juego lo borraba la imagen de la tienda */
 static void cancel_step(void)
 {
@@ -70,9 +72,8 @@ static void cancel_step(void)
     S[rec_i].nspr = 0; S[rec_i].pool_used = 0;
 }
 #define SC_RECTS 1024
-static struct { int16_t x, y; uint16_t w, h; } sc_r[SC_RECTS]; static int sc_n;          /* + capa propia: los pixeles opacos de esas primitivas (0xFF = nada), sin fondo */
-static struct { int16_t x, y; uint16_t w, h; uint8_t sl; uint32_t fr; } sc_hist[1024]; static int sc_hn;          /* ultimo dibujo en cada posicion y pagina: al redibujar un digito en el mismo sitio se borra lo del anterior de la capa */
-static uint32_t pass_pg;
+static struct { int16_t x, y; uint16_t w, h; } sc_r[SC_RECTS]; static int sc_n;          /* rectangulos de las primitivas de dibujo de la pantalla de puntuacion / del codigo de nivel */
+static struct { int16_t x, y; uint16_t w, h; } sc_hist[1024]; static int sc_hn;          /* ultimo dibujo en cada posicion: al redibujar un digito en el mismo sitio se borra el anterior de la capa */
 static uint8_t icon_snap[2][72][24]; static int icon_snap_ok;          /* los cuadros de los tres iconos (x 48-71, y 60-131) en las dos paginas del juego al empezar la puntuacion */
 void scene_score_begin(void)                                                    /* hostfns.c: $3AE acaba de pasar a 1 (aun no se ha dibujado nada de la puntuacion) */
 {
@@ -80,8 +81,10 @@ void scene_score_begin(void)                                                    
         for (int y = 0; y < 72; y++) for (int x = 0; x < 24; x++) { int px = 48 + x, g = px >> 4, b = 15 - (px & 15); const uint8_t *w = ram + base + (size_t)(60 + y) * 160 + (size_t)g * 8; int c = 0; for (int pl = 0; pl < 4; pl++) c |= (((w[2 * pl] << 8 | w[2 * pl + 1]) >> b) & 1) << pl; icon_snap[p][y][x] = (uint8_t)c; } }
     icon_snap_ok = 1;
 }
-          /* pagina en la que el juego dibujo el texto del codigo de nivel (sin iconos de la puntuacion) */
-static uint8_t sc_ovs[2][320 * 192]; static uint32_t sc_pg[2]; static int sc_ov_clear = 1, sc_dirty[2] = { 1, 1 };          /* sc_dirty: la capa de esa pagina se borra cuando el juego vuelva a dibujar en ella (no antes: la otra pagina puede seguir a la vista con su texto, p. ej. la puntuacion durante el fundido de salida mientras el juego prepara la pantalla del codigo de nivel en la oculta) */          /* una por pagina (el juego dibuja en la oculta mientras se ve la otra) */          /* rectangulos de las primitivas de dibujo de la pantalla de puntuacion */
+/* Capa de texto: las primitivas de dibujo de la pantalla de puntuacion y de la del codigo de nivel se pintan TAMBIEN aqui, a 1x y con fondo transparente (0xFF), ademas de en la pagina del juego.
+ * El presentador ampliado la escala y la pega encima del mapa (scene_text_overlay); no se recorta nada de la imagen del juego. Se vacia con el primer dibujo tras un paso del bucle de nivel. */
+static uint8_t sc_lay[320 * 192], sc_prev[320 * 192]; static int sc_ov_clear = 1, sc_prev_on; static uint32_t sc_lay_pg;          /* sc_prev: la capa anterior, que se sigue ensenando mientras se vea la pagina de antes (el juego ya dibuja la pantalla siguiente en la oculta: p. ej. el codigo de nivel durante el fundido de salida de la puntuacion) */
+uint64_t scene_pass_frame;          /* fotograma en que empezo la pantalla del codigo de nivel (hostfns.c) */
 /* Retraso con que se presenta la imagen respecto al reloj de emulacion. Interpolar entre dos pasos del juego exige tener ya el SIGUIENTE: si un paso dura mas que el retraso (o igual: con
  * pasos de 3 VBL y un retraso de 3 el margen era cero y de vez en cuando faltaba) se ensenaba la posicion cruda de un fotograma y los objetos daban un botecito. El retraso sigue a la duracion
  * del paso mas largo de los ultimos pasos (+ un cuarto de VBL de margen), entre 3 y 6 VBL, y cambia despacio para que no se note. Vale para cualquier zoom (no depende de la imagen). */
@@ -133,23 +136,14 @@ int scene_sprite_hook(int kind)
             uint32_t entry = rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)((d2 & 0xFFFF) << 3);
             uint32_t rows = rd16(entry + 2) + 1; if (rows > 256) rows = 256;
             sc_r[sc_n].x = (int16_t)d0; sc_r[sc_n].y = (int16_t)d1; sc_r[sc_n].w = kind == 2 ? 16 : 32; sc_r[sc_n].h = (uint16_t)rows; sc_n++;
-            { static int init; if (!init) { init = 1; memset(sc_ovs, 0xFF, sizeof sc_ovs); } }          /* las capas empiezan vacias (0xFF), no a 0 */
-            if (sc_ov_clear) { sc_dirty[0] = sc_dirty[1] = 1; sc_ov_clear = 0; }
-            uint32_t dpg = rd32(0x110A); if (pass_text) pass_pg = dpg; int sl = sc_pg[0] == dpg ? 0 : sc_pg[1] == dpg ? 1 : !sc_pg[0] ? 0 : 1; sc_pg[sl] = dpg; uint8_t *sc_ov = sc_ovs[sl];
-            if (sc_dirty[sl]) { uint8_t *o2 = sc_ovs[1 - sl]; for (int i = 0; i < 320 * 192; i++) if (o2[i] == 0xFF) o2[i] = sc_ov[i];          /* lo que el juego dibujo una sola vez y copio de pagina (titulo, BONUS) sigue valiendo para la otra mientras se vea */
-                if (getenv("GODS_SCLOG")) fprintf(stderr, "SC f%llu capa %d (pagina %06X) borrada%c", (unsigned long long)frame_count, sl, dpg, 10);
-                memset(sc_ov, 0xFF, sizeof sc_ovs[0]); sc_dirty[sl] = 0; int m = 0; for (int q = 0; q < sc_hn; q++) if (sc_hist[q].sl != sl) sc_hist[m++] = sc_hist[q]; sc_hn = m; }
-            { int hk = -1; for (int q = 0; q < sc_hn; q++) if (sc_hist[q].sl == sl && sc_hist[q].x == (int16_t)d0 && sc_hist[q].y == (int16_t)d1) { hk = q; break; }
+            { static int init; if (!init) { init = 1; memset(sc_lay, 0xFF, sizeof sc_lay); } }
+            if (sc_ov_clear) { memcpy(sc_prev, sc_lay, sizeof sc_lay); sc_prev_on = 1; sc_lay_pg = rd32(0x110A); memset(sc_lay, 0xFF, sizeof sc_lay); sc_hn = 0; sc_ov_clear = 0; if (getenv("GODS_SCLOG")) fprintf(stderr, "SC f%llu capa de texto vaciada%c", (unsigned long long)frame_count, 10); }
+            uint32_t dpg = rd32(0x110A); uint8_t *sc_ov = sc_lay;
+            { int hk = -1; for (int q = 0; q < sc_hn; q++) if (sc_hist[q].x == (int16_t)d0 && sc_hist[q].y == (int16_t)d1) { hk = q; break; }
               int cw = kind == 2 ? 16 : 32;
-              if (hk >= 0) {          /* lo de antes de esta pagina pasa a la de la otra si alli no hay nada mas nuevo en ese sitio: el juego copia la pagina entera (sin primitivas) y la otra ensena aun esas cifras un fotograma (al contar el bonus salian transparentes) */
-                  int h2 = -1; for (int q = 0; q < sc_hn; q++) if (sc_hist[q].sl == 1 - sl && sc_hist[q].x == sc_hist[hk].x && sc_hist[q].y == sc_hist[hk].y) { h2 = q; break; }
-                  int mv = h2 < 0 || sc_hist[h2].fr < sc_hist[hk].fr; uint8_t *o2 = sc_ovs[1 - sl];
-                  if (mv && h2 >= 0) for (int yy = sc_hist[h2].y; yy < sc_hist[h2].y + sc_hist[h2].h; yy++) for (int xx = sc_hist[h2].x; xx < sc_hist[h2].x + sc_hist[h2].w; xx++) if (yy >= 0 && yy < 192 && xx >= 0 && xx < 320) o2[yy * 320 + xx] = 0xFF;
-                  for (int yy = sc_hist[hk].y; yy < sc_hist[hk].y + sc_hist[hk].h; yy++) for (int xx = sc_hist[hk].x; xx < sc_hist[hk].x + sc_hist[hk].w; xx++) if (yy >= 0 && yy < 192 && xx >= 0 && xx < 320) { int ii = yy * 320 + xx; if (mv) o2[ii] = sc_ov[ii]; sc_ov[ii] = 0xFF; }
-                  if (mv) { if (h2 < 0 && sc_hn < 1024) h2 = sc_hn++; if (h2 >= 0) { sc_hist[h2] = sc_hist[hk]; sc_hist[h2].sl = (uint8_t)(1 - sl); } }
-              }
+              if (hk >= 0) { for (int yy = sc_hist[hk].y; yy < sc_hist[hk].y + sc_hist[hk].h; yy++) for (int xx = sc_hist[hk].x; xx < sc_hist[hk].x + sc_hist[hk].w; xx++) if (yy >= 0 && yy < 192 && xx >= 0 && xx < 320) sc_ov[yy * 320 + xx] = 0xFF; }          /* el juego redibuja en el mismo sitio (cifras del recuento): fuera lo de antes */
               else if (sc_hn < 1024) hk = sc_hn++;
-              if (hk >= 0) { sc_hist[hk].x = (int16_t)d0; sc_hist[hk].y = (int16_t)d1; sc_hist[hk].w = (uint16_t)cw; sc_hist[hk].h = (uint16_t)rows; sc_hist[hk].sl = (uint8_t)sl; sc_hist[hk].fr = (uint32_t)frame_count; } }
+              if (hk >= 0) { sc_hist[hk].x = (int16_t)d0; sc_hist[hk].y = (int16_t)d1; sc_hist[hk].w = (uint16_t)cw; sc_hist[hk].h = (uint16_t)rows; } }
             uint32_t gptr = rd32(entry + 4), bpr = kind == 2 ? 8u : 16u; int w = kind == 2 ? 16 : 32, x0 = (int16_t)d0, y0 = (int16_t)d1;          /* los pixeles que pinta (indice 0 transparente salvo $19634, que pinta el bloque entero) */
             if (gptr + rows * bpr <= RAMSZ) for (uint32_t row = 0; row < rows; row++) {
                 const uint8_t *g = ram + gptr + row * bpr; unsigned wd[8]; int yy = y0 + (int)row;
@@ -167,6 +161,7 @@ int scene_sprite_hook(int kind)
             }
         }
         if (!pass_text) scene_active = 0;
+        else if (!pass_full_ok && have_pre) { decode_page(hud_page, pass_full); pass_full_ok = 1; hud_untrack(); }          /* el texto del codigo de nivel no es del marcador: el marcador de la escena sale de la pagina de antes del texto (si no, el texto salia otra vez, pequeno, en las zonas del marcador) */
         return safe;
     }
     scene_active = scene_enabled;
@@ -442,6 +437,7 @@ static void scene_flip_body(void)
     }
     static uint8_t full[SC_W * SC_H];
     decode_page(c->page, full);
+    if (pass_full_ok) { memcpy(full, pass_full, SC_W * 192); pass_full_ok = 0; }
     if (have_pre) {
         memcpy(c->bg, pre_hud, SC_W * SC_H);
         hud_mask(full, pre_hud, c->hud);
@@ -955,9 +951,27 @@ int scene_page_unchanged(void)                                                  
 int scene_score_text_alive(void)                                                 /* el texto de la pantalla de puntuacion sigue en la pagina que se ve (el juego ya carga lo siguiente pero aun no ha dibujado otra cosa) */
 {
     if (sc_ov_clear) return 0;
-    int vs = sc_pg[1] && sc_pg[1] == machine_display_base() ? 1 : 0, n = 0;
-    for (int y = 0; y < 192; y++) { const uint8_t *r = machine_line_indices(y); for (int x = 0; x < 320; x++) { int i = y * 320 + x; n += (sc_ovs[vs][i] != 0xFF && r[x] == sc_ovs[vs][i]) || (sc_ovs[1 - vs][i] != 0xFF && r[x] == sc_ovs[1 - vs][i]); } }
+    int n = 0;
+    for (int y = 0; y < 192; y++) { const uint8_t *r = machine_line_indices(y); for (int x = 0; x < 320; x++) { uint8_t v = sc_lay[y * 320 + x]; n += v != 0xFF && r[x] == v; } }
     return n > 150;
+}
+/* Lo que se pega encima del mapa ampliado en la pantalla de puntuacion y en la del codigo de nivel (indices 320 x 192, 0xFF = transparente): la capa de texto, los tres cuadros de
+ * iconos de la puntuacion (el juego los dibuja con rutinas propias; cuadro opaco entero en cuanto cambia respecto a como estaba al empezar) y, en la puntuacion, las zonas del marcador. */
+static const Scene *ov_scene;
+int scene_text_overlay(uint8_t *ix)
+{
+    if (!(host_score_screen || host_pass_screen)) return 0;
+    if (sc_prev_on && machine_display_base() != sc_lay_pg) { memcpy(ix, sc_prev, sizeof sc_prev); return 1; }
+    sc_prev_on = 0;
+    if (sc_ov_clear) return 0;
+    memcpy(ix, sc_lay, sizeof sc_lay);
+    if (rd16(0x3AE) && icon_snap_ok)
+        for (int k = 0; k < 3; k++) {
+            int dn = 0; for (int y = 60 + 24 * k; y < 84 + 24 * k; y++) for (int x = 48; x < 72; x++) { uint8_t v = machine_line_indices(y)[x]; dn += v != icon_snap[0][y - 60][x - 48] && v != icon_snap[1][y - 60][x - 48]; }
+            if (dn > 20) for (int y = 60 + 24 * k; y < 84 + 24 * k; y++) for (int x = 48; x < 72; x++) ix[y * 320 + x] = machine_line_indices(y)[x];
+        }
+    if (rd16(0x3AE) && ov_scene) for (int y = 0; y < 192; y++) for (int x = 0; x < 320; x++) if (ov_scene->hud[y * SC_W + x] != 0xFF) ix[y * 320 + x] = machine_line_indices(y)[x];
+    return 1;
 }
 static double pan_lx, pan_ly, pan_vx, pan_vy, pan_lkx, pan_lky, pan_cx, pan_cy; static int pan_have, pan_lock;
 static void pan_note(double cx, double cy) { pan_lx = cx; pan_ly = cy; pan_have = 1; }
@@ -976,31 +990,7 @@ static int wide_raw_level(double td, int Sc, WidePlan *pl, const Scene *a)
     snap.nspr = 0; snap.hudn = 0;
     const Scene *m = &snap;
     if (a && td - a->t < 6.0 && !host_score_screen) m = a;                      /* el marcador de la ultima escena (si es reciente) va a sus zonas y se tapa en la imagen del juego (en la pantalla de puntuacion el marcador va dentro de la imagen del juego) */
-    static uint8_t fg[320 * 192];
-    pl->fg = NULL;
-    if (host_score_screen) {                                                    /* pantalla de puntuacion: solo lo que el juego dibuja encima del nivel (texto, iconos, marcador) = lo que no coincide con el mapa dibujado con la camara del fondo */
-        static uint8_t mine[320 * 192];
-        { extern int bg_no_extra; bg_no_extra = 1; bg_render(mine, cx, cy); bg_no_extra = 0; }          /* el fondo tal como lo dibuja el juego (en las casillas sin grafico, su basura): lo que difiere de el es lo que la puntuacion dibuja encima */
-        static uint8_t tmp[320 * 192], inr[320 * 192]; memset(inr, 0, sizeof inr);          /* zona de lo que dibuja la puntuacion: rectangulos de sus primitivas de dibujo */
-        for (int k = 0; k < sc_n; k++) for (int y = sc_r[k].y; y < sc_r[k].y + sc_r[k].h; y++) for (int x = sc_r[k].x; x < sc_r[k].x + sc_r[k].w; x++) if (y >= 0 && y < 192 && x >= 0 && x < 320) inr[y * 320 + x] = 1;
-        for (int k = 0; k < 3; k++) for (int y = 60 + 24 * k; y < 84 + 24 * k; y++) for (int x = 48; x < 72; x++) inr[y * 320 + x] = 1;          /* los tres iconos (vidas, llaves, pociones): los copia el juego de una vez, sin pasar por las primitivas de sprites; su sitio en la pantalla de puntuacion es fijo (24 x 24 desde x = 48, y = 60) */
-        int vs = sc_pg[1] && sc_pg[1] == machine_display_base() ? 1 : 0;          /* la capa de la pagina que se ve; donde no tiene nada, la de la otra (si la pagina tiene ese pixel) */
-        int icon_on[3] = { 0, 0, 0 };                                           /* cada icono (24 x 24) ya dibujado: algun pixel suyo difiere del fondo; entonces es opaco entero, con su fondo negro (sus pixeles negros coinciden con el mapa y se perdian) */
-        for (int k = 0; k < 3; k++) { int d = 0; for (int y = 60 + 24 * k; y < 84 + 24 * k; y++) for (int x = 48; x < 72; x++) { int i = y * 320 + x; d += machine_line_indices(y)[x] != mine[i] && (!lvl_page_ok || machine_line_indices(y)[x] != lvl_page[i]); } int dn = 0; if (icon_snap_ok) for (int y = 60 + 24 * k; y < 84 + 24 * k; y++) for (int x = 48; x < 72; x++) { uint8_t v = machine_line_indices(y)[x]; dn += v != icon_snap[0][y - 60][x - 48] && v != icon_snap[1][y - 60][x - 48]; }
-            icon_on[k] = d > 20 && (!icon_snap_ok || dn > 20) && !(host_pass_screen && machine_display_base() == pass_pg); }          /* ademas, distinto de lo que habia en las dos paginas al empezar la puntuacion: antes de su turno el cuadro tiene lo de la pagina de 1x (otra camara, el ultimo paso tras una puerta) y salia un bloque del nivel */
-        for (int y = 0; y < 192; y++) {                                       /* dentro de esas zonas, lo que no es el fondo que dibuja el juego, mas las zonas del marcador de la ultima escena (vidas, pocion, puntos) */
-            const uint8_t *r = machine_line_indices(y);
-            for (int x = 0; x < 320; x++) { int i = y * 320 + x, ov = (sc_ovs[vs][i] != 0xFF && r[x] == sc_ovs[vs][i]) || (sc_ovs[1 - vs][i] != 0xFF && r[x] == sc_ovs[1 - vs][i]);          /* cualquiera de las dos capas: la pagina que se ve (base del video) cambia un fotograma antes que la imagen leida y al contar el bonus las cifras salian a medias */          /* lo que pintaron las primitivas de la puntuacion y sigue en la pagina (si el juego lo borro, ya no) */
-                int icon = x >= 48 && x < 72 && y >= 60 && y < 132 && icon_on[(y - 60) / 24];          /* los tres iconos que copia sin primitivas */
-                fg[i] = ov || icon || (a && a->hud[y * SC_W + x] != 0xFF); }
-        }
-        (void)tmp;
-        if (getenv("GODS_SCCHK")) { int miss = 0, extra = 0, tot = 0; for (int y = 0; y < 192; y++) { const uint8_t *r = machine_line_indices(y); for (int x = 0; x < 320; x++) { int i = y * 320 + x; if (!inr[i]) continue; tot++; if (r[x] != mine[i] && (!lvl_page_ok || r[x] != lvl_page[i]) && !fg[i]) miss++; if (fg[i] && r[x] == mine[i]) extra++; } }
-            if (getenv("GODS_SCCHK")[0] == 'd' && getenv("GODS_SCCHKF") && (long)frame_count == atol(getenv("GODS_SCCHKF"))) { for (int y = 0; y < 192; y++) { const uint8_t *r = machine_line_indices(y); for (int x = 0; x < 320; x++) { int i = y * 320 + x; if (inr[i] && r[x] != mine[i] && (!lvl_page_ok || r[x] != lvl_page[i]) && !fg[i]) fprintf(stderr, "MISS %d %d c=%d map=%d lvl=%d ov=%d,%d vs=%d%c", x, y, r[x], mine[i], lvl_page[i], sc_ovs[0][i], sc_ovs[1][i], vs, 10); } } }
-            fprintf(stderr, "SCCHK f%llu zona=%d faltan=%d sobran=%d%c", (unsigned long long)frame_count, tot, miss, extra, 10); }
-        pl->fg = fg;
-        { static int sd = -1, done, cnt; if (sd < 0) sd = getenv("GODS_SCOREDUMP") != NULL; if (sd && !done && ++cnt == 100) { done = 1; FILE *f = fopen("scoredump.bin", "wb"); if (f) { fwrite(lvl_page, 1, sizeof lvl_page, f); for (int y = 0; y < 192; y++) fwrite(machine_line_indices(y), 1, 320, f); fwrite(mine, 1, sizeof mine, f); fwrite(fg, 1, sizeof fg, f); fclose(f); } } }
-    }
+    pl->fg = NULL; ov_scene = a; pl->ov = host_score_screen;          /* puntuacion: solo el mapa y, encima, la capa de texto (el anfitrion la pide con scene_text_overlay) */
     pl->S = Sc; pl->bg = &snap; pl->bgx = (snap.ids_c0 * 32 - snap.cx) * Sc; pl->bgy = (snap.ids_r0 * 16 - snap.cy) * Sc;
     pl->rox = cx - vcx; pl->roy = cy - vcy;
     pl->main = m; pl->items.n = 0; pl->raw = 1; pl->rawpx = NULL; pl->score = host_score_screen;
@@ -1022,7 +1012,7 @@ int scene_free_view(int cx, int cy, int Sc, int lw, WidePlan *pl)
     capture_ids(&snap);
     snap.nspr = 0; snap.hudn = 0;
     pl->S = Sc; pl->bg = &snap; pl->bgx = (snap.ids_c0 * 32 - cx) * Sc; pl->bgy = (snap.ids_r0 * 16 - cy) * Sc;
-    pl->rox = pl->roy = 0; pl->main = &snap; pl->items.n = 0; pl->raw = 1; pl->rawpx = NULL; pl->score = 0; pl->fg = NULL;
+    pl->rox = pl->roy = 0; pl->main = &snap; pl->items.n = 0; pl->raw = 1; pl->rawpx = NULL; pl->score = 0; pl->fg = NULL; pl->ov = 0;
     static uint8_t *tick; static int tick_cap; int need = lw * Sc * 8 * Sc;
     if (tick_cap < need) { free(tick); tick_cap = need; tick = (uint8_t *)malloc((size_t)tick_cap); }
     memset(tick, 0, (size_t)need); pl->tick = tick; pl->tickw = lw;
@@ -1053,6 +1043,7 @@ int scene_present_wide(double td, int Sc, WidePlan *pl)
 {
     bg_view_set(!host_level_running() && bg_snap_differs());                  /* el bucle esta parado y la RAM ya es otro nivel: se dibuja el de la copia */
     int r = scene_present_wide_in(td, Sc, pl);
+    { static int zrun; if (r == 0) zrun++; else { if (r == 1 && zrun >= 10 && host_wide_mode == 0 && ramp_t0 < 0) { ramp_t0 = td; pal_scale(0); } zrun = 0; } }          /* tras un rato sin imagen de nivel (vuelta de la tienda: negro) la primera escena entra con el fundido propio de 12 fotogramas */
     if ((r == 1 || r == 2) && pl->bg && Sc > 0) { mk_ox = pl->bg->ids_c0 * 32.0 - pl->bgx / (double)Sc; mk_oy = pl->bg->ids_r0 * 16.0 - pl->bgy / (double)Sc; mk_ok = 1; }
     return r;
 }
@@ -1071,10 +1062,12 @@ static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
     }
     if (k + 1 < nclosed && td - S_(closed[k])->t > 0.5 && S_(closed[k + 1])->t - td < 0.2) k++;          /* la escena anterior es de mucho antes (antes de la puntuacion, con la tabla de tiles de la otra parte) y la siguiente esta a punto: se usa ya la siguiente */
     const Scene *a = S_(closed[k]), *b = NULL;
-    if (host_pass_screen) { if (plog) fprintf(stderr, "W td=%.3f codigo de nivel (ultima escena t=%.3f)%c", td, a->t, 10); return wide_raw_level(td, Sc, pl, a); }          /* pantalla del codigo de nivel: como la de puntuacion (el paso de bucle de su redibujado no es juego) */
-    if (k + 1 < nclosed && S_(closed[k + 1])->t - a->t <= 0.15) b = S_(closed[k + 1]);
+    int pass = host_pass_screen && a->frame >= scene_pass_frame && !a->w1x && a->cap_w == host_vw && a->cap_h == host_vh;          /* (la escena del redibujado de esa pantalla; antes, la de la puntuacion que se esta fundiendo)          /* pantalla del codigo de nivel: la escena de su redibujado (nivel, heroe, objetos) quieta y, encima, la capa de texto */
+    if (pass && plog) fprintf(stderr, "W td=%.3f codigo de nivel (escena t=%.3f)%c", td, a->t, 10);
+    if (!pass && k + 1 < nclosed && S_(closed[k + 1])->t - a->t <= 0.15) b = S_(closed[k + 1]);
     double f = 0;
     if (b) f = (td - a->t) / (b->t - a->t);
+    else if (pass) b = a;
     else if ((a->w1x && host_wide_mode == 0) || (td - a->t > 0.5 * 3 * scene_frame_dur && !(host_wide_mode == 0 && scene_page_unchanged()))) {
         if (plog) fprintf(stderr, "W td=%.3f RAW (ultima escena t=%.3f cam=%d)%c", td, a->t, a->cx, 10);
         { extern int host_after_score; if (host_after_score) return -1; }          /* tras la puntuacion: la imagen del juego aun es la puntuacion (sin ampliar) o el cambio de tiles a medias; se mantiene la ultima imagen hasta la primera escena del nivel */
@@ -1100,7 +1093,7 @@ static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
     if (jump) { const Scene *m = f < 0.5 ? a : b; a = b = m; f = 0; pa = NULL; dx = dy = 0; camoff = 0; }
     int sx = rnd(f * dx * Sc), sy = rnd((f * dy + camoff) * Sc);
     if (plog) fprintf(stderr, "W td=%.3f escena a=%.3f cam=%d f=%.2f%c", td, a->t, a->cx, f, 10);
-    pl->raw = 0; pl->rawpx = NULL;
+    pl->raw = 0; pl->rawpx = NULL; pl->fg = NULL; pl->score = 0; pl->ov = pass; ov_scene = NULL;
     pl->S = Sc; pl->bg = a; pl->bgx = (a->ids_c0 * 32 - a->cx) * Sc - sx; pl->bgy = (a->ids_r0 * 16 - a->cy) * Sc - sy;
     pl->main = f < 0.5 ? a : b;
     pl->items.n = 0; sprite_pass(a, b, f, pa, camoff, Sc, NULL, &pl->items);
