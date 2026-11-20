@@ -770,9 +770,12 @@ static int sfx_lookup(uint32_t id, uint32_t prio)
  * suena y no se esperaba nada: en la pantalla de puntuacion los iconos y su efecto salian mientras sonaba la musica y el efecto quedaba tapado. El Amiga espera en los mismos 9 sitios
  * con su $134E6: para los efectos en bucle (19, 23, 52, 58, 60, 66) y espera a que sus 4 voces esten libres (tst.l $207A0). Ganchos en $13B7A y $13B8A (gen/wide_patch.py). */
 int amsnd_busy(void);
+static int snd_wait_skip;          /* la espera en curso es una de las que no se hacen (ver abajo) */
 void host_snd_wait_begin(void)
 {
     if (atari_bypass || sound_set != 1 || !amsnd_ready()) return;
+    snd_wait_skip = rd32(a7) == 0x309Cu || rd32(a7) == 0x3EE8u;          /* comienzo del nivel ($3096) y muerte ($3EE2): con el motor de Amiga se esperaban ~0,6 s y ~0,5 s mas que antes (el sonido del menu, el de la muerte); el usuario prefiere el ritmo de antes: ahi no se espera ni se para nada */
+    if (snd_wait_skip) { if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] espera a que acabe el sonido omitida (desde %X)%c", (unsigned long long)frame_count, rd32(a7), 10); return; }
     static const int LOOPS[] = { 19, 23, 52, 58, 60, 66 }; for (unsigned i = 0; i < sizeof LOOPS / sizeof *LOOPS; i++) amsnd_trigger(LOOPS[i], -1);
     if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] espera a que acabe el sonido (desde %X)%c", (unsigned long long)frame_count, rd32(a7), 10);
 }
@@ -780,6 +783,7 @@ uint32_t host_snd_busy(uint32_t v)
 {
     if (atari_bypass || sound_set != 1 || !amsnd_ready()) return v;
     { static int off = -1; if (off < 0) off = getenv("GODS_NOSNDWAIT") != NULL; if (off) return v; }          /* prueba: como antes (sin esperar al motor de Amiga) */
+    if (snd_wait_skip) return v;
     return v || amsnd_busy() ? 1u : 0u;
 }
 uint32_t host_sfx_hook(void)
