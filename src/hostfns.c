@@ -766,6 +766,22 @@ static int sfx_lookup(uint32_t id, uint32_t prio)
     for (unsigned i = 0; i < sizeof SFXMAP2 / sizeof *SFXMAP2; i++) if (SFXMAP2[i].id == id && SFXMAP2[i].prio == prio) return SFXMAP2[i].to;
     return id < 64 ? SFXMAP[id] : -1;
 }
+/* Espera "a que acabe el sonido" ($13B7A: hasta 1000 VBL mientras $1FF8C, los canales ocupados del reproductor del Atari, no sea 0). Con los sonidos de Amiga el reproductor del Atari no
+ * suena y no se esperaba nada: en la pantalla de puntuacion los iconos y su efecto salian mientras sonaba la musica y el efecto quedaba tapado. El Amiga espera en los mismos 9 sitios
+ * con su $134E6: para los efectos en bucle (19, 23, 52, 58, 60, 66) y espera a que sus 4 voces esten libres (tst.l $207A0). Ganchos en $13B7A y $13B8A (gen/wide_patch.py). */
+int amsnd_busy(void);
+void host_snd_wait_begin(void)
+{
+    if (atari_bypass || sound_set != 1 || !amsnd_ready()) return;
+    static const int LOOPS[] = { 19, 23, 52, 58, 60, 66 }; for (unsigned i = 0; i < sizeof LOOPS / sizeof *LOOPS; i++) amsnd_trigger(LOOPS[i], -1);
+    if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] espera a que acabe el sonido (desde %X)%c", (unsigned long long)frame_count, rd32(a7), 10);
+}
+uint32_t host_snd_busy(uint32_t v)
+{
+    if (atari_bypass || sound_set != 1 || !amsnd_ready()) return v;
+    { static int off = -1; if (off < 0) off = getenv("GODS_NOSNDWAIT") != NULL; if (off) return v; }          /* prueba: como antes (sin esperar al motor de Amiga) */
+    return v || amsnd_busy() ? 1u : 0u;
+}
 uint32_t host_sfx_hook(void)
 {
     if (atari_bypass || sound_set != 1 || !amsnd_ready()) return 0;          /* sin el motor de Amiga (faltan los discos) suena el efecto del Atari */

@@ -286,6 +286,15 @@ int amsnd_init(void)
 static struct { int id, prio; } q[QMAX]; static int qn;
 void amsnd_trigger(int id, int prio) { if (qn < QMAX) { q[qn].id = id; q[qn].prio = prio; qn++; } }
 void amsnd_reset(void) { qn = 0; }
+/* Alguna voz ocupada (tabla de prioridades $207A0 de cada copia del motor) o un efecto pedido aun sin repartir: lo que mira el Amiga en su espera "a que acabe el sonido" ($134E6: tst.l $207A0) */
+int amsnd_busy(void)
+{
+    if (!g_ready) return 0;
+    if (qn > 0) return 1;
+    int ni = amsnd_poly ? NINST : 1;
+    for (int i = 0; i < ni; i++) for (int k = 0; k < 4; k++) if (inst[i].mem[0x207A0 + k]) return 1;
+    return 0;
+}
 int amsnd_ready(void) { return g_ready; }
 
 /* Efectos de Amiga que se repiten hasta que el juego los para (bucles). El Atari pide los suyos como disparos unicos y nunca los para, asi que

@@ -474,3 +474,20 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
             k += len(key)
     if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(npass, 'avisos de la pantalla del codigo de nivel ($1398A / $13AC4)')
+
+# Espera "a que acabe el sonido" ($13B7A, bucle en $13B8A: tst.b $1FF8C): con los sonidos de Amiga mira el motor de Amiga (host_snd_busy) y, al entrar, para los efectos en bucle
+# como el $134E6 del Amiga (host_snd_wait_begin). Sin esto la pantalla de puntuacion no esperaba a que acabase la musica.
+nsnd = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    key = 'L_013B7A: ;' + LF
+    k = t.find(key)
+    if k >= 0 and 'host_snd_wait_begin' not in t[k:k + 200]:
+        t = t[:k + len(key)] + '    { extern void host_snd_wait_begin(void); host_snd_wait_begin(); }' + LF + t[k + len(key):]; nsnd += 1
+    key = 'L_013B8A: ;'
+    k = t.find(key)
+    if k >= 0:
+        a = t.find('uint32_t t = rd8(0x1FF8CU);', k, k + 300)
+        if a >= 0: t = t[:a] + 'extern uint32_t host_snd_busy(uint32_t); uint32_t t = host_snd_busy(rd8(0x1FF8CU));' + t[a + len('uint32_t t = rd8(0x1FF8CU);'):]; nsnd += 1
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(nsnd, 'ganchos de la espera a que acabe el sonido ($13B7A / $13B8A)')

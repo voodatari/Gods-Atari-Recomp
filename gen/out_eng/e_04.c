@@ -52347,6 +52347,7 @@ void e_013B7A(void)
         case 0x13B94U: goto L_013B94;
         default: break; } }
 L_013B7A: ;
+    { extern void host_snd_wait_begin(void); host_snd_wait_begin(); }
     ITR(0x13B7AU, 12);
     { /* 013B7A 013b7a move.l src=EA(dn r=0 d=0 v=0) dst=EA(pre r=7 d=0 v=0) */
         { uint32_t t1 = d0;
@@ -52385,7 +52386,7 @@ L_013B88: ;
 L_013B8A: ;
     ITR(0x13B8AU, 16);
     { /* 013B8A 013b8a tst.b src=None dst=EA(absl r=0 d=0 v=1ff8c) */
-        { uint32_t t = rd8(0x1FF8CU);
+        { extern uint32_t host_snd_busy(uint32_t); uint32_t t = host_snd_busy(rd8(0x1FF8CU));
         FLAGS_LOGIC(t, 0xFFU, 0x80U);
         }
     }
