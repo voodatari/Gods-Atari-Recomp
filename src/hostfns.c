@@ -406,7 +406,21 @@ static void host_cam_snap_set_impl(const uint8_t *i, int n)
     wr16(0x3FFF30, (uint16_t)nx); wr16(0x3FFF34, (uint16_t)nx); wr16(0x3FFF32, (uint16_t)ny); wr16(0x3FFF36, (uint16_t)ny);
 }
 void host_levers_fix(void);
-void host_cam_snap_set(const uint8_t *i, int n) { host_cam_snap_set_impl(i, n); host_lact_rebuild(); host_levers_fix(); }          /* la camara oculta de la partida cargada: el mapa de objetos activos (lact) se rehace con ella, no se queda con el de la partida de antes
+/* Cache de ficheros del cargador del juego ($1EDC8): tabla de 6 bytes por fichero del disco (sectores.w, direccion.l) en ($1ED1A) y siguiente hueco libre en $1ED2A, que solo avanza.
+ * La tienda al elegir nivel devolvia $1ED2A a su valor de antes de cargar la tienda mientras la tabla seguia apuntando a los ficheros de la tienda: la carga de la parte b los pisaba
+ * (calfils.0b2, clev2b.map) y la tienda del final de la parte cortaba sus sprites de esa basura; el corte se salia de la memoria, daba la vuelta y pisaba los vectores ("salto a codigo
+ * no recompilado 0F000F" al acabar la puntuacion del 2-2). Las partidas guardadas con ese estado se arreglan al cargarlas: el hueco libre pasa detras del ultimo fichero de la tabla. */
+static void host_cache_fix(void)
+{
+    uint32_t t = rd32(0x1ED1A) & 0xFFFFFF, nf = rd32(0x1ED2A) & 0xFFFFFF, end = 0;
+    if (t < 0x1000 || t + 0x800 > 0x100000 || nf < t + 0x800 || nf > 0x100000) return;
+    for (uint32_t e = t; e + 6 <= t + 0x800; e += 6) {
+        uint32_t n = rd16(e), ad = rd32(e + 2) & 0xFFFFFF;
+        if (n && n < 0x400 && ad >= t + 0x800 && ad + n * 512 <= 0x100000 && ad + n * 512 > end) end = ad + n * 512;
+    }
+    if (end > nf) { wr32(0x1ED2A, end); if (getenv("GODS_CACHELOG")) fprintf(stderr, "cache de ficheros: hueco libre %06X -> %06X%c", nf, end, 10); }
+}
+void host_cam_snap_set(const uint8_t *i, int n) { host_cam_snap_set_impl(i, n); host_lact_rebuild(); host_levers_fix(); host_cache_fix(); }          /* la camara oculta de la partida cargada: el mapa de objetos activos (lact) se rehace con ella, no se queda con el de la partida de antes
 /* Al cambiar el ensanchado las copias guardadas de la camara ($418/$41A, $41C/$41E: el juego dibuja el fondo con la del paso anterior) se pasan al tamano nuevo, si eran coherentes con el anterior (con su pareja oculta): si no, el primer paso tras el cambio dibujaba el fondo con la camara ensanchada y se veia la zona equivocada unos fotogramas */
 static void cam_convert_saved(int odx, int ody, int dx, int dy)
 {
@@ -643,7 +657,8 @@ int host_rec_key(uint8_t sc, int down)                                /* 1 = la 
 static const uint16_t SHOP_VARS[] = { 0x3BA, 0x3D8, 0x406, 0x408, 0x40A, 0x40C, 0x40E, 0x410, 0x412, 0x3926, 0x1086, 0x1088, 0x3C6, 0x3EA };      /* palabras (el $1087 es el byte bajo del $1086) */
 #define SHOP_GFX_LO 0x37000u
 #define SHOP_GFX_HI 0x70200u
-static uint8_t shop_gfx[SHOP_GFX_HI - SHOP_GFX_LO], shop_tab[0xE20 - 0xD56], shop_pal[0x1390 - 0x1340], shop_msg[0x1ED40 - 0x1E900];      /* $1E900-$1ED40: rutinas y variables del rotulo inferior */
+static uint8_t shop_gfx[SHOP_GFX_HI - SHOP_GFX_LO], shop_tab[0xE20 - 0xD56], shop_pal[0x1390 - 0x1340], shop_msg[0x1ECEA - 0x1E900];      /* $1E900-$1ECEA: rutinas y variables del rotulo inferior.
+    NO llega al cargador ($1ECEA en adelante): sus variables ($1ED14-$1ED2D) llevan la cache de ficheros (ver host_cache_fix) y devolverlas a su valor de antes dejaba la cache incoherente */
 static uint16_t shop_vars[sizeof SHOP_VARS / sizeof *SHOP_VARS]; static uint64_t shop_t0; static uint16_t shop_tick_vars[6]; static uint64_t shop_strip_fix;            /* estado del rotulo inferior al pedir la tienda */
 static void shop_end(void)
 {
