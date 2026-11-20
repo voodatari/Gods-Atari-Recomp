@@ -1062,7 +1062,11 @@ uint32_t host_mk_18036(void) { scene_mark(0x18036); return 0; }
 uint32_t host_spr_176d0(void) { return spr_hook(0); }
 uint32_t host_spr_19634(void) { return spr_hook(1); }
 uint32_t host_spr_17b7a(void) { return spr_hook(2); }
-uint32_t host_spr_dot(void) { return spr_hook(3); }                                       /* $C9F0: punto de 2x2 (particulas del guardian), d0 = x, d1 = y de pantalla; a0 = su ficha en la tabla $10EE */
+uint32_t host_spr_dot(void) { return spr_hook(3); }
+/* Guardian del mundo 2 ($D5C0 32 px, $D662 16 px): sprite de la tabla $F50 (= $10E6 + $1C0 entradas) con la x alineada a 16 px; se anota como las primitivas (indice + $1C0, x alineada) */
+static uint32_t boss_spr(int kind) { uint32_t sd0 = d0, sd2 = d2; d0 = (d0 & 0xFFFF0000u) | (d0 & 0xFFF0u); d2 = (d2 & 0xFFFF0000u) | ((d2 + 0x1C0u) & 0xFFFFu); uint32_t r = spr_hook(kind); d0 = sd0; d2 = sd2; return r; }
+uint32_t host_spr_d5c0(void) { return boss_spr(0); }
+uint32_t host_spr_d662(void) { return boss_spr(2); }                                       /* $C9F0: punto de 2x2 (particulas del guardian), d0 = x, d1 = y de pantalla; a0 = su ficha en la tabla $10EE */
 
 /* RUNME salta la proteccion: el cargador de ficheros "vuelve" al codigo cargado en $44FF4 -> se sigue en $6368 */
 uint32_t host_prot_skip(void)

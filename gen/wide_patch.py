@@ -491,3 +491,15 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
         if a >= 0: t = t[:a] + 'extern uint32_t host_snd_busy(uint32_t); uint32_t t = host_snd_busy(rd8(0x1FF8CU));' + t[a + len('uint32_t t = rd8(0x1FF8CU);'):]; nsnd += 1
     if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(nsnd, 'ganchos de la espera a que acabe el sonido ($13B7A / $13B8A)')
+
+# Guardian del mundo 2: dibuja sus piezas con rutinas propias ($D5C0: 32 px, $D662: 16 px; graficos de la tabla $F50 = $10E6 + $1C0 entradas, x alineada a 16) que no pasaban por las
+# primitivas registradas: con el movimiento suave (escenas) no se veia. Ganchos como los de las primitivas (host_spr_d5c0 / host_spr_d662).
+nboss = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    for key, call in (('L_00D5C0: ;' + LF, 'host_spr_d5c0'), ('L_00D662: ;' + LF, 'host_spr_d662')):
+        k = t.find(key)
+        if k >= 0 and call not in t[k:k + 200]:
+            t = t[:k + len(key)] + '    { extern uint32_t ' + call + '(void); uint32_t h_ = ' + call + '(); if (h_ == 1u) { RTS(); } }' + LF + t[k + len(key):]; nboss += 1
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(nboss, 'ganchos de dibujo del guardian del mundo 2 ($D5C0 / $D662)')

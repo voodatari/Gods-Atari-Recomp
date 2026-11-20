@@ -19,7 +19,7 @@ typedef struct { uint8_t *tiles; uint32_t base, len; uint8_t map[8192]; int worl
 static LevelSnap lsn; static int view_old;
 static int tiles_hold(void) { return rd16(0x3B8) != 0 && rd16(0x3D8) == 0; }
 int bg_tiles_hold(void) { return tiles_hold(); }
-static int use_snap(void) { return lsn.valid && (view_old || tiles_hold()); }
+static int use_snap(void) { return lsn.valid && (view_old || tiles_hold() || (rd16(0x3B8) != 0 && rd16(0x352) == lsn.world)); }          /* todo el combate con el guardian: el del mundo 2 carga sus graficos encima de la tabla de tiles ($44FF4...) y con los tiles del Atari el fondo salia corrupto */
 int bg_use_snap(void) { return use_snap(); }
 int bg_view_old(void) { return view_old; }
 void bg_view_set(int v) { view_old = v && lsn.valid; }

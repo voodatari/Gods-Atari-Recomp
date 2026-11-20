@@ -36959,6 +36959,7 @@ L_00D360: ;
     }
     { e_00D364(); return; }
 L_00D662: ;
+    { extern uint32_t host_spr_d662(void); uint32_t h_ = host_spr_d662(); if (h_ == 1u) { RTS(); } }
     ITR(0xD662U, 8);
     { /* 00D662 00d662 cmpi.w src=EA(imm r=0 d=0 v=130) dst=EA(dn r=0 d=0 v=0) */
         { uint32_t t1 = 0x130U;
