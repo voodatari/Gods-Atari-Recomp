@@ -491,6 +491,7 @@ static void scene_flip_body(void)
     }
     if (getenv("GODS_HUDLOG") && (tick_no % 15) == 0) { fprintf(stderr, "hud t%u:", tick_no); for (int q = 0; q < c->hudn; q++) fprintf(stderr, " [%d,%d-%d,%d]", c->hudc[q].x0, c->hudc[q].y0, c->hudc[q].x1, c->hudc[q].y1); fprintf(stderr, "%c", 10); }
     if (host_wide_req) capture_ids(c);
+    c->nospr = rd16(0x3AE) != 0 || host_pass_screen;          /* desde la puerta del final de la parte hasta que acaban la puntuacion y el codigo de nivel no se ensena ningun sprite (el juego da algun paso de bucle con $3AE = 1 y el heroe salia un par de fotogramas) */
     c->has_rgb = 0;
     if (skin_mode || skin_map) { memset(c->bgrgb, 0, (size_t)SC_W * 192 * 4); c->has_rgb = skin_bg(c->bg, c->bgrgb, c->cx, c->cy); }                            /* piel de tiles (despues de separar el marcador, que se calculo con la pagina del juego) */
     c->valid = 1;
@@ -995,12 +996,14 @@ int scene_text_overlay(uint8_t *ix)
     sc_prev_on = 0;
     if (sc_ov_clear) return 0;
     memcpy(ix, sc_lay, sizeof sc_lay);
-    if (rd16(0x3AE) && icon_snap_ok)
+    int score = host_score_screen && !host_pass_screen;          /* (no $3AE: en el ultimo fotograma de la puntuacion ya vale 0 y esa imagen se mantiene unos fotogramas; salia sin el icono del medio) */
+    if (score && icon_snap_ok)
         for (int k = 0; k < 3; k++) {
             int dn = 0; for (int y = 60 + 24 * k; y < 84 + 24 * k; y++) for (int x = 48; x < 72; x++) { uint8_t v = machine_line_indices(y)[x]; dn += v != icon_snap[0][y - 60][x - 48] && v != icon_snap[1][y - 60][x - 48]; }
+            { static int il = -1; if (il < 0) il = getenv("GODS_ICONLOG") != NULL; if (il) fprintf(stderr, "ICON f%llu k=%d dn=%d pag=%06X%c", (unsigned long long)frame_count, k, dn, machine_display_base(), 10); }
             if (dn > 20) for (int y = 60 + 24 * k; y < 84 + 24 * k; y++) for (int x = 48; x < 72; x++) ix[y * 320 + x] = machine_line_indices(y)[x];
         }
-    if (rd16(0x3AE) && ov_scene) for (int y = 0; y < 192; y++) for (int x = 0; x < 320; x++) if (ov_scene->hud[y * SC_W + x] != 0xFF) ix[y * 320 + x] = machine_line_indices(y)[x];
+    if (score && ov_scene) for (int y = 0; y < 192; y++) for (int x = 0; x < 320; x++) if (ov_scene->hud[y * SC_W + x] != 0xFF) ix[y * 320 + x] = machine_line_indices(y)[x];
     return 1;
 }
 static double pan_lx, pan_ly, pan_vx, pan_vy, pan_lkx, pan_lky, pan_cx, pan_cy; static int pan_have, pan_lock;
@@ -1126,7 +1129,7 @@ static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
     pl->raw = 0; pl->rawpx = NULL; pl->fg = NULL; pl->score = 0; pl->ov = pass; ov_scene = NULL;
     pl->S = Sc; pl->bg = a; pl->bgx = (a->ids_c0 * 32 - a->cx) * Sc - sx; pl->bgy = (a->ids_r0 * 16 - a->cy) * Sc - sy;
     pl->main = f < 0.5 ? a : b;
-    pl->items.n = 0; sprite_pass(a, b, f, pa, camoff, Sc, NULL, &pl->items);
+    pl->items.n = 0; if (!pl->main->nospr) sprite_pass(a, b, f, pa, camoff, Sc, NULL, &pl->items);
     { extern int host_post_score; double tcx = a->cx + f * dx, tcy = a->cy + f * dy + camoff, vx = 0, vy = 0;
       if (pan_have && (fabs(tcx - pan_lx) > 24 || fabs(tcy - pan_ly) > 24)) pan_lock = 0;          /* salto de camara (otro nivel, el heroe muere): se olvida el bloqueo */
       if (host_post_score && pan_lock) {                                       /* tras cruzar la puerta de la pantalla de puntuacion la camara mostrada se queda bloqueada hasta volver de la tienda: las escenas traen la camara del juego, que sigue andando */

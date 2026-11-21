@@ -43,7 +43,7 @@ typedef struct {
     int valid;
     uint8_t *skin_kind, *skin_tile; unsigned skin_gen; int skin_on;   /* piel de tiles: por casilla 0 = el tile del juego, 1 = de indices, 2 = de color real, y el id del tile de la piel */
     struct { int x0, y0, x1, y1; } hudc[32]; int hudn;           /* area ampliada: partes sueltas del marcador (rectangulos en la capa hud) que se colocan por separado (izquierda, centro o derecha; arriba o abajo) */
-    uint8_t *ids; int ids_c0, ids_r0, ids_cols, ids_rows, cap_w, cap_h, w1x;   /* area ampliada: ids de tile del mapa en la ventana (columna y fila de la esquina, tamano); ids_cols = 0 si no se tomaron */
+    uint8_t *ids; int ids_c0, ids_r0, ids_cols, ids_rows, cap_w, cap_h, w1x, nospr;   /* area ampliada: ids de tile del mapa en la ventana (columna y fila de la esquina, tamano); ids_cols = 0 si no se tomaron */
 } Scene;
 #define WG_MAXCOLS 48
 #define WG_MAXROWS 56
