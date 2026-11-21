@@ -71,12 +71,14 @@ static void decode_ram_tile(uint32_t base, uint8_t *out)
         }
 }
 /* en cada paso de juego: copias del disco al cambiar de mundo; la parte cargada, desde la RAM (si su mapa es de verdad el de esa parte: casi igual al del disco) */
+int bg_ram_tiles_bad(void);
 static void pc_step(void)
 {
     int w = rd16(0x352), p = lsn.part;
-    if (w < 1 || w > 4 || p < 0 || p > 1) return;
+    if (w < 1 || w > 4) return;
     for (int q = 0; q < 2; q++)
         if (pc[q].world != w) { pc[q].valid = skin_atari_part(w, q, pc[q].map, pc[q].t, &pc[q].n); pc[q].world = w; if (pc[q].valid) memcpy(pc[q].disk, pc[q].map, 8192); }
+    if (p < 0 || p > 1 || bg_ram_tiles_bad()) return;          /* (tabla de la RAM pisada: solo las copias del disco, para el mapa del mundo) */
     if (!pc[p].valid) return;
     uint32_t mb = rd32(0xE30), base = rd32(0xF1A);
     if (!mb || mb + 8192 > RAMSZ || !base) return;
@@ -142,7 +144,8 @@ int bg_part_map_id(int part, int c, int r) { return part >= 0 && part < 2 && pc[
 /* guarda el nivel actual (se llama en cada paso del bucle de nivel, salvo si ya se esta usando la copia) */
 void bg_tiles_snapshot(void)
 {
-    if (use_snap() || bg_ram_tiles_bad()) return;
+    if (use_snap()) return;
+    if (bg_ram_tiles_bad()) { pc_step(); return; }          /* partida cargada en el combate con el guardian: sin copia del nivel, pero el mapa del mundo (copias del disco de las dos partes) si */
     uint32_t base = rd32(0xF1A), end = rd32(0xF58), mb = rd32(0xE30);
     if (end <= base || end - base > 0x40000u || end > RAMSZ || !mb || mb + 8192 > RAMSZ) return;
     if (!lsn.tiles) lsn.tiles = (uint8_t *)malloc(0x40000);
