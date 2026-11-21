@@ -29,6 +29,8 @@ static int g_mprev[NS][SC_MAXSPR], g_prev_of[NS]; static VelInfo g_vel[NS];
 /* Objetos que se mueven a rafagas (p. ej. el tendero: 6 px un paso y 0 el siguiente): por cada sprite emparejado, desplazamiento del mundo respecto al paso anterior y numero de pasos seguidos en que
  * "se mueve / no se mueve" se alterna. Con 2 o mas se muestra la media de dos posiciones consecutivas (movimiento uniforme, medio paso de retraso). */
 static uint8_t g_alt[NS][SC_MAXSPR]; static int16_t g_ddx[NS][SC_MAXSPR], g_ddy[NS][SC_MAXSPR];
+#define HN 8
+static int16_t g_hx[NS][SC_MAXSPR][HN], g_hy[NS][SC_MAXSPR][HN]; static uint8_t g_hn[NS][SC_MAXSPR];          /* desplazamientos de cada sprite en sus ultimos pasos (0 = el de este paso), pasados de paso en paso por el emparejamiento */
 static void build_matches(const Scene *a, const Scene *b, const Scene *main, const Scene *other, int *m, const VelInfo *vi);
 static int loop_active;                                  /* desde el principio del bucle de nivel de un paso ($3130) hasta su cambio de pagina */
 static unsigned tick_no;
@@ -528,7 +530,7 @@ static void scene_flip_body(void)
     { static uint8_t whole[SC_W * SC_H]; scene_compose(c, whole); encode_page(c->page, whole); }   /* la pagina del juego queda completa (con los sprites que no se pintaron): si el nivel termina, lo que se ve es correcto */
     { int ci = rec_i, pi = nclosed ? closed[nclosed - 1] : -1;
       memset(&g_vel[ci], 0, sizeof g_vel[ci]); g_prev_of[ci] = -1; for (int i = 0; i < SC_MAXSPR; i++) g_mprev[ci][i] = -1;
-      memset(g_alt[ci], 0, sizeof g_alt[ci]); memset(g_ddx[ci], 0, sizeof g_ddx[ci]); memset(g_ddy[ci], 0, sizeof g_ddy[ci]);
+      memset(g_alt[ci], 0, sizeof g_alt[ci]); memset(g_ddx[ci], 0, sizeof g_ddx[ci]); memset(g_ddy[ci], 0, sizeof g_ddy[ci]); memset(g_hn[ci], 0, sizeof g_hn[ci]);
       if (pi >= 0 && S[ci].t > S[pi].t && S[ci].t - S[pi].t <= 0.15 && !getenv("GODS_NOVEL")) {          /* GODS_NOVEL: prueba, sin la velocidad previa */
           build_matches(&S[pi], &S[ci], &S[ci], &S[pi], g_mprev[ci], &g_vel[pi]); g_prev_of[ci] = pi;
           for (int i = 0; i < S[ci].nspr; i++) if (g_mprev[ci][i] >= 0) {
@@ -537,6 +539,8 @@ static void scene_flip_body(void)
               if (abs(vx) + abs(vy) >= 6 && abs(vx) <= 40 && abs(vy) <= 40) { g_vel[ci].has[i] = 1; g_vel[ci].vx[i] = vx; g_vel[ci].vy[i] = vy; }
               if (abs(vx) <= 40 && abs(vy) <= 40) {
                   int j = g_mprev[ci][i], zero = !vx && !vy; g_ddx[ci][i] = (int16_t)vx; g_ddy[ci][i] = (int16_t)vy;
+                  g_hx[ci][i][0] = (int16_t)vx; g_hy[ci][i][0] = (int16_t)vy; g_hn[ci][i] = 1;
+                  if (g_hn[pi][j]) { memcpy(&g_hx[ci][i][1], g_hx[pi][j], (HN - 1) * sizeof(int16_t)); memcpy(&g_hy[ci][i][1], g_hy[pi][j], (HN - 1) * sizeof(int16_t)); g_hn[ci][i] = (uint8_t)(g_hn[pi][j] + 1 > HN ? HN : g_hn[pi][j] + 1); }
                   if (g_prev_of[pi] >= 0 && g_mprev[pi][j] >= 0) {
                       int px = g_ddx[pi][j], py = g_ddy[pi][j], pz = !px && !py;
                       int mag = abs(vx) > abs(vy) ? abs(vx) : abs(vy), pmag = abs(px) > abs(py) ? abs(px) : abs(py);
@@ -702,6 +706,24 @@ static void expand_row(const Scene *sc, int r, int S, uint8_t *oi, uint32_t *oc)
         for (int k = 0; k < S; k++) { oi[x * S + k] = i; oc[x * S + k] = v; }
     }
 }
+/* ritmo a rafagas de un sprite segun sus ultimos desplazamientos (d[0] = el del ultimo paso): W = 2 o 3 si se mueve exactamente en uno de cada W pasos, siempre lo mismo
+ * (como mucho 12 px) y quieto en los demas; 0 si no. Los enemigos que andan 4 px uno de cada tres pasos ($A064) tartamudeaban: el suavizado de dos pasos se encendia y apagaba */
+static int burst_period(const int16_t *hx, const int16_t *hy, int n)
+{
+    for (int W = 2; W <= 3; W++) {
+        if (n < 2 * W) continue;
+        int nz = -1, ok = 1, cnt = 0;
+        for (int k = 0; k < 2 * W && ok; k++) {
+            if (!hx[k] && !hy[k]) continue;
+            if (abs(hx[k]) > 12 || abs(hy[k]) > 12) ok = 0;
+            else if (nz < 0) nz = k;
+            else if (k - nz != W * cnt || hx[k] != hx[nz] || hy[k] != hy[nz]) ok = 0;
+            cnt++;
+        }
+        if (ok && cnt == 2) return W;
+    }
+    return 0;
+}
 /* Los sprites de la imagen entre los pasos a y b (f de 0 a 1), en el orden del paso dominante: se dibujan en out (escala S) o, si wi != NULL, se anotan en wi (ruta de area ampliada, en GPU). */
 static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *pa, double camoff, int S, uint8_t *out, WideItems *wi)
 {
@@ -733,21 +755,28 @@ static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *p
                 iy = sa + (sb - sa) * f - (a->cy + dy * f);
             }
         }
-        if (match[i] >= 0 && r->ret != 0x01303E && b != a) {                                                   /* objeto que se mueve a rafagas: media de dos posiciones consecutivas */
+        if (match[i] >= 0 && r->ret != 0x01303E && b != a) {                                                   /* objeto que se mueve a rafagas (un paso si y W - 1 no, W = 2 o 3): media de las posiciones de W pasos seguidos */
             int ai = (int)(a - scene_base()), bi = (int)(b - scene_base());
             int ia = main == a ? i : match[i], ib = main == a ? match[i] : i;
-            if (ai >= 0 && ai < NS && bi >= 0 && bi < NS && g_prev_of[bi] == ai && g_prev_of[ai] >= 0 && g_alt[bi][ib] >= 2) {
-                int pj = g_mprev[ai][ia]; const Scene *P = scene_base() + g_prev_of[ai];
-                if (pj >= 0 && pj < P->nspr && abs(g_ddx[ai][ia]) <= 12 && abs(g_ddx[bi][ib]) <= 12 && abs(g_ddy[ai][ia]) <= 12 && abs(g_ddy[bi][ib]) <= 12) {
-                    const SprRec *ra = &a->spr[ia], *rb = &b->spr[ib], *rp = &P->spr[pj];
-                    double wpx = rp->x + P->cx, wpy = rp->y + P->cy, wax = ra->x + a->cx, way = ra->y + a->cy, wbx = rb->x + b->cx, wby = rb->y + b->cy;
-                    double sax = (wpx + wax) / 2, say = (wpy + way) / 2, sbx = (wax + wbx) / 2, sby = (way + wby) / 2;
-                    ix = sax + (sbx - sax) * f - (a->cx + dx * f); iy = say + (sby - say) * f - (a->cy + dy * f);
-                    /* el grafico de un paso se ve cuando la posicion suavizada (que va medio paso por detras) llega a la de ese paso; antes, el del paso anterior. Si no, al darse la vuelta
-                       al final de una plataforma el sprite salia ya girado mientras aun avanzaba hacia el borde (el juego lo gira en el mismo paso en que llega al extremo) */
-                    double wx = ix + a->cx + dx * f; int dir = wax > wpx ? 1 : wax < wpx ? -1 : 0;
-                    if (dir && (wx - wax) * dir < -0.01) { gs = P; gr = rp; } else { gs = a; gr = ra; }
-                }
+            int ok = ai >= 0 && ai < NS && bi >= 0 && bi < NS && g_prev_of[bi] == ai, hn = ok ? g_hn[bi][ib] : 0;
+            const int16_t *hx = ok ? g_hx[bi][ib] : NULL, *hy = ok ? g_hy[bi][ib] : NULL;
+            int Wb = ok ? burst_period(hx, hy, hn) : 0, Wa = ok && hn > 1 ? burst_period(hx + 1, hy + 1, hn - 1) : 0;          /* ritmo al terminar el paso b y al terminar el a (el mismo historial, un paso antes) */
+            if (Wa || Wb) {
+                /* el paso empieza donde termino el anterior (media de Wa pasos hasta a, o a si no iba a rafagas) y termina en la media de Wb pasos hasta b (o b): sin saltos al empezar
+                   o dejar de ir a rafagas (al darse la vuelta el ritmo se rompe un par de pasos) */
+                const SprRec *ra = &a->spr[ia], *rb = &b->spr[ib];
+                double wax = ra->x + a->cx, way = ra->y + a->cy, pos[HN + 1][2]; int np = 1;
+                pos[0][0] = rb->x + b->cx; pos[0][1] = rb->y + b->cy;
+                for (int k = 0; k < hn && np <= HN; k++, np++) { pos[np][0] = pos[np - 1][0] - hx[k]; pos[np][1] = pos[np - 1][1] - hy[k]; }
+                double sax = wax, say = way, sbx = pos[0][0], sby = pos[0][1];
+                if (Wa && np >= Wa + 1) { sax = say = 0; for (int k = 1; k <= Wa; k++) { sax += pos[k][0]; say += pos[k][1]; } sax /= Wa; say /= Wa; }
+                if (Wb && np >= Wb) { sbx = sby = 0; for (int k = 0; k < Wb; k++) { sbx += pos[k][0]; sby += pos[k][1]; } sbx /= Wb; sby /= Wb; }
+                ix = sax + (sbx - sax) * f - (a->cx + dx * f); iy = say + (sby - say) * f - (a->cy + dy * f);
+                /* el grafico de un paso se ve cuando la posicion suavizada (que va por detras) llega a la de ese paso; antes, el del paso anterior. Si no, al darse la vuelta
+                   al final de una plataforma el sprite salia ya girado mientras aun avanzaba hacia el borde (el juego lo gira en el mismo paso en que llega al extremo) */
+                double wx = ix + a->cx + dx * f, wpx = np > 2 ? pos[2][0] : wax; int dir = wax > wpx ? 1 : wax < wpx ? -1 : 0;
+                int pj = g_prev_of[ai] >= 0 ? g_mprev[ai][ia] : -1; const Scene *P = g_prev_of[ai] >= 0 ? scene_base() + g_prev_of[ai] : NULL;
+                if (dir && (wx - wax) * dir < -0.01 && P && pj >= 0 && pj < P->nspr) { gs = P; gr = &P->spr[pj]; } else { gs = a; gr = ra; }
             }
         }
         if (scene_smooth_vert) iy -= camoff;
