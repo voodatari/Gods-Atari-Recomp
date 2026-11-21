@@ -871,33 +871,27 @@ static void ticker_rows_ex(double tt, int S, uint8_t *out, int yoff)
 }
 
 static void ticker_rows(double tt, int S, uint8_t *out) { ticker_rows_ex(tt, S, out, 192 * S); }
-/* el rotulo del area ampliada (vw x S de ancho, 8 S de alto): como ticker_rows_ex pero con las tiras anchas */
+/* el rotulo del area ampliada (vw x S de ancho, 8 S de alto): el del juego (320 px, con su desplazamiento suave) en el centro y, a los lados, el fondo de la barra (el valor mas
+ * frecuente de cada linea). Antes se prolongaba hacia la izquierda con lo que ya habia salido y, cuando el juego repintaba el rotulo, se rellenaba repitiendo su primera columna: lineas
+ * alargadas y caracteres repetidos hacia la izquierda */
 static void ticker_rows_wide(double tt, int S, uint8_t *out, int vw)
 {
-    int W = vw * S;
-    if (tk_n < 1) return;
-    int k = tk_n - 1;
-    while (k > 0 && tk[k].t > tt) k--;
-    const TickRow *a = &tk[k], *b = k + 1 < tk_n ? &tk[k + 1] : NULL;
-    if (a->wvw != vw) { for (int Y = 0; Y < 8 * S; Y++) for (int X = 0; X < W; X++) { int ax = X / S - (vw - 320) / 2; out[(size_t)Y * W + X] = a->px[(Y / S) * SC_W + (ax < 0 ? 0 : ax >= SC_W ? SC_W - 1 : ax)]; } return; }
-    double f = 0; int sh = 0;
-    if (b && b->wvw == vw && b->t - a->t < 0.1 && b->t > a->t) { f = (tt - a->t) / (b->t - a->t); if (f < 0) f = 0; if (f > 1) f = 1; sh = b->ws; }
-    int sx = rnd(f * sh * S);
-    { static int tl = -1; if (tl < 0) tl = getenv("GODS_TICKLOG2") != NULL; if (tl && sh) fprintf(stderr, "rotulo tt=%.4f a.t=%.4f b.t=%.4f ws=%d f=%.3f sx=%d (S=%d)%c", tt, a->t, b->t, sh, f, sx, S, 10); }
+    int W = vw * S, M = SC_W * S, off = (vw - SC_W) / 2 * S;
+    if (tk_n < 1 || S < 1 || S > 4 || vw < SC_W) return;
+    static uint8_t mid[8 * 4 * SC_W * 4];
+    ticker_rows_ex(tt, S, mid, 0);
     for (int Y = 0; Y < 8 * S; Y++) {
-        uint8_t *o = out + (size_t)Y * W; const uint8_t *ra = a->w + (Y / S) * TKW, *rb = b && b->wvw == vw ? b->w + (Y / S) * TKW : NULL;
-        for (int X = 0; X < W; X++) {
-            int ax = X + sx;
-            if (ax >= 0 && ax < W) o[X] = ra[ax / S];
-            else { int bx = ax - sh * S; o[X] = (rb && bx >= 0 && bx < W) ? rb[bx / S] : ra[X < W / 2 ? 0 : vw - 1]; }
-        }
+        const uint8_t *m = mid + (size_t)Y * M; uint8_t *o = out + (size_t)Y * W;
+        int cnt[256] = { 0 }, bg = 0; for (int X = 0; X < M; X += S) cnt[m[X]]++; for (int v = 1; v < 256; v++) if (cnt[v] > cnt[bg]) bg = v;
+        memset(o, bg, (size_t)W); memcpy(o + off, m, (size_t)M);
     }
 }
 
 static void tick_crop(uint8_t *out, int S, int vw, int pvw)
 {
-    if (pvw >= vw) return;                                                  /* lienzo mas pequeno que la ventana logica (zoom hacia 1x): el rotulo es la parte derecha de la tira */
-    for (int Y = 0; Y < 8 * S; Y++) memmove(out + (size_t)Y * pvw * S, out + (size_t)Y * vw * S + (size_t)(vw - pvw) * S, (size_t)pvw * S);
+    if (pvw >= vw) return;                                                  /* lienzo mas pequeno que la ventana logica (zoom hacia 1x): la parte central de la tira (el rotulo va centrado) */
+    int x0 = (vw - pvw) / 2 * S;
+    for (int Y = 0; Y < 8 * S; Y++) memmove(out + (size_t)Y * pvw * S, out + (size_t)Y * vw * S + (size_t)x0, (size_t)pvw * S);
 }
 
 /* la paleta por linea que corresponde a la imagen de td (anillo de paletas) */
