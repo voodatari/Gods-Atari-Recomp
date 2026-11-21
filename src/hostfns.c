@@ -1021,7 +1021,8 @@ int host_lact_obj(uint32_t a0)          /* $4712, solo en la prueba GODS_PARITY 
 {
     extern int host_wide; uint32_t idx = (a0 - 0x1AF62U) >> 3;
     static int par = -1; if (par < 0) par = getenv("GODS_PARITY") != NULL;
-    if (!host_wide || !par || a0 < 0x1AF62U || idx >= 200) return 1;
+    extern int host_spr_stale(void);
+    if (!host_wide || !(par || host_spr_stale()) || a0 < 0x1AF62U || idx >= 200) return 1;          /* con los sprites de otra parte cargados (tras la puntuacion del 2-2 hasta salir de la tienda) tampoco se actualiza nada fuera de la caja original: los jarrones de la parte b soltaban sus serpientes con los datos de la parte a y morian al momento (dos joyas en el suelo) */
     if (lact_valid) return lfree[idx] || lnew[idx] || lbox[idx];
     int camx = (int16_t)rd16(0x3FFF20U), camy = (int16_t)rd16(0x3FFF22U), x = (int16_t)rd16(a0), y = (int16_t)rd16(a0 + 2);          /* aun sin mapa (nivel recien empezado): la caja con la camara original de ahora */
     return x >= (camx & ~31) - 64 && x <= (camx & ~31) + 384 && y >= (camy & ~15) - 48 && y <= (camy & ~15) + 240;

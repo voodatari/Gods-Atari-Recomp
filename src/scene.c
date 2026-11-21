@@ -111,7 +111,8 @@ void scene_loop_tick(void)
  * los graficos de cada columna sacados de las filas de groups * 8 bytes. 1 = anotado (el juego no lo pinta: lo pinta el presentador); 0 = fuera del bucle de nivel o sin escenas (lo pinta el juego) */
 /* sprites del nivel de otra parte (host_spr_stale, hostfns.c): lo que queda fuera de la ventana original no se dibuja (en el original no se ve; saldria con graficos de otros sprites) */
 extern int host_spr_stale(void), host_att_dx, host_att_dy;
-static int spr_stale_out(int x, int y) { if (!host_wide || !host_spr_stale()) return 0; int ox = x - host_att_dx, oy = y - host_att_dy; return ox <= -48 || ox >= 320 || oy <= -64 || oy >= 192; }
+static int spr_stale_out(int x, int y, int sid) { if (!host_wide || sid < 0x1C0 || !host_spr_stale()) return 0;          /* solo los sprites del nivel (desde $1C0: levelWa.dat y levelWb.dat); los comunes (jarrones, mesas...) estan bien */
+     int ox = x - host_att_dx, oy = y - host_att_dy; return ox <= -48 || ox >= 320 || oy <= -64 || oy >= 192; }
 uint32_t scene_strip_ret;          /* != 0: identificador fijo del sprite (en vez de la direccion de retorno de la pila) */
 int scene_sprite_strip(int x, int y, int groups, int rows, uint32_t gptr, int sid, int shift)          /* shift: el grafico viene ya desplazado a la derecha esos pixeles (fotogramas predesplazados): se deshace y se anota en x + shift, para que el movimiento se pueda suavizar */
 {
@@ -119,7 +120,7 @@ int scene_sprite_strip(int x, int y, int groups, int rows, uint32_t gptr, int si
     if (!in_level() || !scene_enabled) return 0;
     scene_active = 1;
     if (true_back && rd32(0x110A) != true_back) return 0;
-    if (spr_stale_out(x, y)) return 1;
+    if (spr_stale_out(x, y, sid)) return 1;
     Scene *c = &S[rec_i];
     if (rows <= 0 || rows > 256 || groups <= 0 || groups > 8 || gptr + (uint32_t)(rows * groups * 8) > RAMSZ) return 1;
     if (c->nspr + groups > SC_MAXSPR || c->pool_used + (uint32_t)(rows * groups * 8) > c->pool_cap) return 1;
@@ -206,7 +207,6 @@ int scene_sprite_hook(int kind)
     Scene *c = &S[rec_i];
     if (c->nspr >= SC_MAXSPR) return 1;
     int16_t x = (int16_t)d0, y = (int16_t)d1;
-    if (spr_stale_out(x, y)) return 1;
     if (kind == 3) {                                                    /* punto de 2x2 ($C9F0): sin graficos; a0 = su ficha (10 bytes) en la tabla de particulas de $10EE */
         if (x < 0 || x >= (host_wide ? host_vw : 320) || y < 0 || y >= (host_wide ? host_vh : 192)) return 1;
         SprRec *r = &c->spr[c->nspr];
@@ -236,6 +236,7 @@ int scene_sprite_hook(int kind)
             sidx = 0x6B - sh_poof; kind = 0;
         }
     }
+    if (kind != 3 && spr_stale_out(x, y, (int16_t)sidx)) return 1;
     uint32_t entry = rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)(sidx << 3);
     uint32_t rows = rd16(entry + 2) + 1, gptr = rd32(entry + 4), bpr = kind == 2 ? 8u : 16u;
     if (sh_hide) rows = 0;                                                               /* oculto: se anota con 0 filas (no se dibuja pero su posicion ya forma parte del historial para el emparejamiento)
