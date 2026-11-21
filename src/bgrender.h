@@ -3,6 +3,8 @@
 #define BGRENDER_H
 #include <stdint.h>
 void bg_tile_indices(uint32_t id, uint8_t *out);          /* tile -> 32 x 16 indices (con el mapa del mundo, id = parte * 128 + id de esa parte) */
+int bg_cell_fix(int c, int r);                            /* id virtual de una casilla con otro grafico (fallos del original), 0 = ninguno */
+const uint8_t *bg_cell_fix_gfx(int vid);
 int bg_map_id(int c, int r);                              /* id para el dibujo en la columna c, fila r (con el mapa del mundo: parte * 128 + id) */
 int bg_map_id_raw(int c, int r);                          /* el id tal como lo tiene el juego */
 int bg_cell_src(int c, int r, int sk);                    /* parte de la que se dibuja la casilla (sk: mascara del mapa 0 = Atari, 1 = Amiga); -1 sin mapa del mundo */

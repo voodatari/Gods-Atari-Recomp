@@ -113,25 +113,10 @@ int bg_cell_src(int c, int r, int sk)
 int bg_part_map_id(int part, int c, int r) { return part >= 0 && part < 2 && pc[part].valid && c >= 0 && c < 128 && r >= 0 && r < 64 ? pc[part].map[r * 128 + c] : 0; }
 
 /* guarda el nivel actual (se llama en cada paso del bucle de nivel, salvo si ya se esta usando la copia) */
-/* Arreglos del mapa del juego (casillas marcadas por el usuario con F4): mundo, parte, columna, fila, id original, id nuevo. Se aplican en la RAM solo
- * mientras la casilla tenga su id original (si el juego la cambia en marcha, se respeta); asi valen para el juego a 1x, el area ampliada y las dos pieles */
-static const struct { uint8_t world, part, col, row, from, to; } MAP_FIX[] = {
-    { 2, 0, 70, 36, 7, 8 }, { 2, 0, 70, 37, 17, 18 }, { 2, 0, 70, 38, 7, 8 },          /* mundo 2: bloque raro; los tres de su derecha (columna 71) */
-};
-static void map_fixes(uint32_t mb)
-{
-    int w = rd16(0x352), p = bg_part();
-    for (size_t k = 0; k < sizeof MAP_FIX / sizeof *MAP_FIX; k++) {
-        if (MAP_FIX[k].world != w || MAP_FIX[k].part != p) continue;
-        uint32_t a = mb + (uint32_t)MAP_FIX[k].row * 128u + MAP_FIX[k].col;
-        if (ram[a] == MAP_FIX[k].from) ram[a] = MAP_FIX[k].to;
-    }
-}
 void bg_tiles_snapshot(void)
 {
     if (use_snap()) return;
     uint32_t base = rd32(0xF1A), end = rd32(0xF58), mb = rd32(0xE30);
-    if (mb && mb + 8192 <= RAMSZ && !getenv("GODS_NOMAPFIX")) map_fixes(mb);
     if (end <= base || end - base > 0x40000u || end > RAMSZ || !mb || mb + 8192 > RAMSZ) return;
     if (!lsn.tiles) lsn.tiles = (uint8_t *)malloc(0x40000);
     memcpy(lsn.tiles, ram + base, end - base); memcpy(lsn.map, ram + mb, 8192);
@@ -158,6 +143,7 @@ static void tile_from_game(uint32_t id, uint8_t *out)
 }
 void bg_tile_indices(uint32_t id, uint8_t *out)
 {
+    { const uint8_t *g = bg_cell_fix_gfx((int)id); if (g) { memcpy(out, g, 512); return; } }
     if (bg_no_extra || !pc_ready(bg_world())) { tile_from_game(id, out); return; }
     int p = (int)(id >> 7) & 1; uint32_t t = id & 127;
     if (p == bg_part()) tile_from_game(t, out);
@@ -171,11 +157,68 @@ int bg_map_id_raw(int c, int r)
     if (use_snap()) return lsn.map[r * 128 + c];
     return rd8(rd32(0xE30) + (uint32_t)r * 128u + (uint32_t)c);
 }
+/* Casillas con otro grafico (fallos del juego original marcados con F4): solo en el dibujo (area ampliada y pieles), no en el mapa del juego. Se dibujan con un id
+ * virtual (CELL_VID0 + n, que no usa ninguna parte: la B llega a 128 + 120) mientras la parte que dibuja la casilla tenga ahi su id original (o el que dejo el arreglo
+ * anterior en la RAM, 55831d5, en partidas guardadas con el) */
+static const uint8_t CELL_GFX_IDX[2][512] = {          /* tiles 7 y 17 de la hoja de Amiga de la parte B del mundo 2 (piedra con la mitad izquierda en sombra); mismos indices que los tiles del Atari, sin el color 1 */
+    { 5,5,4,4,4,5,4,4,4,4,5,5,4,4,4,4,7,7,6,6,6,6,6,6,6,6,6,7,6,6,6,5,
+      5,2,3,2,3,4,3,2,2,3,4,3,2,2,3,2,5,4,4,4,5,5,4,5,4,4,5,5,4,4,5,3,
+      4,3,2,2,3,3,2,2,3,4,3,2,2,3,2,3,4,4,5,5,5,4,4,5,4,4,5,5,4,5,5,3,
+      4,15,15,3,2,2,2,3,3,3,2,2,3,3,2,3,4,5,5,4,4,4,5,5,4,4,4,4,4,5,4,2,
+      3,2,3,2,2,3,3,2,2,2,2,3,3,2,3,2,4,5,6,4,3,5,5,4,3,5,4,4,3,4,4,2,
+      4,2,2,3,2,2,2,15,15,2,3,3,2,3,3,2,4,4,6,4,4,5,4,3,4,5,5,5,4,4,5,3,
+      5,3,3,2,15,15,15,15,2,2,3,2,3,2,2,15,3,4,5,6,5,5,4,3,4,5,6,5,4,5,6,3,
+      5,3,2,15,15,15,15,2,2,3,2,3,2,15,15,15,3,3,4,5,5,4,3,4,4,5,6,5,4,5,6,2,
+      4,2,15,15,15,15,2,3,3,2,3,2,15,15,2,2,3,3,3,4,4,4,4,5,6,6,6,4,4,5,5,2,
+      4,2,15,15,15,2,3,2,2,2,4,2,15,2,3,2,3,3,3,3,4,5,6,6,5,4,4,3,3,4,4,2,
+      5,15,15,15,2,3,2,15,15,2,4,2,15,2,2,15,3,3,3,4,5,6,5,5,4,4,3,3,4,4,5,3,
+      4,15,15,15,2,4,2,15,2,3,3,15,15,15,15,15,3,3,4,5,6,5,4,4,3,3,4,5,6,5,5,3,
+      4,15,15,15,2,4,2,3,3,2,2,15,15,2,2,15,3,4,5,6,5,4,3,3,3,4,5,5,5,5,4,3,
+      4,15,15,2,3,4,3,2,2,15,15,15,2,3,2,15,4,5,5,5,3,3,3,4,5,6,5,4,4,4,3,2,
+      4,15,2,2,3,3,3,2,15,15,15,15,2,2,15,15,3,4,4,4,4,3,4,5,5,5,4,4,3,3,3,2,
+      2,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,3,3,3,3,2,2,3,3,3,3,2,2,2,2,2,2 },
+    { 4,4,4,5,4,4,5,4,4,4,4,5,4,4,4,4,6,6,6,7,6,6,5,7,7,6,6,6,6,6,6,6,
+      3,2,3,4,3,2,4,3,2,2,3,4,3,2,2,15,4,4,5,6,5,5,2,6,5,4,5,5,4,5,4,4,
+      2,2,4,3,2,3,4,3,2,3,4,3,2,15,15,2,4,5,6,6,5,5,2,6,4,4,5,4,4,5,4,5,
+      2,3,3,2,3,4,3,2,2,3,3,2,15,15,2,3,5,6,6,5,4,4,2,7,5,5,4,4,5,2,5,4,
+      3,3,2,3,4,3,2,2,3,4,3,2,15,2,3,4,6,5,5,4,4,3,2,6,4,4,3,3,4,6,4,4,
+      2,2,3,4,3,2,2,3,4,3,3,2,15,2,3,3,4,4,4,3,3,3,2,6,3,5,3,4,5,4,4,5,
+      2,3,4,3,2,2,3,3,3,2,15,15,2,3,3,2,3,3,3,3,3,4,2,6,4,4,3,3,3,4,5,4,
+      3,4,3,2,15,15,2,2,2,15,15,15,2,2,2,15,3,3,3,4,4,5,2,6,4,5,4,3,3,3,4,4,
+      4,3,2,15,15,2,15,15,15,15,15,2,2,3,3,2,3,3,4,4,5,5,2,7,5,5,4,3,3,4,5,5,
+      2,2,2,15,2,3,3,2,15,15,15,2,3,3,2,15,3,4,5,6,5,5,2,7,4,4,4,4,4,5,5,5,
+      2,3,2,15,15,2,2,15,15,15,2,3,3,2,15,15,4,5,6,5,5,4,2,6,4,5,6,5,5,4,3,4,
+      3,3,2,2,15,15,15,15,2,2,3,3,2,15,15,2,5,6,5,5,4,4,2,6,5,5,4,2,3,3,4,5,
+      2,4,3,3,2,15,15,2,3,3,3,2,2,15,2,3,5,5,4,4,4,5,2,6,4,4,3,5,3,4,5,4,
+      2,3,2,15,15,15,15,2,3,3,2,15,15,15,2,3,5,4,4,5,5,4,2,6,3,3,3,4,5,5,4,3,
+      2,3,15,15,15,15,2,3,4,3,2,15,15,2,3,3,4,4,5,5,4,4,2,6,3,3,3,4,5,4,3,3,
+      15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,2,2,2,2,2,2,2,5,2,2,3,3,3,2,2,2 }
+};
+#define CELL_VID0 250
+static const struct { uint8_t world, part, col, row, id, id_old, gfx; } CELL_FIX[] = {
+    { 2, 0, 70, 36, 7, 8, 0 }, { 2, 0, 70, 37, 17, 18, 1 }, { 2, 0, 70, 38, 7, 8, 0 },          /* mundo 2: en la parte A sale un trozo de altar (sus tiles 7 y 17); van los de la parte B (piedra con media sombra, como en la referencia) */
+};
+int bg_cell_fix(int c, int r)                                          /* id virtual de la casilla (0 = sin cambio) */
+{
+    static int off = -1; if (off < 0) off = getenv("GODS_NOCELLFIX") != NULL;
+    if (off || bg_no_extra) return 0;
+    int w = bg_world();
+    for (size_t k = 0; k < sizeof CELL_FIX / sizeof *CELL_FIX; k++) {
+        if (CELL_FIX[k].world != w || CELL_FIX[k].col != c || CELL_FIX[k].row != r) continue;
+        int s = bg_cell_src(c, r, 0), p = bg_part(); if (s < 0) s = p;
+        if (s != CELL_FIX[k].part) return 0;
+        int id = s == p ? bg_map_id_raw(c, r) : pc[s].map[r * 128 + c];
+        return id == CELL_FIX[k].id || id == CELL_FIX[k].id_old ? CELL_VID0 + CELL_FIX[k].gfx : 0;
+    }
+    return 0;
+}
+const uint8_t *bg_cell_fix_gfx(int vid) { return vid >= CELL_VID0 && vid < CELL_VID0 + 2 ? CELL_GFX_IDX[vid - CELL_VID0] : NULL; }
 /* id para el dibujo: sin mapa del mundo, el del juego; con el, parte * 128 + id de esa parte (0 = vacia; los ids sin grafico cargado tambien) */
 int bg_map_id(int c, int r)
 {
     int id = bg_map_id_raw(c, r);
     if (bg_no_extra) return id;
+    { int v = bg_cell_fix(c, r); if (v) return v; }
     int s = bg_cell_src(c, r, 0), p = bg_part();
     if (s < 0) return id < bg_tiles_loaded() ? id : 0;
     if (s == p) return id > 0 && id < bg_tiles_loaded() && id < 128 ? p * 128 + id : 0;

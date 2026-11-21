@@ -442,6 +442,7 @@ static int cell_resolve(const TileSet *ts, int tiles_src, int map_src, uint32_t 
 {
     if (col < 0 || col >= 128 || row < 0 || row >= 128) return 0;
     size_t pos = (size_t)row * 128 + (size_t)col;
+    if (bg_cell_fix(col, row)) return 0;                                                        // casilla con otro grafico (bgrender.c): la dibuja el camino de los tiles del juego
     if (q_part >= 0 && row < 64 && bg_part() == ld_part) {                                       /* mapa del mundo: la casilla se dibuja con la otra parte */
         int s = bg_cell_src(col, row, map_src > 0);
         if (s == q_part) { int sl = q_slot[pos]; if (sl && ts->kind[sl]) { *oid = sl; return ts->kind[sl] == 2 ? 2 : 1; } return 0; }
@@ -484,6 +485,7 @@ int skin_bg(uint8_t *bg, uint32_t *rgb, int cx, int cy)
     for (int r = 0; r < 13; r++)
         for (int c = 0; c < 11; c++) {
             int id, kd = cell_resolve(ts, tiles_src, map_src, mb, c0 + c, r0 + r, &id);
+            { const uint8_t *fg = bg_cell_fix_gfx(bg_cell_fix(c0 + c, r0 + r)); if (fg) { for (int y = 0; y < 16; y++) { int yy = sy + r * 16 + y; if (yy < 0 || yy >= 192) continue; for (int x = 0; x < 32; x++) { int xx = sx + c * 32 + x; if (xx >= 0 && xx < 320) bg[yy * 320 + xx] = fg[y * 32 + x]; } } continue; } }          /* casilla con otro grafico (1x con piel) */
             if (!kd) continue;
             int rgbtile = kd == 2;
             for (int y = 0; y < 16; y++) {
