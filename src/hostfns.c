@@ -137,6 +137,40 @@ uint32_t host_select_eng(void)                       /* el cargador (L) termino 
 /* ---------------------------------------------------------------------------- disquete */
 static int cur_disk(void) { return rd16(0x1ed84) == 0x6432 ? 1 : 0; }
 
+/* Sprites del nivel cargados. La tabla de sprites ($10E6, 8 bytes: -ancho, filas - 1, puntero) lleva desde la entrada $1C0 los de "levelWa.dat" y detras los de "levelWb.dat"
+ * (fichero: numero y 10 bytes por sprite: ancho - 1, filas - 1, desplazamiento.l, 0). Tras la puntuacion del 2-2 el juego deja jugar la zona de la tienda de la parte b con otros
+ * sprites cargados (los del nivel los carga al salir de la tienda): los objetos que solo se ven en el area ampliada salian con graficos de otros sprites (serpientes de los jarrones
+ * hechas trozos). host_spr_stale(): los sprites de la parte del mapa no estan en la tabla. Se mira la RAM contra el disco (vale tambien con partidas cargadas). */
+void host_spr_set_unknown(void) { }
+static int spr_file(int world, int part, uint16_t *e, int max)          /* medidas (ancho - 1, filas - 1) de los sprites de levelWP.dat; numero de sprites o -1 */
+{
+    for (int dn = 0; dn < 2; dn++) {
+        uint32_t sz = 0; const uint8_t *d = tos_disk(dn, &sz);
+        if (!d || sz < 26 * 512 || memcmp(d + 22 * 512, "gods", 4)) continue;
+        const uint8_t *dr = d + 22 * 512; int off = (dr[16] << 8) | dr[17], q = off, n = 0, hit = -1; char want[12]; snprintf(want, sizeof want, "level%d%c.dat", world, part ? 'b' : 'a');
+        while (q < 2048 && dr[q] && n < 256) { if (dr[q] - 1 == 11 && !memcmp(dr + q + 1, want, 11)) hit = n; n++; q += dr[q] + 1; }
+        if (hit < 0) continue;
+        int pairs = off - 4 - 4 * n; if (pairs < 0) continue; if (((dr[pairs] << 8) | dr[pairs + 1]) != 1) pairs += 4;
+        uint32_t lba = (uint32_t)((dr[pairs + 4 * hit] << 8) | dr[pairs + 4 * hit + 1]); if ((lba + 1) * 512 > sz) continue;
+        const uint8_t *f = d + lba * 512; int cnt = (f[0] << 8) | f[1]; if (cnt <= 0 || cnt > max || 2 + 10 * cnt > 1024) return -1;
+        for (int k = 0; k < cnt; k++) { e[2 * k] = (uint16_t)((f[2 + 10 * k] << 8) | f[3 + 10 * k]); e[2 * k + 1] = (uint16_t)((f[4 + 10 * k] << 8) | f[5 + 10 * k]); }
+        return cnt;
+    }
+    return -1;
+}
+int host_spr_stale(void)
+{
+    static int off = -1; if (off < 0) off = getenv("GODS_NOSPRSTALE") != NULL; if (off) return 0;
+    static uint64_t lf = ~0ull; static int lr, cw = -1, na = -1, nb = -1; static uint16_t ea[2 * 128], eb[2 * 128];
+    if (frame_count == lf) return lr; lf = frame_count; lr = 0;
+    int w = rd16(0x352), p = rd16(0x3E4) ? 1 : 0; if (w < 1 || w > 4) return 0;
+    if (w != cw) { cw = w; na = spr_file(w, 0, ea, 128); nb = spr_file(w, 1, eb, 128); }
+    int n = p ? nb : na; const uint16_t *e = p ? eb : ea; if (n <= 0 || (p && na <= 0)) return 0;
+    uint32_t t = rd32(0x10E6) & 0xFFFFFF, base = 0x1C0u + (uint32_t)(p ? na : 0); if (!t || t + (base + (uint32_t)n) * 8u > 0x100000u) return 0;
+    for (int k = 0; k < n; k++) { uint32_t a = t + (base + (uint32_t)k) * 8u; if (((0x10000u - rd16(a)) & 0xFFFFu) != e[2 * k] || rd16(a + 2) != e[2 * k + 1]) { lr = 1; break; } }
+    { static int ll = -1, pr = -1; if (ll < 0) ll = getenv("GODS_SPRSTALELOG") != NULL; if (ll && lr != pr) fprintf(stderr, "[f%llu] sprites del nivel %s (mundo %d parte %c)%c", (unsigned long long)frame_count, lr ? "NO cargados" : "cargados", w, p ? 'b' : 'a', 10); pr = lr; }
+    return lr;
+}
 void host_flop_driver(void)
 {
     uint32_t lba = d1 & 0xFFFF, n = d2 & 0xFFFF;
@@ -416,6 +450,7 @@ void host_levers_fix(void);
  * La tienda al elegir nivel devolvia $1ED2A a su valor de antes de cargar la tienda mientras la tabla seguia apuntando a los ficheros de la tienda: la carga de la parte b los pisaba
  * (calfils.0b2, clev2b.map) y la tienda del final de la parte cortaba sus sprites de esa basura; el corte se salia de la memoria, daba la vuelta y pisaba los vectores ("salto a codigo
  * no recompilado 0F000F" al acabar la puntuacion del 2-2). Las partidas guardadas con ese estado se arreglan al cargarlas: el hueco libre pasa detras del ultimo fichero de la tabla. */
+void host_spr_set_unknown(void);
 static void host_cache_fix(void)
 {
     uint32_t t = rd32(0x1ED1A) & 0xFFFFFF, nf = rd32(0x1ED2A) & 0xFFFFFF, end = 0;
@@ -426,7 +461,7 @@ static void host_cache_fix(void)
     }
     if (end > nf) { wr32(0x1ED2A, end); if (getenv("GODS_CACHELOG")) fprintf(stderr, "cache de ficheros: hueco libre %06X -> %06X%c", nf, end, 10); }
 }
-void host_cam_snap_set(const uint8_t *i, int n) { host_cam_snap_set_impl(i, n); host_lact_rebuild(); host_levers_fix(); host_cache_fix(); }          /* la camara oculta de la partida cargada: el mapa de objetos activos (lact) se rehace con ella, no se queda con el de la partida de antes
+void host_cam_snap_set(const uint8_t *i, int n) { host_cam_snap_set_impl(i, n); host_spr_set_unknown(); host_lact_rebuild(); host_levers_fix(); host_cache_fix(); }          /* la camara oculta de la partida cargada: el mapa de objetos activos (lact) se rehace con ella, no se queda con el de la partida de antes
 /* Al cambiar el ensanchado las copias guardadas de la camara ($418/$41A, $41C/$41E: el juego dibuja el fondo con la del paso anterior) se pasan al tamano nuevo, si eran coherentes con el anterior (con su pareja oculta): si no, el primer paso tras el cambio dibujaba el fondo con la camara ensanchada y se veia la zona equivocada unos fotogramas */
 static void cam_convert_saved(int odx, int ody, int dx, int dy)
 {

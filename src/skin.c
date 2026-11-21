@@ -257,7 +257,7 @@ static int load_map_file(const uint8_t *d, size_t dl, int world, int part, uint8
 /* parte que esta de verdad en la RAM: la tabla de tiles del juego se compara con las hojas a y b del Atari ($3E4 puede marcar la parte b sin haberla cargado) */
 /* Correspondencia entre la numeracion de tiles del Atari y la de una piel: para cada id del Atari, el id de la piel que mas veces ocupa su casilla en los dos mapas (a2s) y a la inversa (s2a);
  * sin el mapa de la piel (o sin votos) queda la identidad. Sirve para las casillas que el juego cambia en marcha (puertas, bloques rotos...) y para mezclar tiles de una piel con el mapa de otra. */
-static uint8_t a2t[256], m2a[256];
+static uint8_t a2t[256], m2a[256], a2d[256];          /* a2d: solo para casillas que el juego cambia en marcha: tile de la piel igual por el dibujo cuando el votado no se parece (0 = a2t) */
 static int a_votes[256];                                                                         /* casillas del mapa del Atari que llevan cada id (0 = el mapa no lo usa) */
 static void build_xlat(int skin, int world, int part, uint8_t *a2s, uint8_t *s2a)
 {
@@ -337,10 +337,17 @@ static int load_all_in(int world, int part, int tiles_src, int map_src)
         FILE *f = fopen(path, "rb");
         if (f) { map_skin_n = fread(map_skin, 1, MAPMAX, f); fclose(f); map_skin_ok = map_skin_n > 0; }
     }
-    build_xlat(tiles_src, world, part, a2t, m2a);                                               /* a2t: Atari -> tiles de la piel */
+    build_xlat(tiles_src, world, part, a2t, m2a); memset(a2d, 0, sizeof a2d);                                               /* a2t: Atari -> tiles de la piel */
     if (tiles_src > 0)                                                                          /* ids que el mapa no usa (puertas que se abren...): se buscan por el dibujo, hasta un 15 % de pixeles distintos */
         for (int i = 1; i <= 120; i++) {
-            if (a_votes[i] || ts_atari.kind[i] != 1) continue;
+            if (ts_atari.kind[i] != 1) continue;
+            if (a_votes[i]) {                                                                   /* con votos: se mantiene salvo que el tile votado no se parezca en nada (> 50 %) y haya uno igual por el dibujo (<= 2 %): votos de casillas que son de la otra parte (mundo 2 b: el 47, la mitad derecha de la puerta abierta, salia como un bloque de piedra) */
+                int v = a2t[i], dv = 512; if (v >= 1 && v < NTILE && ts_skin.kind[v] == 1) { dv = 0; for (int k = 0; k < 512; k++) dv += ts_atari.idx[i][k] != ts_skin.idx[v][k]; }
+                if (dv * 2 <= 512) continue;
+                int bj = 0, bd = 1 << 30; for (int j = 1; j < NTILE; j++) { if (ts_skin.kind[j] != 1) continue; int d = 0; for (int k = 0; k < 512 && d < bd; k++) d += ts_atari.idx[i][k] != ts_skin.idx[j][k]; if (d < bd) { bd = d; bj = j; } }
+                if (bj && bd * 100 <= 2 * 512) { if (getenv("GODS_SKINLOG")) fprintf(stderr, "skin: id %d votado %d (%d pixeles distintos); para casillas cambiadas por el juego: %d por el dibujo (%d)%c", i, v, dv, bj, bd, 10); a2d[i] = (uint8_t)bj; }
+                continue;
+            }
             int bj = 0, bd = 1 << 30;
             for (int j = 1; j < NTILE; j++) {
                 if (ts_skin.kind[j] != 1) continue;
@@ -448,6 +455,7 @@ static int cell_resolve(const TileSet *ts, int tiles_src, int map_src, uint32_t 
         if (s == q_part) { int sl = q_slot[pos]; if (sl && ts->kind[sl]) { *oid = sl; return ts->kind[sl] == 2 ? 2 : 1; } return 0; }
     }
     int rm = bg_map_id_raw(col, row), id = resolve_id(tiles_src, map_src, pos, rm); (void)mb;
+    if (tiles_src && a2d[rm & 255] && !getenv("GODS_NOA2D") && map_skin_ok && pos < map_atari_n && rm != map_atari[pos]) id = a2d[rm & 255];          /* casilla cambiada por el juego (puerta abierta): el tile igual por el dibujo */
     if (map_src && map_skin_ok && pos < map_atari_n && pos < map_skin_n && rm != map_atari[pos] && getenv("GODS_SKINLOG")) fprintf(stderr, "skin: casilla %d,%d cambiada: RAM %d, mapa Atari %d, mapa piel %d -> id %d%c", col, row, rm, map_atari[pos], map_skin[pos], id, 10);
     if (id < 1 || id >= NTILE || !ts->kind[id]) { id = rm; if (id < 1 || id > 120 || !ts->kind[id]) return 0; }
     if (animated[rm] || animated[id]) return 0;                                                // lo anima el juego: se deja como lo dibuja

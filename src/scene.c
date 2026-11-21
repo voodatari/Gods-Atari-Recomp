@@ -109,6 +109,9 @@ void scene_loop_tick(void)
 
 /* Sprite ancho de rutinas propias del juego (guardian del mundo 2: $D2A4 80 px, $D51A 48 px, $D5C0 32 px, $D662 16 px; x alineada a 16): se anota como columnas de 16 px (como $17B7A) con
  * los graficos de cada columna sacados de las filas de groups * 8 bytes. 1 = anotado (el juego no lo pinta: lo pinta el presentador); 0 = fuera del bucle de nivel o sin escenas (lo pinta el juego) */
+/* sprites del nivel de otra parte (host_spr_stale, hostfns.c): lo que queda fuera de la ventana original no se dibuja (en el original no se ve; saldria con graficos de otros sprites) */
+extern int host_spr_stale(void), host_att_dx, host_att_dy;
+static int spr_stale_out(int x, int y) { if (!host_wide || !host_spr_stale()) return 0; int ox = x - host_att_dx, oy = y - host_att_dy; return ox <= -48 || ox >= 320 || oy <= -64 || oy >= 192; }
 uint32_t scene_strip_ret;          /* != 0: identificador fijo del sprite (en vez de la direccion de retorno de la pila) */
 int scene_sprite_strip(int x, int y, int groups, int rows, uint32_t gptr, int sid, int shift)          /* shift: el grafico viene ya desplazado a la derecha esos pixeles (fotogramas predesplazados): se deshace y se anota en x + shift, para que el movimiento se pueda suavizar */
 {
@@ -116,6 +119,7 @@ int scene_sprite_strip(int x, int y, int groups, int rows, uint32_t gptr, int si
     if (!in_level() || !scene_enabled) return 0;
     scene_active = 1;
     if (true_back && rd32(0x110A) != true_back) return 0;
+    if (spr_stale_out(x, y)) return 1;
     Scene *c = &S[rec_i];
     if (rows <= 0 || rows > 256 || groups <= 0 || groups > 8 || gptr + (uint32_t)(rows * groups * 8) > RAMSZ) return 1;
     if (c->nspr + groups > SC_MAXSPR || c->pool_used + (uint32_t)(rows * groups * 8) > c->pool_cap) return 1;
@@ -202,6 +206,7 @@ int scene_sprite_hook(int kind)
     Scene *c = &S[rec_i];
     if (c->nspr >= SC_MAXSPR) return 1;
     int16_t x = (int16_t)d0, y = (int16_t)d1;
+    if (spr_stale_out(x, y)) return 1;
     if (kind == 3) {                                                    /* punto de 2x2 ($C9F0): sin graficos; a0 = su ficha (10 bytes) en la tabla de particulas de $10EE */
         if (x < 0 || x >= (host_wide ? host_vw : 320) || y < 0 || y >= (host_wide ? host_vh : 192)) return 1;
         SprRec *r = &c->spr[c->nspr];
