@@ -1356,7 +1356,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
             }
             if (wr == 2) {                                                        /* fuera del bucle de nivel pero con el nivel a la vista (fundidos, muerte, fin de area): mapa ampliado y, encima, la imagen del juego */
                 { extern const void *machine_pal_forced; extern const uint16_t (*machine_pal_override)[16];
-                  if (machine_pal_override && (const void *)machine_pal_override == machine_pal_forced) {          /* espera en negro / fundido propio del presentador: la imagen del juego va con esa paleta (si no, el centro se veia con el fundido del juego) */
+                  extern double machine_pal_gain; if (machine_pal_gain < 1.0) {          /* espera en negro / fundido propio del presentador: la imagen del juego va con esa paleta (si no, el centro se veia con el fundido del juego) */
                       static uint8_t rix[SCR_W * SCR_H * MAXS * MAXS]; for (int y = 0; y < SCR_H * Sx; y++) { const uint8_t *li = machine_line_indices(y / Sx); uint8_t *o = &rix[(size_t)y * SCR_W * Sx]; for (int x = 0; x < SCR_W * Sx; x++) o[x] = li[x / Sx]; }
                       const uint32_t *rp = machine_rgb_plane; machine_rgb_plane = NULL; machine_resolve_indexed(rix, Sx, scaled_buf); machine_rgb_plane = rp;
                   } else for (int y = 0; y < 192 * Sx; y++) { const uint32_t *src = &framebuf[(y / Sx) * SCR_W]; uint32_t *dst = &scaled_buf[(size_t)y * SCR_W * Sx]; for (int x = 0; x < SCR_W * Sx; x++) dst[x] = src[x / Sx]; } }

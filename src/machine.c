@@ -181,6 +181,7 @@ static uint32_t pal_rgb_st(uint16_t w)
 
 const uint32_t *machine_rgb_plane;
 const uint16_t (*machine_pal_override)[16];
+double machine_pal_gain = 1.0;          /* brillo del fundido propio del presentador ampliado (scene.c pal_scale): multiplica los colores ya calculados (fundido filtrado incluido) de la imagen que se presenta */
 const void *machine_pal_forced;          /* si machine_pal_override es esta paleta (espera en negro y fundido propio del presentador ampliado, scene.c pal_scale) manda sobre el fundido filtrado: si no, la imagen alternaba negro y nivel */
                   /* paleta por linea de otro instante (el presentador ensena el juego con 3 VBL de retraso y el raster de colores debe ir con la imagen); NULL = la del ultimo fotograma */
 void machine_get_line_pal(uint16_t (*dst)[16]) { memcpy(dst, line_pal, sizeof line_pal); }
@@ -249,7 +250,7 @@ static int fd_find_(const uint16_t *S, const uint16_t *P)
         ftab[q][t] = (int8_t)(bad ? -2 : k); fsat[q][t] = (int8_t)ks; } }
     uint8_t pb[32]; for (int c = 0; c < 16; c++) { pb[c * 2] = (uint8_t)(P[c] >> 8); pb[c * 2 + 1] = (uint8_t)P[c]; }
     for (int pass = 0; pass < 2 && best < 0; pass++)                         /* 2a pasada: los colores que no se han movido se dan por quietos (la tabla de destino puede traer otra cosa en ellos) */
-    for (uint32_t a = 0x400; a + 32 <= 0x100000; a += 2) {                   /* la memoria del STE del juego (1 MB) */
+    for (uint32_t a = 0x100; a + 32 <= 0x100000; a += 2) {                   /* la memoria del STE del juego (1 MB; desde $100: la paleta a la que va el fundido de entrada al reaparecer esta en $2B2) */
         const uint8_t *m = &ram[a];
         if (m[0] & 0xF0) continue;
         if (m[0] == pb[0] && m[1] == pb[1] && !memcmp(m, pb, 32)) continue;   /* la propia paleta (copias de trabajo, zonas a cero con la pantalla en negro) */
@@ -295,11 +296,16 @@ static void fd_colors(void)                                                   /*
         fd_col[c] = fd_rgb(v[0], v[1], v[2]);
     }
 }
+static uint16_t st_pal[SCR_H][16]; static int st_ok, st_world; static unsigned st_mask;          /* st_mask: colores del raster (en la paleta estable cambian de una linea a otra) */
+static int st_same(void) { return st_ok && st_world == (int)rd16(0x352) * 2 + (rd16(0x3E4) ? 1 : 0); }          /* ultima paleta por linea estable (sin fundido y no negra): el raster de colores de verdad, para fundirlo como el resto */
 static void fade_update(void)                                                 /* una vez por fotograma emulado, con la paleta de la linea 100 */
 {
     { static int init; if (!init) { init = 1; if (getenv("GODS_FADEMODE")) machine_fade_mode = atoi(getenv("GODS_FADEMODE")); } }
-    const uint16_t *P = line_pal[100];
+    uint16_t Pm[16]; memcpy(Pm, line_pal[100], sizeof Pm);
+    if (st_same()) for (int c = 0; c < 16; c++) if (st_mask >> c & 1) Pm[c] = 0;          /* el raster no entra en el modelo del fundido: lo funde otra rutina del juego, a otro ritmo (y vuelve a ponerlo entero con la pantalla en negro); se pinta aparte (resolve) */
+    const uint16_t *P = Pm;
     int changed = memcmp(P, fd_prev, sizeof fd_prev) != 0;
+    { static int pl = -1; if (pl < 0) pl = getenv("GODS_PAL100") != NULL; if (pl) { fprintf(stderr, "PAL f%llu", (unsigned long long)frame_count); for (int c = 0; c < 16; c++) fprintf(stderr, " %03X", P[c]); fprintf(stderr, " | c1 y10=%03X y40=%03X y80=%03X y150=%03X%c", line_pal[10][1], line_pal[40][1], line_pal[80][1], line_pal[150][1], 10); } }
     if (!machine_fade_mode) { fd_act = 0; memcpy(fd_prev, P, sizeof fd_prev); return; }
     int fd_new = 0;
     if (fd_act && fd_fin) { if (changed && memcmp(P, fd_T, sizeof fd_T)) { fd_act = 0; fd_fin = 0; fd_new = 1; } else if (fd_a >= 1.0) { fd_act = 0; fd_fin = 0; } }          /* ultimo tramo (un paso por detras del juego); si empieza otro fundido se busca ya */
@@ -319,6 +325,8 @@ static void fade_update(void)                                                 /*
         if (fd_find(fd_S, P)) { fd_act = 1; fd_fin = 0; fd_K = fd_model(fd_S, P, fd_T); fd_dK = fd_K; fd_per = 4; fd_tK = frame_count; fd_a = 0; fo_on = fd_allzero(fd_T); if (fo_on) memcpy(fo_idx, line_idx, sizeof fo_idx); }
     }
     memcpy(fd_prev, P, sizeof fd_prev);
+    if (!fd_act && !changed && !fd_allzero(P)) { memcpy(st_pal, line_pal, sizeof st_pal); st_ok = 1; st_world = (int)rd16(0x352) * 2 + (rd16(0x3E4) ? 1 : 0);
+        st_mask = 0; for (int y = 0; y < SCR_H; y++) for (int c = 0; c < 16; c++) if (st_pal[y][c] != st_pal[100][c]) st_mask |= 1u << c; }
     if (fd_act) {
         fd_Kmax = 1;
         for (int c = 0; c < 16; c++) for (int sh = 0; sh <= 8; sh += 4) { int d = fd_l(fd_T[c], sh) - fd_l(fd_S[c], sh); if (d < 0) d = -d; if (d > fd_Kmax) fd_Kmax = d; }
@@ -351,11 +359,21 @@ static void hold_update(void)
 static void resolve(const uint8_t *src_idx, int S, uint32_t *dst)
 {
     static uint32_t col[SCR_H][16];
-    int forced = src_idx && machine_pal_override && (const void *)machine_pal_override == machine_pal_forced;
-    const uint16_t (*line_pal_)[16] = hold_on && !src_idx ? (const uint16_t (*)[16])hold_pal : machine_pal_override && (!fd_act || forced) ? machine_pal_override : line_pal;          /* durante un fundido filtrado, la paleta de ahora (el filtro va con ella) */
+    int forced = 0;          /* (el fundido propio del presentador ya no cambia la paleta: machine_pal_gain) */
+    const uint16_t (*line_pal_)[16] = hold_on && !src_idx ? (const uint16_t (*)[16])hold_pal : machine_pal_override && (!fd_act || forced) ? machine_pal_override : line_pal;
+    unsigned rmask = st_same() ? st_mask : 0;          /* colores del raster: se pintan con su valor estable por el brillo que tenga el resto (abajo) */          /* durante un fundido filtrado, la paleta de ahora (el filtro va con ella) */
     { static int init; if (!init) { init = 1; if (getenv("GODS_PALMODE")) machine_palette_mode = atoi(getenv("GODS_PALMODE")); } }
+    { static int rl = -1; if (rl < 0) rl = getenv("GODS_RASTLOG") != NULL; if (rl && src_idx) { fprintf(stderr, "RAST f%llu fd_act=%d forced=%d ovr=%d hold=%d c1: y20=%03X y60=%03X y100=%03X y180=%03X c5 y100=%03X fdcol1=%06X%c", (unsigned long long)frame_count, fd_act, forced, machine_pal_override != NULL, hold_on, line_pal_[20][1], line_pal_[60][1], line_pal_[100][1], line_pal_[180][1], line_pal_[100][5], fd_col[1] & 0xFFFFFF, 10); } }
     for (int y = 0; y < SCR_H; y++)
-        for (int c = 0; c < 16; c++) col[y][c] = fd_act && !forced && line_pal_[y][c] == line_pal[100][c] ? fd_col[c] : machine_palette_mode == 1 ? pal_rgb_st(line_pal_[y][c]) : pal_rgb(line_pal_[y][c]);
+        for (int c = 0; c < 16; c++) {
+            col[y][c] = fd_act && !(rmask >> c & 1) && !forced && line_pal_[y][c] == line_pal[100][c] ? fd_col[c] : machine_palette_mode == 1 ? pal_rgb_st(line_pal_[y][c]) : pal_rgb(line_pal_[y][c]);
+        }
+    if (rmask) {                                                       /* brillo del resto de colores (linea 100, ya filtrados) respecto a la paleta estable: en fundidos y con la pantalla en negro el raster va con ese brillo */
+        double num = 0, den = 0;
+        for (int c = 0; c < 16; c++) { if (rmask >> c & 1) continue; uint32_t a = col[100][c], s = machine_palette_mode == 1 ? pal_rgb_st(st_pal[100][c]) : pal_rgb(st_pal[100][c]); num += ((a >> 16) & 255) + ((a >> 8) & 255) + (a & 255); den += ((s >> 16) & 255) + ((s >> 8) & 255) + (s & 255); }
+        double b = den > 0 ? num / den : 1;
+        if (b < 0.97) for (int y = 0; y < SCR_H; y++) for (int c = 0; c < 16; c++) if (rmask >> c & 1) { uint32_t v = machine_palette_mode == 1 ? pal_rgb_st(st_pal[y][c]) : pal_rgb(st_pal[y][c]); col[y][c] = 0xFF000000u | ((uint32_t)(((v >> 16) & 255) * b + 0.5) << 16) | ((uint32_t)(((v >> 8) & 255) * b + 0.5) << 8) | (uint32_t)((v & 255) * b + 0.5); }
+    }
     if (machine_palette_mode == 2) {
         /* degradados: un color que cambia varias veces en el fotograma con saltos pequenos se interpola linealmente entre cada cambio (24 bits) */
         for (int c = 0; c < 16; c++) {
@@ -381,6 +399,7 @@ static void resolve(const uint8_t *src_idx, int S, uint32_t *dst)
             }
         }
     }
+    if (src_idx && machine_pal_gain < 1.0) { double g = machine_pal_gain < 0 ? 0 : machine_pal_gain; for (int y = 0; y < SCR_H; y++) for (int c = 0; c < 16; c++) { uint32_t v = col[y][c]; col[y][c] = 0xFF000000u | ((uint32_t)(((v >> 16) & 255) * g + 0.5) << 16) | ((uint32_t)(((v >> 8) & 255) * g + 0.5) << 8) | (uint32_t)((v & 255) * g + 0.5); } }          /* fundido propio del presentador */
     for (int Y = 0; Y < SCR_H * S; Y++) {
         int y = Y / S;
         uint32_t *out = &dst[(size_t)Y * SCR_W * S];
