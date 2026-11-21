@@ -1010,7 +1010,7 @@ int scene_text_overlay(uint8_t *ix)
     if (score && ov_scene) for (int y = 0; y < 192; y++) for (int x = 0; x < 320; x++) if (ov_scene->hud[y * SC_W + x] != 0xFF) ix[y * 320 + x] = machine_line_indices(y)[x];
     return 1;
 }
-static double pan_lx, pan_ly, pan_vx, pan_vy, pan_lkx, pan_lky, pan_cx, pan_cy; static int pan_have, pan_lock;
+static double pan_lx, pan_ly, pan_vx, pan_vy, pan_lkx, pan_lky, pan_cx, pan_cy; static int pan_have, pan_lock, pan_hx, pan_hy, pan_rel;          /* pan_hx/hy: heroe al bloquear; pan_rel: el heroe ya se movio, la vista alcanza a la camara del juego */
 static void pan_note(double cx, double cy) { pan_lx = cx; pan_ly = cy; pan_have = 1; }
 static int wide_raw_level(double td, int Sc, WidePlan *pl, const Scene *a)
 {
@@ -1022,7 +1022,7 @@ static int wide_raw_level(double td, int Sc, WidePlan *pl, const Scene *a)
     if (host_score_screen && a && !a->w1x && abs(a->cx - cx) <= 24 && abs(a->cy - cy) <= 24) { vcx = a->cx; vcy = a->cy; }      /* pantalla de puntuacion: el mapa sigue donde lo dejo la ultima escena (la de la pagina que se ve). La RAM ya tiene la camara del paso siguiente (4 px mas alla al andar): con ella el mapa saltaba al empezar y al terminar la puntuacion */
     if (cx - vcx <= -320 || cx - vcx >= host_vw || cy - vcy <= -192 || cy - vcy >= host_vh) { vcx = cx; vcy = cy; }   /* la camara de la RAM ya es la de otra zona (el heroe cruza una puerta y se mueve antes de que el juego redibuje): la imagen del juego, que sigue siendo la de antes, quedaria fuera de la ventana; el mapa se dibuja con la camara de esa imagen (el fundido de salida se ve en la zona de origen) */
     snap.cx = vcx; snap.cy = vcy; snap.t = td; snap.frame = 0;
-    pan_note(vcx, vcy); if (host_score_screen) { pan_lock = 1; pan_lkx = vcx; pan_lky = vcy; }
+    pan_note(vcx, vcy); if (host_score_screen) { pan_lock = 1; pan_lkx = vcx; pan_lky = vcy; pan_hx = (int16_t)rd16(0x35E); pan_hy = (int16_t)rd16(0x360); pan_rel = 0; }
     capture_ids(&snap);
     snap.nspr = 0; snap.hudn = 0;
     const Scene *m = &snap;
@@ -1131,7 +1131,11 @@ static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
     { extern int host_post_score; double tcx = a->cx + f * dx, tcy = a->cy + f * dy + camoff, vx = 0, vy = 0;
       if (pan_have && (fabs(tcx - pan_lx) > 24 || fabs(tcy - pan_ly) > 24)) pan_lock = 0;          /* salto de camara (otro nivel, el heroe muere): se olvida el bloqueo */
       if (host_post_score && pan_lock) {                                       /* tras cruzar la puerta de la pantalla de puntuacion la camara mostrada se queda bloqueada hasta volver de la tienda: las escenas traen la camara del juego, que sigue andando */
+          const Scene *hm = pl->main;
+          if (!getenv("GODS_NOPANREL") && (abs(hm->hx - pan_hx) > 2 || abs(hm->hy - pan_hy) > 2)) pan_rel = 1;          /* el heroe se mueve (2-2 -> 2-3: sin tienda ni codigo de nivel, se sigue jugando): la vista va alcanzando a la camara del juego, 3 px por imagen; si no, se quedaba fija y salian franjas negras */
+          if (pan_rel) { double ex = tcx - pan_lkx, ey = tcy - pan_lky, st = 3.0; pan_lkx += ex > st ? st : ex < -st ? -st : ex; pan_lky += ey > st ? st : ey < -st ? -st : ey; }
           vx = pan_lkx - tcx; vy = pan_lky - tcy;
+          if (pan_rel && fabs(vx) < 0.5 && fabs(vy) < 0.5) { pan_lock = 0; vx = vy = 0; }
           if (fabs(vx) > 200 || fabs(vy) > 200) { pan_lock = 0; vx = vy = 0; }          /* seguro: el heroe se alejo tanto que saldria de la ventana */
       } else pan_lock = 0;                                                    /* vuelta de la tienda: nivel recien cargado, camara del juego sin desplazamiento */
       if (vx != 0 || vy != 0) { int px = -rnd(vx * Sc), py = -rnd(vy * Sc); pl->bgx += px; pl->bgy += py; for (int q = 0; q < pl->items.n; q++) { pl->items.it[q].xs += px; pl->items.it[q].ys += py; } }

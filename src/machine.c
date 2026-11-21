@@ -297,7 +297,9 @@ static void fd_colors(void)                                                   /*
     }
 }
 static uint16_t st_pal[SCR_H][16]; static int st_ok, st_world; static unsigned st_mask;          /* st_mask: colores del raster (en la paleta estable cambian de una linea a otra) */
-static int st_same(void) { return st_ok && st_world == (int)rd16(0x352) * 2 + (rd16(0x3E4) ? 1 : 0); }          /* ultima paleta por linea estable (sin fundido y no negra): el raster de colores de verdad, para fundirlo como el resto */
+int host_offlevel(void);
+static int st_lvl(void) { return !host_offlevel() && !rd16(0x508); }          /* en un nivel (no menu ni tienda) */
+static int st_same(void) { return st_ok && st_lvl() && st_world == (int)rd16(0x352) * 2 + (rd16(0x3E4) ? 1 : 0); }          /* solo en el nivel: en la tienda el cielo es otro raster (salia verde y amarillo, el del nivel, durante su fundido de entrada) */          /* ultima paleta por linea estable (sin fundido y no negra): el raster de colores de verdad, para fundirlo como el resto */
 static void fade_update(void)                                                 /* una vez por fotograma emulado, con la paleta de la linea 100 */
 {
     { static int init; if (!init) { init = 1; if (getenv("GODS_FADEMODE")) machine_fade_mode = atoi(getenv("GODS_FADEMODE")); } }
@@ -325,7 +327,7 @@ static void fade_update(void)                                                 /*
         if (fd_find(fd_S, P)) { fd_act = 1; fd_fin = 0; fd_K = fd_model(fd_S, P, fd_T); fd_dK = fd_K; fd_per = 4; fd_tK = frame_count; fd_a = 0; fo_on = fd_allzero(fd_T); if (fo_on) memcpy(fo_idx, line_idx, sizeof fo_idx); }
     }
     memcpy(fd_prev, P, sizeof fd_prev);
-    if (!fd_act && !changed && !fd_allzero(P)) { memcpy(st_pal, line_pal, sizeof st_pal); st_ok = 1; st_world = (int)rd16(0x352) * 2 + (rd16(0x3E4) ? 1 : 0);
+    if (!fd_act && !changed && !fd_allzero(P) && st_lvl()) { memcpy(st_pal, line_pal, sizeof st_pal); st_ok = 1; st_world = (int)rd16(0x352) * 2 + (rd16(0x3E4) ? 1 : 0);
         st_mask = 0; for (int y = 0; y < SCR_H; y++) for (int c = 0; c < 16; c++) if (st_pal[y][c] != st_pal[100][c]) st_mask |= 1u << c; }
     if (fd_act) {
         fd_Kmax = 1;
