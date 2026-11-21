@@ -189,8 +189,7 @@ int scene_sprite_hook(int kind)
                     cs[i] = c; if (c) { if (i0 < 0) i0 = i; i1 = i; }
                     if (xx >= 0 && xx < 320) { if (kind == 1) sc_ov[yy * 320 + xx] = 0xFF; else if (c) sc_ov[yy * 320 + xx] = (uint8_t)c; }          /* $19634 (bloque entero) es el fondo que repone el juego al borrar: borra la capa */
                 }
-                if (kind == 2 && i0 >= 0 && dpg + 192 * 160 <= RAMSZ)          /* huecos de la letra (entre su primer y su ultimo pixel de la fila: la V de la W, el centro de la O): lo que hay en la pagina (el fondo de 1x, que la letra deja ver); con el mapa ampliado detras, que no esta alineado con el texto centrado, salian trozos de otro sitio */
-                    for (int i = i0 + 1; i < i1; i++) { int xx = x0 + i; if (cs[i] || xx < 0 || xx >= 320) continue; const uint8_t *pw = ram + dpg + (size_t)yy * 160 + (size_t)(xx >> 4) * 8; int b = 15 - (xx & 15), c = 0; for (int p = 0; p < 4; p++) c |= (((pw[2 * p] << 8 | pw[2 * p + 1]) >> b) & 1) << p; sc_ov[yy * 320 + xx] = (uint8_t)c; }
+                (void)i0; (void)i1;          /* solo los pixeles que pinta la letra: sus huecos quedan transparentes (antes se rellenaban con el fondo de la pagina a 1x y salian restos de fondo, p. ej. dentro de los signos x) */
             }
         }
         if (!pass_text) scene_active = 0;
