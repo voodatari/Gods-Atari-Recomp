@@ -280,8 +280,8 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
     if (pl->ovpx) {                                                                   /* capa de texto de la puntuacion / del codigo de nivel (320 x 192 a 1x, transparente): escalada a todo el alto de la ventana y centrada, encima de todo */
         tbind(0, tex_raw); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 320 * S, 192 * S, 0, GL_BGRA, GL_UNSIGNED_BYTE, pl->ovpx);
         p_glUniform1i((GLint)u_mode, 4);
-        float z = (float)vh / 192.0f, x0 = ((float)vw - 320.0f * z) * 0.5f * S;
-        quad(x0, 0, x0 + 320.0f * z * S, (float)vh * S, 0, 0, 1, 1, 0);
+        float z = (float)(vh + 8) / 200.0f, x0 = ((float)vw - 320.0f * z) * 0.5f * S, y0 = ((float)vh - 192.0f * z) * 0.5f * S;          /* zoom de verdad (alto + rotulo = 200 * zoom): a zoom 3, texto a 3x */
+        quad(x0, y0, x0 + 320.0f * z * S, y0 + 192.0f * z * S, 0, 0, 1, 1, 0);
         p_glUniform1i((GLint)u_mode, 0);
     }
     /* marcador: dos mitades (izquierda y derecha) */

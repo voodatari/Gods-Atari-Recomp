@@ -1223,7 +1223,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
     {   /* precarga: todo lo que se haria de forma perezosa durante el juego (compilar/crear recursos de la GPU del area ampliada, abrir el sonido de Amiga y la musica de la intro) se hace antes del primer fotograma, para que no cuesten fotogramas */
         double tw0 = now_s();
         if (opt_wide && smooth_video && !video_is_software() && !getenv("GODS_NOWIDE") && widegl_init()) {
-            int S = smooth_S, vw = (int)lrint(427.0 * opt_zoom), vh = (int)lrint(192.0 * opt_zoom), ow, oh;
+            int S = smooth_S, vw = (int)lrint(427.0 * opt_zoom), vh = (int)lrint(200.0 * opt_zoom) - 8, ow, oh;
             uint32_t *blk = (uint32_t *)calloc((size_t)320 * S * 200 * S, 4);
             if (blk) { widegl_render_raw(blk, S, vw, vh, &ow, &oh); free(blk); }
         }
@@ -1271,7 +1271,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
           fprintf(stderr, "%c", 10); }
         if (getenv("GODS_ENALL")) { fprintf(stderr, "[f%ld] z=%.2f cam=%d,%d:", game_frames, opt_zoom, (int16_t)((ram[0x4D6] << 8) | ram[0x4D7]), (int16_t)((ram[0x4D8] << 8) | ram[0x4D9])); for (int k = 0; k < 16; k++) { const uint8_t *q = &ram[0x44694 + k * 24]; fprintf(stderr, " |"); for (int i = 0; i < 6; i++) fprintf(stderr, " %d", (int16_t)((q[i * 2] << 8) | q[i * 2 + 1])); } fprintf(stderr, "%c", 10); }          /* prueba: todas las fichas (x, y, ...) en cada fotograma */
         if (getenv("GODS_ENLOG") && (game_frames % (atoi(getenv("GODS_ENLOG")) > 0 ? atoi(getenv("GODS_ENLOG")) : 3)) == 0) { fprintf(stderr, "[f%ld] z=%.2f hero=%d,%d :", game_frames, opt_zoom, (int16_t)((ram[0x35E] << 8) | ram[0x35F]), (int16_t)((ram[0x360] << 8) | ram[0x361])); for (int i = 0; i < 24; i += 2) fprintf(stderr, " %d", (int16_t)((ram[0x44694 + i] << 8) | ram[0x44695 + i])); fprintf(stderr, "%c", 10); }          /* prueba: fichas de enemigos */
-        if (host_wide_req) { host_vw = (int)lrint(427.0 * opt_zoom); host_vh = (int)lrint(192.0 * opt_zoom); }
+        if (host_wide_req) { host_vw = (int)lrint(427.0 * opt_zoom); host_vh = (int)lrint(200.0 * opt_zoom) - 8; }          /* alto: 200 * zoom con el rotulo inferior (8 filas sin escalar); con 192 * zoom, a zoom 3 faltaban 16 filas para 16:9 y salian franjas negras arriba y abajo */
         if (!menu_open) {
             double rate = machine_hz60() ? 60.0 : 50.0;
             { static double fh = -2; if (fh == -2) fh = getenv("GODS_FIXEDHZ") ? atof(getenv("GODS_FIXEDHZ")) : -1; if (fh > 0) dt = 1.0 / fh; }          /* prueba: cada vuelta dura exactamente 1 / Hz (independiente del tiempo real: capturas por vuelta deterministas) */
