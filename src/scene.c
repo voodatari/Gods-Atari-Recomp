@@ -440,6 +440,7 @@ static void scene_flip_body(void)
       if (pj >= 0 && S[pj].valid && c->t - S[pj].t > 0 && c->t - S[pj].t < 1.5 * scene_frame_dur && !stretched && !getenv("GODS_NOSTRETCH")) { c->t = S[pj].t + 3 * scene_frame_dur; stretched = 1; }
       else stretched = 0; }
     if (getenv("GODS_NSPRLOG") && getenv("GODS_NSPRLOG")[0] == 'a') fprintf(stderr, "[f%llu] sprites en el paso: %d cam %d,%d%c", (unsigned long long)frame_count, c->nspr, c->cx, c->cy, 10);
+    if (getenv("GODS_NSPRLOG") && getenv("GODS_NSPRLOG")[0] == 'a') { uint32_t d[4] = {0}; int n[4] = {0}, nd = 0; for (int i = 0; i < c->nspr; i++) { int k; for (k = 0; k < nd && d[k] != c->spr[i].dest; k++); if (k == nd && nd < 4) d[nd++] = c->spr[i].dest; if (k < 4) n[k]++; } for (int k = 0; k < nd; k++) fprintf(stderr, "   pagina %06X: %d sprites (primero en i=?)%c", d[k], n[k], 10); }
     if (getenv("GODS_NSPRLOG") && c->nspr > 60) fprintf(stderr, "[f%llu] sprites en el paso: %d (pool %u)%c", (unsigned long long)frame_count, c->nspr, c->pool_used, 10);
     marklog_init();
     if (marklog) fprintf(marklog, "%llu F cx=%d cy=%d rdcx=%d hero=%d,%d st=%d%c", (unsigned long long)frame_count, have_cam ? bg_cx : (int)(int16_t)rd16(0x4D6), have_cam ? bg_cy : (int)(int16_t)rd16(0x4D8), (int)(int16_t)rd16(0x4D6), (int)(int16_t)rd16(0x35E), (int)(int16_t)rd16(0x360), (int)(int16_t)rd16(0x31A), 10);
@@ -613,7 +614,7 @@ void scene_mark(uint32_t addr)
         if ((rd8(0x3A4) & 0x0F) || (int16_t)rd16(0x35E) != pin_hx || (int16_t)rd16(0x360) != pin_hy || ++pin_steps > 600 || abs(ncx - pin_cx) > 8 || abs(ncy - pin_cy) > 8) pin_active = 0;
         else { wr16(0x4D6, (uint16_t)pin_cx); wr16(0x4D8, (uint16_t)pin_cy); }
     }
-    if (addr == 0x18036) { int16_t nx = (int16_t)rd16(0x4D6), ny = (int16_t)rd16(0x4D8); if (have_cam && (nx != last_cx || ny != last_cy)) { old_cx = last_cx; old_cy = last_cy; old_ok = 1; } bg_cx = last_cx = nx; bg_cy = last_cy = ny; have_cam = 1; }
+    if (addr == 0x18036) { int16_t nx = (int16_t)rd16(0x4D6), ny = (int16_t)rd16(0x4D8); if (have_cam && (nx != last_cx || ny != last_cy)) { old_cx = last_cx; old_cy = last_cy; old_ok = 1; if (!getenv("GODS_NOREDRAWFIX")) { Scene *c = &S[rec_i]; if (getenv("GODS_NSPRLOG")) fprintf(stderr, "[f%llu] fondo redibujado en el mismo paso con otra camara (%d,%d -> %d,%d): fuera %d sprites%c", (unsigned long long)frame_count, last_cx, last_cy, nx, ny, c->nspr, 10); c->nspr = 0; c->pool_used = 0; } }          /* (al reaparecer tras morir el juego dibuja los objetos con la camara de antes, recoloca la camara y lo redibuja todo: los sprites de la primera tanda salian duplicados 16 px durante el fundido) */ bg_cx = last_cx = nx; bg_cy = last_cy = ny; have_cam = 1; }
     marklog_init();
     if (marklog && in_level()) fprintf(marklog, "%llu M %06X ret=%06X%c", (unsigned long long)frame_count, addr, rd32(a7) & 0xFFFFFF, 10);
 }
