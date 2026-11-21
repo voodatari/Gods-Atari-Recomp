@@ -87,6 +87,33 @@ static void pc_step(void)
     for (int id = 1; id < n; id++) if (base + (uint32_t)id * TILE_STRIDE + 0x100 <= RAMSZ) decode_ram_tile(base + (uint32_t)id * TILE_STRIDE, pc[p].t[id]);
     pc[p].n = n;
 }
+/* Tabla de tiles de la RAM pisada: el guardian del mundo 2 carga sus graficos encima de toda la tabla ($44A74...) y, al morir, el juego no la vuelve a cargar (la sala ya esta dibujada
+ * y no se redibuja). Con el area ampliada se dibujan casillas de alrededor con esa tabla y salia basura (y al cargar una partida guardada en el combate, todo). Si la tabla no coincide
+ * con los tiles del disco de ninguna de las dos partes (mas de 12 tiles distintos; los animados son pocos) se dibuja con los del disco y no se copia como copia del nivel. */
+static uint8_t dk_t[2][128][512]; static int dk_world = -1, dk_n[2];
+static int dk_load(int w)
+{
+    if (w < 1 || w > 4) return 0;
+    if (dk_world != w) { static uint8_t m[8192]; dk_world = w; for (int q = 0; q < 2; q++) if (!skin_atari_part(w, q, m, dk_t[q], &dk_n[q])) dk_n[q] = 0; }
+    return dk_n[0] > 0 && dk_n[1] > 0;
+}
+int bg_ram_tiles_bad(void)
+{
+    static int off = -1; if (off < 0) off = getenv("GODS_NODISKTILES") != NULL; if (off) return 0;
+    extern uint64_t frame_count; static uint64_t lf = ~0ull; static int lr;
+    if (frame_count == lf) return lr; lf = frame_count; lr = 0;
+    int w = rd16(0x352); uint32_t base = rd32(0xF1A) & 0xFFFFFF;
+    if (!dk_load(w) || !base || base + 128u * TILE_STRIDE > RAMSZ) return 0;
+    int best = 1 << 30;
+    for (int q = 0; q < 2; q++) {
+        int n = dk_n[q] > 128 ? 128 : dk_n[q], bad = 0; uint8_t t[512];
+        for (int id = 1; id < n && bad <= 12; id++) { decode_ram_tile(base + (uint32_t)id * TILE_STRIDE, t); if (memcmp(t, dk_t[q][id], 512)) bad++; }
+        if (bad < best) best = bad;
+    }
+    lr = best > 12;
+    { static int ll = -1, pr = -1; if (ll < 0) ll = getenv("GODS_TILELOG") != NULL; if (ll && lr != pr) fprintf(stderr, "[f%llu] tabla de tiles de la RAM %s%c", (unsigned long long)frame_count, lr ? "PISADA: se dibuja con los tiles del disco" : "buena", 10); pr = lr; }
+    return lr;
+}
 static int tile_blank(const uint8_t *t) { for (int k = 0; k < 512; k++) if (t[k]) return 0; return 1; }
 extern int host_att_dx, host_att_dy;
 static int in_orig_window(int c, int r)
@@ -115,7 +142,7 @@ int bg_part_map_id(int part, int c, int r) { return part >= 0 && part < 2 && pc[
 /* guarda el nivel actual (se llama en cada paso del bucle de nivel, salvo si ya se esta usando la copia) */
 void bg_tiles_snapshot(void)
 {
-    if (use_snap()) return;
+    if (use_snap() || bg_ram_tiles_bad()) return;
     uint32_t base = rd32(0xF1A), end = rd32(0xF58), mb = rd32(0xE30);
     if (end <= base || end - base > 0x40000u || end > RAMSZ || !mb || mb + 8192 > RAMSZ) return;
     if (!lsn.tiles) lsn.tiles = (uint8_t *)malloc(0x40000);
@@ -139,6 +166,7 @@ static void tile_from_game(uint32_t id, uint8_t *out)
             }
         return;
     }
+    if (!use_snap() && bg_ram_tiles_bad()) { int p = rd16(0x3E4) ? 1 : 0; if (id < 128 && (int)id < dk_n[p]) { memcpy(out, dk_t[p][id], 512); return; } }
     decode_ram_tile(base, out);
 }
 void bg_tile_indices(uint32_t id, uint8_t *out)
