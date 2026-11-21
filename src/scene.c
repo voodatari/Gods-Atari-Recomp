@@ -109,6 +109,7 @@ void scene_loop_tick(void)
 
 /* Sprite ancho de rutinas propias del juego (guardian del mundo 2: $D2A4 80 px, $D51A 48 px, $D5C0 32 px, $D662 16 px; x alineada a 16): se anota como columnas de 16 px (como $17B7A) con
  * los graficos de cada columna sacados de las filas de groups * 8 bytes. 1 = anotado (el juego no lo pinta: lo pinta el presentador); 0 = fuera del bucle de nivel o sin escenas (lo pinta el juego) */
+uint32_t scene_strip_ret;          /* != 0: identificador fijo del sprite (en vez de la direccion de retorno de la pila) */
 int scene_sprite_strip(int x, int y, int groups, int rows, uint32_t gptr, int sid, int shift)          /* shift: el grafico viene ya desplazado a la derecha esos pixeles (fotogramas predesplazados): se deshace y se anota en x + shift, para que el movimiento se pueda suavizar */
 {
     scene_init();
@@ -118,7 +119,7 @@ int scene_sprite_strip(int x, int y, int groups, int rows, uint32_t gptr, int si
     Scene *c = &S[rec_i];
     if (rows <= 0 || rows > 256 || groups <= 0 || groups > 8 || gptr + (uint32_t)(rows * groups * 8) > RAMSZ) return 1;
     if (c->nspr + groups > SC_MAXSPR || c->pool_used + (uint32_t)(rows * groups * 8) > c->pool_cap) return 1;
-    uint32_t ret = rd32(a7) & 0xFFFFFF; int W = groups * 16; shift &= 15;
+    extern uint32_t scene_strip_ret; uint32_t ret = scene_strip_ret ? scene_strip_ret : rd32(a7) & 0xFFFFFF; int W = groups * 16; shift &= 15;
     uint32_t base_off = c->pool_used; c->pool_used += (uint32_t)(rows * groups * 8);
     for (int k = 0; k < rows; k++) {
         uint8_t ix[144]; const uint8_t *src = ram + gptr + (size_t)k * groups * 8;

@@ -503,3 +503,15 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
             t = t[:k + len(key)] + '    { extern uint32_t ' + call + '(void); uint32_t h_ = ' + call + '(); if (h_ == 1u) { RTS(); } }' + LF + t[k + len(key):]; nboss += 1
     if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(nboss, 'ganchos de dibujo del guardian del mundo 2 ($D5C0 / $D662)')
+# Mesas y altares (sprites de 48 px, p. ej. 283 y 284 del mundo 2): la rutina de objetos los dibuja en $4D48 llamando a $1FAFC (rutina generica de anchura variable) sin pasar por las
+# primitivas registradas: no se veian con el movimiento suave. Gancho en la llamada: si se anota, se salta el dibujo y sigue en $4D5E.
+nobj = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    key = 'L_004D58: ;' + LF
+    k = t.find(key)
+    if k >= 0 and 'host_spr_obj_wide' not in t[k:k + 200]:
+        t = t[:k + len(key)] + '    { extern uint32_t host_spr_obj_wide(void); if (host_spr_obj_wide() == 1u) goto L_004D5E; }' + LF + t[k + len(key):]; nobj += 1
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(nobj, 'ganchos de dibujo de mesas y altares de 48 px ($4D58)')
+

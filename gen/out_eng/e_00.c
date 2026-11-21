@@ -14356,6 +14356,7 @@ L_004D54: ;
         }
     }
 L_004D58: ;
+    { extern uint32_t host_spr_obj_wide(void); if (host_spr_obj_wide() == 1u) goto L_004D5E; }
     ITR(0x4D58U, 20);
     { /* 004D58 004d58 jsr src=EA(absl r=0 d=0 v=1fafc) dst=None */
         CALL(e_01FAFC, 0x4D5EU);

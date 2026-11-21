@@ -1073,9 +1073,24 @@ static uint32_t boss_spr(int groups, int rows_fixed, int half)
     int x = (int16_t)d0, sub = half ? (x & 15) >> 1 : (x & 15), sh = half ? (x & 14) : (x & 15), idx = (int16_t)(d2 & 0xFFFF);
     uint32_t e = (rd32(0xF50) & 0xFFFFFF) + (uint32_t)idx * 8u;
     int rows = rows_fixed ? rows_fixed : (int)rd16(e + 2) + 1;
+    { static int bl = -1; if (bl < 0) bl = getenv("GODS_BOSSLOG") != NULL; if (bl) fprintf(stderr, "BOSS f%llu grupos=%d x=%d y=%d idx=%d F50=%06X 10E6=%06X filas=%d ret=%06X%c", (unsigned long long)frame_count, groups, x, (int16_t)d1, idx, rd32(0xF50) & 0xFFFFFF, rd32(0x10E6) & 0xFFFFFF, rows, rd32(a7) & 0xFFFFFF, 10); }
     return scene_sprite_strip(x & ~15, (int16_t)d1, groups, rows, rd32(e + 4) & 0xFFFFFF, idx - sub + 0x1C0, sh) ? 1u : 0u;
 }
 uint32_t host_spr_d2a4(void) { return boss_spr(5, 64, 1); }
+/* Mesas y altares (sprites de 48 px como el 283 y el 284 del mundo 2): la rutina de objetos los dibuja en $4D48 con la rutina generica de anchura variable $1FAFC
+ * (d0 = x, d1 = y de pantalla, d2 = sprite de la tabla $10E6: anchura -(w - 1), filas - 1, puntero; $1087 bit 1: se desplaza x & 15 al dibujar), que no pasaba por las primitivas
+ * registradas: en el area ampliada (y a 1x con movimiento suave) no se veian y las velas y los libros quedaban flotando. Se anotan como columnas de 16 px; 1 = el juego no lo pinta */
+uint32_t host_spr_obj_wide(void)
+{
+    extern uint32_t scene_strip_ret;
+    int idx = (int16_t)(d2 & 0xFFFF); uint32_t e = (rd32(0x10E6) & 0xFFFFFF) + (uint32_t)idx * 8u;
+    int w = (int16_t)rd16(e), rr = (int16_t)rd16(e + 2);
+    if (w >= 0 || rr < 0) return 0;                                       /* (otros formatos: el juego lo dibuja) */
+    int groups = (-w + 1 + 15) / 16;
+    scene_strip_ret = 0x4D5E; uint32_t r = scene_sprite_strip((int16_t)d0, (int16_t)d1, groups, rr + 1, rd32(e + 4) & 0xFFFFFF, idx, 0) ? 1u : 0u; scene_strip_ret = 0;
+    { static int bl = -1; if (bl < 0) bl = getenv("GODS_BOSSLOG") != NULL; if (bl) fprintf(stderr, "OBJ48 f%llu x=%d y=%d sprite=%d grupos=%d filas=%d -> %u%c", (unsigned long long)frame_count, (int16_t)d0, (int16_t)d1, idx, groups, rr + 1, r, 10); }
+    return r;
+}
 uint32_t host_spr_d51a(void) { return boss_spr(3, 0, 1); }
 uint32_t host_spr_d5c0(void) { return boss_spr(2, 0, 0); }
 uint32_t host_spr_d662(void) { return boss_spr(1, 0, 0); }                                       /* $C9F0: punto de 2x2 (particulas del guardian), d0 = x, d1 = y de pantalla; a0 = su ficha en la tabla $10EE */
