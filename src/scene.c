@@ -494,6 +494,7 @@ static void scene_flip_body(void)
         }
     }
     if (getenv("GODS_HUDLOG") && (tick_no % 15) == 0) { fprintf(stderr, "hud t%u:", tick_no); for (int q = 0; q < c->hudn; q++) fprintf(stderr, " [%d,%d-%d,%d]", c->hudc[q].x0, c->hudc[q].y0, c->hudc[q].x1, c->hudc[q].y1); fprintf(stderr, "%c", 10); }
+    { extern void bg_view_set(int); if (!getenv("GODS_NOVIEWFIX")) bg_view_set(0); }          /* un paso del bucle de nivel dibuja con el nivel de la RAM: fuera la vista del nivel anterior (puesta mientras se veia la puntuacion); con ella la primera escena tras la puntuacion salia con los tiles de la otra parte */
     if (host_wide_req) capture_ids(c);
     c->nospr = rd16(0x3AE) != 0 || host_pass_screen;          /* desde la puerta del final de la parte hasta que acaban la puntuacion y el codigo de nivel no se ensena ningun sprite (el juego da algun paso de bucle con $3AE = 1 y el heroe salia un par de fotogramas) */
     c->has_rgb = 0;
@@ -1077,6 +1078,7 @@ int scene_present_wide(double td, int Sc, WidePlan *pl)
 }
 static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
 {
+    { static int pl_ = -1; if (pl_ < 0) pl_ = getenv("GODS_PARTLOG") != NULL; if (pl_) { extern int bg_part(void), bg_use_snap(void), bg_view_old(void), bg_world(void), skin_ram_part(void); fprintf(stderr, "PART f%llu parte=%d copia=%d vista_vieja=%d mundo=%d ram_parte=%d 3E4=%d F1A=%06X%c", (unsigned long long)frame_count, bg_part(), bg_use_snap(), bg_view_old(), bg_world(), skin_ram_part(), rd16(0x3E4), rd32(0xF1A) & 0xFFFFFF, 10); } }
     { static int nh; if (!bg_tiles_hold()) nh = 0; else if (++nh < 180) return -1; }          /* (como mucho 180 imagenes, ~3 s: por si el estado se quedase atascado)
                                           /* el juego carga al guardian (usa los tiles y la paleta de borrador): se mantiene la ultima imagen */
     pal_select(td);
