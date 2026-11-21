@@ -804,17 +804,18 @@ static void scene_interp2(const Scene *a, const Scene *b, double f, int S, uint8
  * El juego lo mueve en cada VBL (no en cada paso de logica), asi que se interpola aparte, con los fotogramas de cada VBL: se mide cuanto se desplazo entre dos VBL y se reparte */
 #define TK 5
 #define TKW 1400
-typedef struct { uint8_t px[8 * SC_W]; double t; int shift; uint8_t w[8 * TKW]; int wvw, ws; } TickRow;       /* w: el rotulo en el area ampliada (ancho wvw): lo que el juego pinta (sus 320 px, pegados a la derecha) y, a la izquierda, lo que ya salio de ellos */
+typedef struct { uint8_t px[8 * SC_W]; double t; int shift; uint8_t w[8 * TKW]; int wvw, ws; uint8_t bg[8]; } TickRow;       /* w: el rotulo en el area ampliada (ancho wvw): lo que el juego pinta (sus 320 px, pegados a la derecha) y, a la izquierda, lo que ya salio de ellos */
 static TickRow tk[TK]; static int tk_n;
 const uint8_t *machine_line_indices(int y);
 /* paleta por linea de los ultimos VBL (raster de colores de las ventanas): el presentador muestra el juego con 3 VBL de retraso, y con la paleta de "ahora" el raster se apagaba/movia 50 ms antes
  * que la ventana a la que pertenece (se veia como un fallo del raster al caer) */
 #define PR 8
 static struct { double t; uint16_t pal[SC_H][16]; } palring[PR]; static int pr_n;
+static int tick_bg(const uint8_t *row) { int cnt[16] = { 0 }, bg = 0; for (int x = 0; x < SC_W; x++) cnt[row[x] & 15]++; for (int v = 1; v < 16; v++) if (cnt[v] > cnt[bg]) bg = v; return bg; }          /* fondo de la barra en esa linea: el valor mas frecuente */
 void scene_ticker_push(double t)
 {
     { int k = pr_n % PR; palring[k].t = t; machine_get_line_pal(palring[k].pal); pr_n++; }
-    TickRow n; n.t = t; n.shift = 0; long best_sad = 0;
+    TickRow n; n.t = t; n.shift = 0; long best_sad = 0; (void)best_sad;
     for (int y = 0; y < 8; y++) memcpy(n.px + y * SC_W, machine_line_indices(192 + y), SC_W);
     if (tk_n) {                                                       /* desplazamiento horizontal respecto al anterior: n(x) = prev(x + s) */
         const TickRow *p = &tk[tk_n - 1];
@@ -829,18 +830,18 @@ void scene_ticker_push(double t)
     }
     n.wvw = 0; n.ws = 0;
     if (host_wide_req && host_vw > 320 && host_vw <= TKW) {                 /* el texto entra por el borde derecho de la ventana y sale por el izquierdo: la tira ancha se desplaza como el rotulo y a la derecha se escribe lo que pinta el juego */
-        int vw = host_vw, ex = vw - 320; n.wvw = vw;
+        int vw = host_vw, ex = (vw - 320) / 2; n.wvw = vw;          /* el rotulo del juego en el centro (ex a cada lado): a la izquierda lo que ya salio de el, a la derecha la barra vacia */
         const TickRow *p = tk_n && tk[tk_n - 1].wvw == vw ? &tk[tk_n - 1] : NULL;
         static int drain, last_shift;
         if (n.shift) { last_shift = n.shift; drain = ex / abs(n.shift) + 180; }                 /* con solo la linea lisa a la vista el desplazamiento no se puede medir (todos empatan): se sigue con el ultimo durante 3 s */
         int hs = n.shift ? n.shift : (drain > 0 ? last_shift : 0);                 /* el texto que ya salio de los 320 px sigue su camino hasta el borde izquierdo aunque el juego haya dejado de moverlo */
         if (!n.shift && drain > 0) drain--;
         n.ws = hs;
-        int fresh = !p || best_sad > 460;                                           /* sin historia o rotulo repintado (ninguna posicion encaja): la tira es la del juego con su borde izquierdo repetido; con el rotulo quieto se conserva lo que ya salio (repetir el borde alargaba las lineas) */
-        for (int y = 0; y < 8; y++) {
-            uint8_t *o = n.w + y * TKW;
-            for (int x = 0; x < ex; x++) { int xs = x + hs; o[x] = fresh ? n.px[y * SC_W] : p->w[y * TKW + (xs < 0 ? 0 : xs >= vw ? vw - 1 : xs)]; }
+        for (int y = 0; y < 8; y++) {                                               /* sin historia: la barra vacia (repetir el borde izquierdo del rotulo alargaba lineas y caracteres) */
+            uint8_t *o = n.w + y * TKW; int bg = tick_bg(n.px + y * SC_W); n.bg[y] = (uint8_t)bg;
+            for (int x = 0; x < ex; x++) { int xs = x + hs; uint8_t v = !p || xs < 0 ? (uint8_t)bg : p->w[y * TKW + (xs >= vw ? vw - 1 : xs)]; o[x] = p && v == p->bg[y] ? (uint8_t)bg : v; }          /* el fondo de antes pasa a ser el de ahora (al cargar una partida la barra empieza en negro) */
             memcpy(o + ex, n.px + y * SC_W, SC_W);
+            memset(o + ex + SC_W, bg, (size_t)(vw - ex - SC_W));
         }
     }
     if (tk_n == TK) { memmove(tk, tk + 1, (TK - 1) * sizeof tk[0]); tk_n--; }
@@ -871,19 +872,26 @@ static void ticker_rows_ex(double tt, int S, uint8_t *out, int yoff)
 }
 
 static void ticker_rows(double tt, int S, uint8_t *out) { ticker_rows_ex(tt, S, out, 192 * S); }
-/* el rotulo del area ampliada (vw x S de ancho, 8 S de alto): el del juego (320 px, con su desplazamiento suave) en el centro y, a los lados, el fondo de la barra (el valor mas
- * frecuente de cada linea). Antes se prolongaba hacia la izquierda con lo que ya habia salido y, cuando el juego repintaba el rotulo, se rellenaba repitiendo su primera columna: lineas
- * alargadas y caracteres repetidos hacia la izquierda */
+/* el rotulo del area ampliada (vw x S de ancho, 8 S de alto): las tiras anchas (scene_ticker_push: el rotulo del juego centrado y, a su izquierda, lo que ya salio de el) */
 static void ticker_rows_wide(double tt, int S, uint8_t *out, int vw)
 {
-    int W = vw * S, M = SC_W * S, off = (vw - SC_W) / 2 * S;
-    if (tk_n < 1 || S < 1 || S > 4 || vw < SC_W) return;
-    static uint8_t mid[8 * 4 * SC_W * 4];
-    ticker_rows_ex(tt, S, mid, 0);
+    int W = vw * S;
+    if (tk_n < 1) return;
+    int k = tk_n - 1;
+    while (k > 0 && tk[k].t > tt) k--;
+    const TickRow *a = &tk[k], *b = k + 1 < tk_n ? &tk[k + 1] : NULL;
+    if (a->wvw != vw) { for (int Y = 0; Y < 8 * S; Y++) { int bg = tick_bg(a->px + (Y / S) * SC_W); for (int X = 0; X < W; X++) { int ax = X / S - (vw - 320) / 2; out[(size_t)Y * W + X] = ax < 0 || ax >= SC_W ? (uint8_t)bg : a->px[(Y / S) * SC_W + ax]; } } return; }
+    double f = 0; int sh = 0;
+    if (b && b->wvw == vw && b->t - a->t < 0.1 && b->t > a->t) { f = (tt - a->t) / (b->t - a->t); if (f < 0) f = 0; if (f > 1) f = 1; sh = b->ws; }
+    int sx = rnd(f * sh * S);
+    { static int tl = -1; if (tl < 0) tl = getenv("GODS_TICKLOG2") != NULL; if (tl && sh) fprintf(stderr, "rotulo tt=%.4f a.t=%.4f b.t=%.4f ws=%d f=%.3f sx=%d (S=%d)%c", tt, a->t, b->t, sh, f, sx, S, 10); }
     for (int Y = 0; Y < 8 * S; Y++) {
-        const uint8_t *m = mid + (size_t)Y * M; uint8_t *o = out + (size_t)Y * W;
-        int cnt[256] = { 0 }, bg = 0; for (int X = 0; X < M; X += S) cnt[m[X]]++; for (int v = 1; v < 256; v++) if (cnt[v] > cnt[bg]) bg = v;
-        memset(o, bg, (size_t)W); memcpy(o + off, m, (size_t)M);
+        uint8_t *o = out + (size_t)Y * W; const uint8_t *ra = a->w + (Y / S) * TKW, *rb = b && b->wvw == vw ? b->w + (Y / S) * TKW : NULL;
+        for (int X = 0; X < W; X++) {
+            int ax = X + sx;
+            if (ax >= 0 && ax < W) o[X] = ra[ax / S];
+            else { int bx = ax - sh * S; o[X] = (rb && bx >= 0 && bx < W) ? rb[bx / S] : ra[X < W / 2 ? 0 : vw - 1]; }
+        }
     }
 }
 
