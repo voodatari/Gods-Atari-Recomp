@@ -456,6 +456,7 @@ static void scene_flip_body(void)
     if (getenv("GODS_NSPRLOG") && getenv("GODS_NSPRLOG")[0] == 'a') fprintf(stderr, "[f%llu] sprites en el paso: %d cam %d,%d%c", (unsigned long long)frame_count, c->nspr, c->cx, c->cy, 10);
     if (getenv("GODS_NSPRLOG") && getenv("GODS_NSPRLOG")[0] == 'a') { uint32_t d[4] = {0}; int n[4] = {0}, nd = 0; for (int i = 0; i < c->nspr; i++) { int k; for (k = 0; k < nd && d[k] != c->spr[i].dest; k++); if (k == nd && nd < 4) d[nd++] = c->spr[i].dest; if (k < 4) n[k]++; } for (int k = 0; k < nd; k++) fprintf(stderr, "   pagina %06X: %d sprites (primero en i=?)%c", d[k], n[k], 10); }
     if (getenv("GODS_NSPRLOG") && c->nspr > 60) fprintf(stderr, "[f%llu] sprites en el paso: %d (pool %u)%c", (unsigned long long)frame_count, c->nspr, c->pool_used, 10);
+    if (getenv("GODS_SCDUMPX")) { fprintf(stderr, "[f%llu] escena t=%.3f cam=%d,%d n=%d:", (unsigned long long)frame_count, c->t, c->cx, c->cy, c->nspr); for (int q = 0; q < c->nspr; q++) { unsigned cs = 0; for (unsigned z = 0; z < (unsigned)c->spr[q].rows * 16u && c->spr[q].goff + z < c->pool_used; z++) cs += c->pool[c->spr[q].goff + z]; fprintf(stderr, " [%d %d,%d r%06X d%06X k%d rows%d cs%u]", c->spr[q].sid, c->spr[q].x, c->spr[q].y, c->spr[q].ret, c->spr[q].dest, c->spr[q].kind, c->spr[q].rows, cs); } fprintf(stderr, " pag=%06X%c", c->page, 10); }
     marklog_init();
     if (marklog) fprintf(marklog, "%llu F cx=%d cy=%d rdcx=%d hero=%d,%d st=%d%c", (unsigned long long)frame_count, have_cam ? bg_cx : (int)(int16_t)rd16(0x4D6), have_cam ? bg_cy : (int)(int16_t)rd16(0x4D8), (int)(int16_t)rd16(0x4D6), (int)(int16_t)rd16(0x35E), (int)(int16_t)rd16(0x360), (int)(int16_t)rd16(0x31A), 10);
     c->hstate = (int16_t)rd16(0x31A); c->hx = (int16_t)rd16(0x35E); c->hy = (int16_t)rd16(0x360);
@@ -469,7 +470,7 @@ static void scene_flip_body(void)
     { int pv_i = nclosed ? closed[nclosed - 1] : -1;                    /* al reaparecer el heroe en otro punto (la camara salta) el primer paso aun dibuja a los enemigos del sitio anterior en sus mismas posiciones de pantalla: se quitan */
       if (pv_i >= 0 && S[pv_i].valid) {
           const Scene *pv = &S[pv_i];
-          if (abs(c->cx - pv->cx) > 24 || abs(c->cy - pv->cy) > 24 || abs(c->hx - pv->hx) > 48 || abs(c->hy - pv->hy) > 48) {
+          if (getenv("GODS_JUMPSTALE") && (abs(c->cx - pv->cx) > 24 || abs(c->cy - pv->cy) > 24 || abs(c->hx - pv->hx) > 48 || abs(c->hy - pv->hy) > 48)) {
               int w = 0;
               for (int i = 0; i < c->nspr; i++) {
                   const SprRec *r = &c->spr[i]; int stale = 0;
