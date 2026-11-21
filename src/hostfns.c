@@ -774,7 +774,7 @@ static int snd_wait_skip;          /* la espera en curso es una de las que no se
 void host_snd_wait_begin(void)
 {
     if (atari_bypass || sound_set != 1 || !amsnd_ready()) return;
-    snd_wait_skip = rd32(a7) == 0x309Cu || rd32(a7) == 0x3EE8u;          /* comienzo del nivel ($3096) y muerte ($3EE2): con el motor de Amiga se esperaban ~0,6 s y ~0,5 s mas que antes (el sonido del menu, el de la muerte); el usuario prefiere el ritmo de antes: ahi no se espera ni se para nada */
+    { uint32_t r = rd32(a7) & 0xFFFFFF; snd_wait_skip = !(r >= 0x13510u && r < 0x137A0u); }          /* solo en la pantalla de puntuacion ($13510-$137A0: la musica antes de los iconos). En el resto (comienzo de nivel, muerte, mensajes de ayuda $1348C...) el juego se quedaba parado esperando al sonido de Amiga y el presentador ampliado lo tomaba por una pausa: zoom hacia 1x y franjas negras en los lados */          /* comienzo del nivel ($3096) y muerte ($3EE2): con el motor de Amiga se esperaban ~0,6 s y ~0,5 s mas que antes (el sonido del menu, el de la muerte); el usuario prefiere el ritmo de antes: ahi no se espera ni se para nada */
     if (snd_wait_skip) { if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] espera a que acabe el sonido omitida (desde %X)%c", (unsigned long long)frame_count, rd32(a7), 10); return; }
     static const int LOOPS[] = { 19, 23, 52, 58, 60, 66 }; for (unsigned i = 0; i < sizeof LOOPS / sizeof *LOOPS; i++) amsnd_trigger(LOOPS[i], -1);
     if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] espera a que acabe el sonido (desde %X)%c", (unsigned long long)frame_count, rd32(a7), 10);
