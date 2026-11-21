@@ -324,6 +324,11 @@ static void hud_mask(const uint8_t *full, const uint8_t *pre, uint8_t *hud)
             tch[i] = (uint8_t)(q[0 + (b >> 3)] | q[2 + (b >> 3)] | q[4 + (b >> 3)] | q[6 + (b >> 3)]);
             chg[i] = full[i] != pre[i];
         }
+    static int16_t up[SC_W * 192], dn[SC_W * 192];                             /* fila del pixel cambiado mas cercano por arriba y por abajo en la misma columna */
+    for (int x = 0; x < SC_W; x++) {
+        int l = -1000; for (int y = 0; y < 192; y++) { if (chg[y * SC_W + x]) l = y; up[y * SC_W + x] = (int16_t)l; }
+        l = 1000; for (int y = 191; y >= 0; y--) { if (chg[y * SC_W + x]) l = y; dn[y * SC_W + x] = (int16_t)l; }
+    }
     for (int y = 0; y < 192; y++) {
         int last = -1000, nxt[SC_W + 1]; const uint8_t *c = chg + y * SC_W, *t = tch + y * SC_W;
         nxt[SC_W] = 1000;
@@ -331,7 +336,7 @@ static void hud_mask(const uint8_t *full, const uint8_t *pre, uint8_t *hud)
         for (int x = 0; x < SC_W; x++) {
             int i = y * SC_W + x;
             if (c[x]) { last = x; hud[i] = full[i]; }
-            else if (t[x] && x - last <= 40 && nxt[x] - x <= 40) hud[i] = full[i];
+            else if (t[x] && x - last <= 40 && nxt[x] - x <= 40 && ((y - up[i] <= 40 && dn[i] - y <= 40) || y - up[i] <= 8 || dn[i] - y <= 8)) hud[i] = full[i];          /* escrito con el mismo valor: solo si queda encerrado tambien en vertical (huecos negros de las casillas) o pegado a un pixel cambiado de su columna (bordes); el inventario reescribe en una de las paginas la fila 174 entre la lampara y la primera casilla con el mismo fondo, y esa tira entraba en el marcador y se pegaba al borde izquierdo de la pantalla ancha (linea que parpadeaba) */
             else hud[i] = 0xFF;
         }
     }
