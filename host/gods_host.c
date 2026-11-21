@@ -482,7 +482,7 @@ static int do_load(void)
 static void act_state_save(void) { int r = do_save(); say(tr(r == 0 ? "msg.state_saved" : r == -1 ? "msg.state_notengine" : "msg.state_error")); }
 static void act_state_load(void)
 {
-    int r = do_load();
+    int r = do_load(); if (getenv("GODS_HOSTKEYS")) fprintf(stderr, "cargar desde el menu: ranura %d -> %d%c", state_slot + 1, r, 10);
     if (r == 0) { say(tr("msg.state_loaded")); close_menu(); } else say(tr(r == -3 ? "msg.state_none" : "msg.state_error"));
 }
 
@@ -981,6 +981,11 @@ static void wide_action(int what)
 static void window_events(void)
 {
     VEvent ev;
+    { static long it; static const char *hk = (const char *)1; if (hk == (const char *)1) hk = getenv("GODS_HOSTKEYS"); it++;          /* prueba: teclas en la ventana (vuelta:tecla virtual,...), por el mismo camino que el teclado (menu incluido) */
+      if (hk) for (const char *p = hk; *p; ) { long fr = 0; int vk = 0; if (sscanf(p, "%ld:%i", &fr, &vk) == 2 && fr == it) { VEvent k; memset(&k, 0, sizeof k); k.type = VE_KEY; k.vk = vk;
+              for (k.down = 1; k.down >= 0; k.down--) { if (menu_open_flag) key_in_menu(&k); else if (mark_mode) key_in_mark(&k); else key_in_game(&k); }
+              fprintf(stderr, "tecla %d en la vuelta %ld (menu %d)%c", vk, it, menu_open_flag, 10); }
+          p = strchr(p, ','); if (!p) break; p++; } }
     while (video_poll(&ev)) {
         if (ev.type == VE_QUIT) app_running = 0;
         else if (ev.type == VE_KEY) { if (menu_open_flag) key_in_menu(&ev); else if (mark_mode) key_in_mark(&ev); else key_in_game(&ev); }

@@ -1000,6 +1000,7 @@ static Scene snap; static int snap_ok;
 /* 1 si lo que se ve (la imagen del propio juego) es el nivel: coincide en >= 40 % con el mapa dibujado con la camara con que el juego dibujo el fondo (o la de la RAM si no hay escenas) */
 int last_level_match;
 extern void bg_view_set(int); extern int bg_view_old(void), bg_snap_differs(void);
+static uint8_t lvl_page[320 * 192]; static int lvl_page_ok;
 static int page_match(int cx, int cy)
 {
     static uint8_t mine[320 * 192]; extern int bg_no_extra;
@@ -1015,16 +1016,18 @@ int scene_page_is_level(void)
     if (w < 1 || w > 4 || !rd32(0xE30)) return 0;
     int cx = nclosed ? last_cx : (int16_t)rd16(0x4D6), cy = nclosed ? last_cy : (int16_t)rd16(0x4D8);
     int m = page_match(cx, cy); page_cx = (int16_t)cx; page_cy = (int16_t)cy;
+    if (m < 40) for (int d = -1; d <= 1; d += 2) { int m1 = page_match(cx + d, cy); if (m1 > m) { m = m1; page_cx = (int16_t)(cx + d); } }          /* el juego pinta su pagina con la x de la camara par: con la camara ampliada impar (zoom 1, 1,25, 2...) la imagen salia 1 px desplazada, la coincidencia bajaba al ~28 % y la pantalla de puntuacion se quedaba en negro */
     if (m < 40 && nclosed && old_ok && (old_cx != cx || old_cy != cy)) { int m2 = page_match(old_cx, old_cy); if (m2 > m) { m = m2; page_cx = old_cx; page_cy = old_cy; } }
     if (m < 40) {                                                             /* no coincide con el nivel de la RAM: puede ser el nivel anterior (copia del ultimo paso) o al reves */
         int was = bg_view_old(); bg_view_set(!was);
         if (bg_view_old() != was) { int m3 = page_match(cx, cy); if (m3 > m && m3 >= 40) { m = m3; page_cx = (int16_t)cx; page_cy = (int16_t)cy; } else bg_view_set(was); }
     }
+    if (m < 40 && rd16(0x3AE) != 0 && nclosed) { m = 40; page_cx = (int16_t)cx; page_cy = (int16_t)cy; }          /* pantalla de puntuacion ($3AE != 0: el heroe ha salido por la puerta del final; dura toda la puntuacion): con algunos zooms la pagina
+                                                                                   del juego no coincide con el mapa ampliado (a zoom 1, 1,75, 2,5... el juego la redibuja en la puerta con el fondo duplicado y desplazado; en el ancho no se ve) y la puntuacion se quedaba en negro */
     last_level_match = m;
     { static int gl = -1; if (gl < 0) gl = getenv("GODS_GATELOG") != NULL; if (gl) fprintf(stderr, "coincidencia con el mapa: %d %% (camara %d,%d; anterior %d,%d ok=%d; elegida %d,%d; RAM %d,%d)%c", last_level_match, cx, cy, old_cx, old_cy, old_ok, page_cx, page_cy, (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), 10); }
     return m >= 40;
 }
-static uint8_t lvl_page[320 * 192]; static int lvl_page_ok;
 void scene_snapshot_page(void)                                                   /* la imagen del juego en el ultimo paso de nivel (para saber que dibuja la pantalla de puntuacion encima) */
 {
     for (int y = 0; y < 192; y++) memcpy(lvl_page + y * 320, machine_line_indices(y), 320);
