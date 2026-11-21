@@ -837,6 +837,46 @@ void scene_ticker_push(double t)
         int hs = n.shift ? n.shift : (drain > 0 ? last_shift : 0);                 /* el texto que ya salio de los 320 px sigue su camino hasta el borde izquierdo aunque el juego haya dejado de moverlo */
         if (!n.shift && drain > 0) drain--;
         n.ws = hs;
+        /* el mensaje entero, dibujado aqui desde su texto: el juego ($17578) lo imprime centrado si cabe en sus 40 caracteres y, si no, solo los 40 primeros (el resto se veia cortado
+         * en el borde derecho de sus 320 px) y luego lo desplaza 1 px por VBL anadiendo columnas por la derecha ($172D0). Aqui se centra en todo el ancho y se desplaza igual que el del juego:
+         * desplazamiento g sacado de $DE2/$DE0; la fuente esta en $1F3E4 (8 bytes por caracter, filas 0-6 en las lineas 193-199); el texto es el plano 1 (indice | 2) */
+        static int m_on, m_len, m_base, m_g; static uint32_t m_ptr; static uint8_t m_s[256]; static unsigned m_tick; static int m_idle = 1000;
+        if (tick_no != m_tick) { m_tick = tick_no; m_idle = 0; } else if (m_idle < 1000) m_idle++;
+        int lvl = m_idle < 25;                                                      /* hubo un paso del bucle de nivel hace poco (el juego mueve el rotulo en cada VBL, la logica va cada 2 o mas) */
+        int act = lvl && rd16(0x472) != 0 && !getenv("GODS_NOTICKMODEL");
+        if (act) {
+            uint32_t ptr = rd32(0xDD8) & 0xFFFFFF; int len = 0;
+            while (len < 255 && ptr + (uint32_t)len < RAMSZ && ram[ptr + len]) len++;
+            int de2 = (int16_t)rd16(0xDE2), de0 = (int16_t)rd16(0xDE0), g;
+            if (len > 40) g = de2 >= 0 ? de2 - 320 : len * 8 - 320 + 1 + de0;
+            else g = de0 - (((40 - len) >> 1) - 8);
+            if (!m_on || ptr != m_ptr || g < m_g || len != m_len) {                 /* mensaje nuevo (o el mismo impreso otra vez) */
+                m_on = 1; m_ptr = ptr; m_len = len; memcpy(m_s, ram + ptr, (size_t)len);
+                m_base = len <= 40 ? ex + ((40 - len) >> 1) * 8 : (len * 8 < vw ? (vw - len * 8) / 2 : 0);
+                n.ws = 0;
+            } else n.ws = g - m_g;
+            m_g = g;
+        } else if (m_on) {                                                          /* el juego ya lo dio por terminado: lo que queda a la vista sigue hasta el borde izquierdo */
+            int paused = rd16(0x508) || rd16(0x414) || rd16(0x3EA);
+            if (!paused) m_g++;
+            n.ws = paused ? 0 : 1;
+            if (m_base + m_len * 8 - m_g <= 0 || !lvl) m_on = 0;
+        }
+        if (m_on) {
+            int bad = 0;
+            for (int y = 0; y < 8; y++) {
+                uint8_t *o = n.w + y * TKW; int bg; { int cnt[16] = { 0 }; bg = 0; for (int x = 0; x < SC_W; x++) cnt[n.px[y * SC_W + x] & 13]++; for (int v = 1; v < 16; v++) if (cnt[v] > cnt[bg]) bg = v; } n.bg[y] = (uint8_t)bg; uint8_t tx = (uint8_t)(bg | 2);          /* fondo: el valor mas frecuente sin el plano del texto (en una linea con mucho texto ganaba el color del texto) */
+                for (int x = 0; x < vw; x++) {
+                    int p = x - m_base + m_g, on = 0;
+                    if (y >= 1 && p >= 0 && p < m_len * 8) on = (rd8(0x1F3E4 + (uint32_t)m_s[p >> 3] * 8 + (uint32_t)(y - 1)) >> (7 - (p & 7))) & 1;
+                    o[x] = on ? tx : (uint8_t)bg;
+                }
+                if (act) { int off = m_len <= 40 ? ex : m_base; for (int x = 0; x < SC_W; x++) if (x + off >= 0 && x + off < vw) bad += o[x + off] != n.px[y * SC_W + x]; }          /* comprobacion: donde el juego tiene su rotulo debe coincidir */
+            }
+            { static int ck = -1; if (ck < 0) ck = getenv("GODS_TICKCHK") != NULL; if (ck) fprintf(stderr, "rotulo t=%.3f len=%d g=%d base=%d ws=%d act=%d distintos=%d '%.*s'%c", t, m_len, m_g, m_base, n.ws, act, bad, m_len < 60 ? m_len : 60, (const char *)m_s, 10); }
+            if (bad <= 40) goto tk_done;                                            /* si no coincide (p. ej. el fotograma en que el juego aun no lo ha impreso en pantalla) se usa lo que pinta el juego */
+            n.ws = hs;
+        }
         for (int y = 0; y < 8; y++) {                                               /* sin historia: la barra vacia (repetir el borde izquierdo del rotulo alargaba lineas y caracteres) */
             uint8_t *o = n.w + y * TKW; int bg = tick_bg(n.px + y * SC_W); n.bg[y] = (uint8_t)bg;
             for (int x = 0; x < ex; x++) { int xs = x + hs; uint8_t v = !p || xs < 0 ? (uint8_t)bg : p->w[y * TKW + (xs >= vw ? vw - 1 : xs)]; o[x] = p && v == p->bg[y] ? (uint8_t)bg : v; }          /* el fondo de antes pasa a ser el de ahora (al cargar una partida la barra empieza en negro) */
@@ -844,6 +884,7 @@ void scene_ticker_push(double t)
             memset(o + ex + SC_W, bg, (size_t)(vw - ex - SC_W));
         }
     }
+tk_done:
     if (tk_n == TK) { memmove(tk, tk + 1, (TK - 1) * sizeof tk[0]); tk_n--; }
     tk[tk_n++] = n;
 }
