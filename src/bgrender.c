@@ -113,10 +113,25 @@ int bg_cell_src(int c, int r, int sk)
 int bg_part_map_id(int part, int c, int r) { return part >= 0 && part < 2 && pc[part].valid && c >= 0 && c < 128 && r >= 0 && r < 64 ? pc[part].map[r * 128 + c] : 0; }
 
 /* guarda el nivel actual (se llama en cada paso del bucle de nivel, salvo si ya se esta usando la copia) */
+/* Arreglos del mapa del juego (casillas marcadas por el usuario con F4): mundo, parte, columna, fila, id original, id nuevo. Se aplican en la RAM solo
+ * mientras la casilla tenga su id original (si el juego la cambia en marcha, se respeta); asi valen para el juego a 1x, el area ampliada y las dos pieles */
+static const struct { uint8_t world, part, col, row, from, to; } MAP_FIX[] = {
+    { 2, 0, 70, 36, 7, 8 }, { 2, 0, 70, 37, 17, 18 }, { 2, 0, 70, 38, 7, 8 },          /* mundo 2: bloque raro; los tres de su derecha (columna 71) */
+};
+static void map_fixes(uint32_t mb)
+{
+    int w = rd16(0x352), p = bg_part();
+    for (size_t k = 0; k < sizeof MAP_FIX / sizeof *MAP_FIX; k++) {
+        if (MAP_FIX[k].world != w || MAP_FIX[k].part != p) continue;
+        uint32_t a = mb + (uint32_t)MAP_FIX[k].row * 128u + MAP_FIX[k].col;
+        if (ram[a] == MAP_FIX[k].from) ram[a] = MAP_FIX[k].to;
+    }
+}
 void bg_tiles_snapshot(void)
 {
     if (use_snap()) return;
     uint32_t base = rd32(0xF1A), end = rd32(0xF58), mb = rd32(0xE30);
+    if (mb && mb + 8192 <= RAMSZ && !getenv("GODS_NOMAPFIX")) map_fixes(mb);
     if (end <= base || end - base > 0x40000u || end > RAMSZ || !mb || mb + 8192 > RAMSZ) return;
     if (!lsn.tiles) lsn.tiles = (uint8_t *)malloc(0x40000);
     memcpy(lsn.tiles, ram + base, end - base); memcpy(lsn.map, ram + mb, 8192);
