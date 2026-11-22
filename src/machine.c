@@ -1048,7 +1048,7 @@ void machine_run_frame(void)
       machine_resolve_frame();
       if (sl && !xf_on && !hold_on && pbase && vid.latched != pbase && !pal_black(line_pal[100])) {
           long eq = 0, n = 0; for (int i = 0; i < SCR_W * SCR_H; i += 3) { n++; eq += (framebuf[i] & 0xFFFFFF) == (prevfb[i] & 0xFFFFFF); }
-          if (eq * 100 >= n * 75 && eq * 1000 < n * 998) { memcpy(xf_from, prevfb, sizeof xf_from); xf_on = 1; xf_t = 0; machine_resolve_frame(); if (getenv("GODS_FADELOG")) fprintf(stderr, "[f%llu] fundido cruzado (%ld %% igual)%c", (unsigned long long)frame_count, eq * 100 / n, 10); }
+          if (eq * 100 >= n * 75 && eq * 100 < n * 97) {          /* solo cambios grandes (el casco con y sin "Loading game": 83 % igual); las flechas del menu y las letras de la contrasena (99 %) cambian en el acto: el fundido paraba el juego (sonido a trozos, contrasena a saltos) */ memcpy(xf_from, prevfb, sizeof xf_from); xf_on = 1; xf_t = 0; machine_resolve_frame(); if (getenv("GODS_FADELOG")) fprintf(stderr, "[f%llu] fundido cruzado (%.1f %% igual)%c", (unsigned long long)frame_count, eq * 100.0 / n, 10); }
       }
       pbase = vid.latched; }
     { static int fl = -1; if (fl < 0) fl = getenv("GODS_FRLOG") != NULL; if (fl) { int nz[3] = { 0, 0, 0 }; for (int y = 0; y < 192; y++) for (int x = 0; x < 320; x += 4) if (line_idx[y][x]) nz[y / 64]++; fprintf(stderr, "[f%llu] base=%06X pal1=%03X pal8=%03X tercios %d %d %d%c", (unsigned long long)frame_count, vid.latched, line_pal[100][1], line_pal[100][8], nz[0], nz[1], nz[2], 10); } }          /* prueba: cada fotograma, pagina, paleta y pixeles no nulos por tercio */
