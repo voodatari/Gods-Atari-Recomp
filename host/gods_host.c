@@ -966,6 +966,13 @@ static uint8_t sd_sky[200][320]; static int sd_sky_dirty, sd_mask_mode, sd_paint
 static int16_t sd_cell[SD_N][SD_ROWS][2 * SD_COLS];                    /* bloque de origen (fila * 20 + columna) o -1; columnas 0-3 a la izquierda (x -64..-1), 4-7 a la derecha (x 320..383) */
 static int sd_mode, sd_scr, sd_cc = 1, sd_cr = 6, sd_brush = -1, sd_lb, sd_mx = -1, sd_my = -1, sd_drawn_rw, sd_drawn_rh; static unsigned sd_rev = 1, sd_drawn_rev;
 #define SD_EW 448                                                       /* ancho del lienzo del editor (los laterales enteros) */
+/* regiones (F2): pixeles pegados en los laterales por encima de los bloques; cada uno guarda de que pixel de la imagen limpia sale (fila * 320 + columna) o -1. Se elige una region
+ * arrastrando, C la copia (sale flotando donde estaba y sigue al raton), clic / Espacio la pega (solo cae en los laterales), Ctrl+Z deshace */
+static int32_t sd_px[SD_N][200][128];                                   /* columnas 0-63: x -64..-1; 64-127: x 320..383 */
+static int32_t sd_clip[200 * SD_EW]; static int sd_clip_w, sd_clip_h;
+static int sd_rgn, sd_float, sd_fx, sd_fy, sd_gx, sd_gy, sd_sel, sd_sx0, sd_sy0, sd_sx1, sd_sy1, sd_drag, sd_rlb, sd_rrb, sd_rpx = -1, sd_rpy = -1;          /* sd_fx/fy: esquina de lo flotante en el lienzo; sd_gx/gy: donde se cogio */
+#define SD_UNDO 16
+static int32_t sd_undo_px[SD_UNDO][200][128]; static int sd_undo_scr[SD_UNDO], sd_undo_n;
 static const char *sd_path(void) { static char p[900]; if (getenv("GODS_SIDEFILE")) return getenv("GODS_SIDEFILE"); snprintf(p, sizeof p, "%s/laterales.txt", app_dir()); return p; }          /* GODS_SIDEFILE: otro fichero (pruebas) */
 static void sd_load(void)
 {
@@ -982,10 +989,13 @@ static void sd_load(void)
             for (int i = 0; i < 16; i++) { int b = 15 - i; sd_bmp[s][y][g * 16 + i] = (uint8_t)(((w[0] >> b) & 1) | (((w[1] >> b) & 1) << 1) | (((w[2] >> b) & 1) << 2) | (((w[3] >> b) & 1) << 3)); }
         }
     }
-    memset(sd_cell, 0xFF, sizeof sd_cell);
+    memset(sd_cell, 0xFF, sizeof sd_cell); memset(sd_px, 0xFF, sizeof sd_px);
     FILE *f = fopen(sd_path(), "r");
-    if (f) { char ln[200], k[40]; int r, x, b;                                    /* pantalla fila x(en bloques: -4..-1 y 20..23) bloque */
-        while (fgets(ln, sizeof ln, f)) if (sscanf(ln, "%39s %d %d %d", k, &r, &x, &b) == 4) for (int s = 0; s < SD_N; s++) if (!strcmp(k, sd_key[s]) && r >= 0 && r < SD_ROWS && b >= 0 && b < 260) {
+    if (f) { char ln[200], k[40]; int r, x, b, len, sx, sy;                       /* pantalla fila x(en bloques: -4..-1 y 20..23) bloque */
+        while (fgets(ln, sizeof ln, f)) if (!strncmp(ln, "px ", 3)) {           /* px pantalla fila x(pixeles: -64..-1 y 320..383) largo x_origen fila_origen */
+            if (sscanf(ln + 3, "%39s %d %d %d %d %d", k, &r, &x, &len, &sx, &sy) == 6) for (int s = 0; s < SD_N; s++) if (!strcmp(k, sd_key[s]) && r >= 0 && r < 200 && sy >= 0 && sy < 200)
+                for (int i = 0; i < len; i++) { int X = x + i, p = X >= -64 && X < 0 ? X + 64 : X >= 320 && X < 384 ? 64 + X - 320 : -1; if (p >= 0 && sx + i >= 0 && sx + i < 320) sd_px[s][r][p] = sy * 320 + sx + i; }
+        } else if (sscanf(ln, "%39s %d %d %d", k, &r, &x, &b) == 4) for (int s = 0; s < SD_N; s++) if (!strcmp(k, sd_key[s]) && r >= 0 && r < SD_ROWS && b >= 0 && b < 260) {
             int c = x >= -4 && x <= -1 ? x + 4 : x >= 20 && x <= 23 ? x - 16 : -1; if (c >= 0) sd_cell[s][r][c] = (int16_t)b; }
         fclose(f); }
     { int any = 0; for (int r = 0; r < SD_ROWS; r++) for (int c = 0; c < 2 * SD_COLS; c++) any |= sd_cell[SD_HERO][r][c] >= 0;
@@ -997,6 +1007,11 @@ static void sd_save(void)
     FILE *f = fopen(sd_path(), "w"); if (!f) { toast(tr("side.error")); return; }
     fprintf(f, "# laterales de las pantallas fijas (editor F3): pantalla fila columna(-4..-1 izquierda, 20..23 derecha, en bloques de 16 px) bloque(fila * 20 + columna de la imagen)\n");
     for (int s = 0; s < SD_N; s++) for (int r = 0; r < SD_ROWS; r++) for (int c = 0; c < 2 * SD_COLS; c++) if (sd_cell[s][r][c] >= 0) fprintf(f, "%s %d %d %d\n", sd_key[s], r, c < 4 ? c - 4 : c + 16, sd_cell[s][r][c]);
+    for (int s = 0; s < SD_N; s++) for (int y = 0; y < 200; y++) for (int p = 0; p < 128;) {          /* pixeles pegados, en tramos seguidos */
+        int32_t v = sd_px[s][y][p]; if (v < 0) { p++; continue; }
+        int n = 1; while (p + n < 128 && p + n != 64 && sd_px[s][y][p + n] == v + n && (v + n) % 320 != 0) n++;
+        fprintf(f, "px %s %d %d %d %d %d\n", sd_key[s], y, p < 64 ? p - 64 : p - 64 + 320, n, v % 320, v / 320); p += n;
+    }
     fclose(f);
 }
 static void sd_decode(const uint8_t *src, uint8_t (*out)[320])           /* 32000 bytes planares (4 planos entrelazados por palabras) -> indices */
@@ -1101,6 +1116,16 @@ static int sd_detect(void)
     }
     return -1;
 }
+/* de que pixel de la imagen limpia sale el punto (X, y) del lienzo (X -64..383, 0..319 el centro): lo pegado, si no el bloque; -1 nada */
+static int32_t sd_src(int s, int X, int y)
+{
+    if (y < 0 || y >= 200 || X < -64 || X >= 384) return -1;
+    if (X >= 0 && X < 320) return y * 320 + X;
+    int p = X < 0 ? X + 64 : 64 + X - 320; if (sd_px[s][y][p] >= 0) return sd_px[s][y][p];
+    int k = X < 0 ? (X + 64) / 16 : 4 + (X - 320) / 16, cx = X < 0 ? -64 + 16 * k : 320 + 16 * (k - 4), b = sd_cell[s][y / 16][k];
+    if (b < 0) return -1;
+    int sy = (b / 20) * 16 + (y & 15), sx = (b % 20) * 16 + (X - cx); return sy < 200 ? sy * 320 + sx : -1;
+}
 /* lienzo de la pantalla s (CW de ancho: 427, o SD_EW en el editor, con la imagen limpia) a escala S en buf; colores de cada linea con su paleta del ultimo fotograma */
 static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
 {
@@ -1136,8 +1161,9 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
             int ix_ = x - x0, sk = 0; uint32_t c = 0xFF000000u;
             if (ix_ >= 0 && ix_ < 320) { c = edit ? col[ml[sd_bmp[s][y][ix_]]] : framebuf[y * SCR_W + ix_]; sk = s == SD_HERO && sd_sky[y][ix_] && (edit || (shown[ix_] & 15) == ml[sd_bmp[s][y][ix_]]); }          /* el cielo del centro: solo donde se ensena la imagen (no los textos) */
             else if (ix_ >= -64 && ix_ < 384) {
-                int k = ix_ < 0 ? (ix_ + 64) / 16 : 4 + (ix_ - 320) / 16, cx = ix_ < 0 ? -64 + 16 * k : 320 + 16 * (k - 4), b = sd_cell[s][y / 16][k];
-                if (b >= 0) { int sy = (b / 20) * 16 + (y & 15), sx = (b % 20) * 16 + (ix_ - cx); if (sy < 200) { c = col[ml[sd_bmp[s][sy][sx]]]; sk = s == SD_HERO && sd_sky[sy][sx]; } }
+                int32_t v = sd_src(s, ix_, y);
+                if (edit && sd_float) { int fx = ix_ + 64 - sd_fx, fy = y - sd_fy; if (fx >= 0 && fx < sd_clip_w && fy >= 0 && fy < sd_clip_h && sd_clip[fy * sd_clip_w + fx] >= 0) v = sd_clip[fy * sd_clip_w + fx]; }          /* lo que flota: como quedaria pegado */
+                if (v >= 0) { int sy = v / 320, sx = v % 320; c = col[ml[sd_bmp[s][sy][sx]]]; sk = s == SD_HERO && sd_sky[sy][sx]; }
             }
             if (sk && grad) c = gc;
             if (sk && tint) c = 0xFF000000u | (((c >> 1) & 0x7F7F7Fu) + 0x7F007Fu);           /* mascara en el editor: tenido de magenta */
@@ -1163,9 +1189,62 @@ static void sd_leave(void)
 {
     sd_mode = 0; video_show_cursor(0); sd_drawn_rev = 0; overlay_on = 1; menu_drawn_sig[0] = 0;
     if (sd_sky_dirty) sd_sky_save();
-    sd_mask_mode = 0; sd_paint = -1;
+    sd_mask_mode = 0; sd_paint = -1; sd_rgn = sd_float = sd_sel = sd_drag = 0;
     for (int i = 0; i < 2; i++) pad_fire_blocked[i] = 1;
     toast(tr("side.saved"));
+}
+/* regiones */
+static void sd_rgn_copy(void)
+{
+    if (!sd_sel) return;
+    int x0 = sd_sx0 < sd_sx1 ? sd_sx0 : sd_sx1, x1 = sd_sx0 ^ sd_sx1 ^ x0, y0 = sd_sy0 < sd_sy1 ? sd_sy0 : sd_sy1, y1 = sd_sy0 ^ sd_sy1 ^ y0;
+    sd_clip_w = x1 - x0 + 1; sd_clip_h = y1 - y0 + 1;
+    for (int y = 0; y < sd_clip_h; y++) for (int x = 0; x < sd_clip_w; x++) sd_clip[y * sd_clip_w + x] = sd_src(sd_scr, x0 + x - 64, y0 + y);
+    sd_float = 1; sd_fx = x0; sd_fy = y0; sd_gx = sd_rpx >= 0 ? sd_rpx - x0 : 0; sd_gy = sd_rpy >= 0 ? sd_rpy - y0 : 0; sd_rev++;
+}
+static void sd_undo_push(void)
+{
+    if (sd_undo_n == SD_UNDO) { memmove(sd_undo_px[0], sd_undo_px[1], sizeof sd_undo_px[0] * (SD_UNDO - 1)); memmove(sd_undo_scr, sd_undo_scr + 1, sizeof sd_undo_scr[0] * (SD_UNDO - 1)); sd_undo_n--; }
+    memcpy(sd_undo_px[sd_undo_n], sd_px[sd_scr], sizeof sd_px[0]); sd_undo_scr[sd_undo_n++] = sd_scr;
+}
+static void sd_undo_pop(void)
+{
+    if (sd_undo_n <= 0 || sd_undo_scr[sd_undo_n - 1] != sd_scr) return;
+    memcpy(sd_px[sd_scr], sd_undo_px[--sd_undo_n], sizeof sd_px[0]); sd_rev++; sd_save();
+}
+static void sd_rgn_paste(void)                                          /* solo cae en los laterales */
+{
+    if (!sd_float) return;
+    sd_undo_push();
+    for (int y = 0; y < sd_clip_h; y++) for (int x = 0; x < sd_clip_w; x++) {
+        int32_t v = sd_clip[y * sd_clip_w + x]; int X = sd_fx + x - 64, Y = sd_fy + y;
+        if (v < 0 || Y < 0 || Y >= 200) continue;
+        int p = X >= -64 && X < 0 ? X + 64 : X >= 320 && X < 384 ? 64 + X - 320 : -1; if (p >= 0) sd_px[sd_scr][Y][p] = v;
+    }
+    sd_rev++; sd_save();
+}
+static void sd_rgn_clear(void)                                          /* quita lo pegado en la region elegida (vuelven los bloques) */
+{
+    if (!sd_sel) return;
+    sd_undo_push();
+    int x0 = sd_sx0 < sd_sx1 ? sd_sx0 : sd_sx1, x1 = sd_sx0 ^ sd_sx1 ^ x0, y0 = sd_sy0 < sd_sy1 ? sd_sy0 : sd_sy1, y1 = sd_sy0 ^ sd_sy1 ^ y0;
+    for (int Y = y0; Y <= y1; Y++) for (int cx = x0; cx <= x1; cx++) { int X = cx - 64, p = X >= -64 && X < 0 ? X + 64 : X >= 320 && X < 384 ? 64 + X - 320 : -1; if (p >= 0) sd_px[sd_scr][Y][p] = -1; }
+    sd_rev++; sd_save();
+}
+static void sd_rgn_toggle(void) { sd_rgn = !sd_rgn; sd_mask_mode = 0; sd_paint = -1; sd_float = sd_drag = 0; sd_rev++; }
+static void key_in_rgn(const VEvent *ev)
+{
+    int vk = ev->vk, jb = kbd_joy_bit(vk), ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+    if (ev->rep && !(jb & MARK_DIRS)) return;
+    if (vk == 'Z' && ctrl) { sd_undo_pop(); return; }
+    if (vk == 'C') { sd_rgn_copy(); return; }
+    if (vk == 'V' && sd_clip_w > 0) { sd_float = 1; if (sd_rpx >= 0) { sd_fx = sd_rpx - sd_gx; sd_fy = sd_rpy - sd_gy; } sd_rev++; return; }
+    if (vk == VK_DELETE || vk == VK_BACK) { sd_rgn_clear(); return; }
+    if (vk == VK_SPACE || vk == VK_RETURN) { sd_rgn_paste(); return; }
+    if (sd_float && (jb & MARK_DIRS)) {                                 /* mover lo flotante un pixel (y lo que se cogio, para que el raton no lo devuelva) */
+        int dx = (jb & J_RIGHT) ? 1 : (jb & J_LEFT) ? -1 : 0, dy = (jb & J_DOWN) ? 1 : (jb & J_UP) ? -1 : 0;
+        sd_fx += dx; sd_fy += dy; sd_gx -= dx; sd_gy -= dy; sd_rev++;
+    }
 }
 static void sd_move(int dc, int dr) { int c = sd_cc + dc, r = sd_cr + dr; if (c < 0) c = 0; if (c > SD_EW / 16 - 1) c = SD_EW / 16 - 1; if (r < 0) r = 0; if (r > SD_ROWS - 1) r = SD_ROWS - 1; if (c != sd_cc || r != sd_cr) { sd_cc = c; sd_cr = r; sd_rev++; } }
 static void sd_action(int clear)                                       /* en el centro: coger el bloque; en un lateral: ponerlo (o quitarlo si ya estaba, o con clear) */
@@ -1180,7 +1259,10 @@ static void key_in_side(const VEvent *ev)
     int vk = ev->vk, jb = kbd_joy_bit(vk);
     if (!ev->down) return;
     if (vk == VK_F11) { fullscreen = !fullscreen; video_set_fullscreen(fullscreen); return; }
+    if (vk == VK_ESCAPE && sd_rgn && sd_float) { sd_float = 0; sd_rev++; return; }
     if (vk == VK_ESCAPE || (!ev->rep && vk == VK_F3)) { sd_leave(); return; }
+    if (!ev->rep && vk == VK_F2) { sd_rgn_toggle(); return; }
+    if (sd_rgn) { key_in_rgn(ev); return; }
     if (sd_scr == SD_HERO && !ev->rep) {
         if (vk == 'M') { sd_mask_mode = !sd_mask_mode; sd_rev++; return; }
         if (vk == 'G') { opt_hero_grad = !opt_hero_grad; save_options(); sd_rev++; return; }
@@ -1201,6 +1283,25 @@ static int sd_win_to_cell(int mx, int my, int *c, int *r)
 static void sd_update(const PadRead *pr, int npads, double now)
 {
     int mx = -1, my = -1, lb = 0;
+    if (sd_rgn) {                                                       /* regiones: arrastrar elige; con algo flotando, sigue al raton, clic pega, clic derecho lo suelta */
+        int ok = video_mouse(&mx, &my, &lb), rb = ok && (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0, rx, ry, rw, rh; video_rect(&rx, &ry, &rw, &rh);
+        int px = -1, py = -1;
+        if (ok && rw > 0 && rh > 0 && mx >= rx && my >= ry && mx < rx + rw && my < ry + rh) { px = (int)((mx - rx) * (double)SD_EW / rw); py = (int)((my - ry) * 200.0 / rh); if (px > SD_EW - 1) px = SD_EW - 1; if (py > 199) py = 199; }
+        int moved = px >= 0 && (px != sd_rpx || py != sd_rpy);
+        if (px >= 0) { sd_rpx = px; sd_rpy = py; }
+        if (moved) sd_rev++;                                            /* las coordenadas del cursor en el texto de arriba */
+        if (sd_float) {
+            if (moved) { sd_fx = px - sd_gx; sd_fy = py - sd_gy; sd_rev++; }
+            if (lb && !sd_rlb && px >= 0) sd_rgn_paste();
+            if (rb && !sd_rrb) { sd_float = 0; sd_rev++; }
+        } else {
+            if (lb && !sd_rlb && px >= 0) { sd_drag = 1; sd_sel = 1; sd_sx0 = sd_sx1 = px; sd_sy0 = sd_sy1 = py; sd_rev++; }
+            else if (lb && sd_drag && moved) { sd_sx1 = px; sd_sy1 = py; sd_rev++; }
+            if (!lb) sd_drag = 0;
+            if (rb && !sd_rrb && sd_sel) { sd_sel = 0; sd_rev++; }
+        }
+        sd_rlb = lb; sd_rrb = rb; sd_lb = lb; return;
+    }
     if (npads > 0) {
         static int held; static double next_t; int d = pr[0].st & MARK_DIRS;
         int dc = (d & J_RIGHT) ? 1 : (d & J_LEFT) ? -1 : 0, dr = (d & J_DOWN) ? 1 : (d & J_UP) ? -1 : 0;
@@ -1238,12 +1339,22 @@ static void sd_draw_overlay(void)
     x0 = (int)floor(64.0 * rw / SD_EW); mark_box(out, rw, rh, x0 - 1, 0, x0 + 1, rh, 1, ln_e, ln_e);                       /* bordes de la imagen original */
     x0 = (int)floor(384.0 * rw / SD_EW); mark_box(out, rw, rh, x0 - 1, 0, x0 + 1, rh, 1, ln_e, ln_e);
     { int a = (int)floor((64 - 53.5) * rw / SD_EW), b = (int)floor((384 + 53.5) * rw / SD_EW); mark_box(out, rw, rh, a, 0, a + 1, rh, 1, ln_e, ln_e); mark_box(out, rw, rh, b, 0, b + 1, rh, 1, ln_e, ln_e); }   /* lo que se ve en 16:9 */
+#define SD_PRECT(a, b, c, d, X0, Y0, X1, Y1) do { X0 = (int)floor((a) * (double)rw / SD_EW); X1 = (int)ceil(((c) + 1) * (double)rw / SD_EW); Y0 = (int)floor((b) * (double)rh / 200); Y1 = (int)ceil(((d) + 1) * (double)rh / 200); } while (0)
+    char t[240];
+    if (sd_rgn) {
+        int w = 0, h = 0;
+        if (sd_sel) { int a = sd_sx0 < sd_sx1 ? sd_sx0 : sd_sx1, c = sd_sx0 ^ sd_sx1 ^ a, b = sd_sy0 < sd_sy1 ? sd_sy0 : sd_sy1, d = sd_sy0 ^ sd_sy1 ^ b; w = c - a + 1; h = d - b + 1; SD_PRECT(a, b, c, d, x0, y0, x1, y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw, cy_f, cy_e); }
+        if (sd_float) { SD_PRECT(sd_fx, sd_fy, sd_fx + sd_clip_w - 1, sd_fy + sd_clip_h - 1, x0, y0, x1, y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw, none, yel_e); }
+        snprintf(t, sizeof t, "%s: %s   %s   %d x %d", tr("side.title"), tr(sd_scr == SD_HERO ? "side.hero" : sd_scr ? "side.shop" : "side.stones"), tr("side.region"), sd_float ? sd_clip_w : w, sd_float ? sd_clip_h : h);
+        if (sd_rpx >= 0) { size_t l = strlen(t); snprintf(t + l, sizeof t - l, "   [%d, %d]", sd_rpx - 64, sd_rpy); }
+    } else {
     if (sd_brush >= 0) { SD_RECT(sd_brush % 20 + 4, sd_brush / 20, x0, y0, x1, y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw, cy_f, cy_e); }
     SD_RECT(sd_cc, sd_cr, x0, y0, x1, y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw + 1, yel_f, yel_e);
-    (void)none;
-    char t[240]; snprintf(t, sizeof t, "%s: %s   [%d, %d]   %s %d", tr("side.title"), tr(sd_scr == SD_HERO ? "side.hero" : sd_scr ? "side.shop" : "side.stones"), sd_cc - 4, sd_cr, tr("side.block"), sd_brush);
-    if (sd_scr == SD_HERO) { size_t l = strlen(t); snprintf(t + l, sizeof t - l, "   %s%s: %s", sd_mask_mode ? tr("side.mask") : "", tr("side.gradient"), opt_hero_grad ? "ON" : "OFF"); }
-    uint8_t *top = toast_render(t, rw, rh); toast_bottom = 1; uint8_t *bot = toast_render(tr(sd_scr != SD_HERO ? "side.help" : sd_mask_mode ? "side.help_mask" : "side.help_hero"), rw, rh); toast_bottom = 0;
+    snprintf(t, sizeof t, "%s: %s   [%d, %d]   %s %d", tr("side.title"), tr(sd_scr == SD_HERO ? "side.hero" : sd_scr ? "side.shop" : "side.stones"), sd_cc - 4, sd_cr, tr("side.block"), sd_brush);
+    }
+#undef SD_PRECT
+    if (sd_scr == SD_HERO && !sd_rgn) { size_t l = strlen(t); snprintf(t + l, sizeof t - l, "   %s%s: %s", sd_mask_mode ? tr("side.mask") : "", tr("side.gradient"), opt_hero_grad ? "ON" : "OFF"); }
+    uint8_t *top = toast_render(t, rw, rh); toast_bottom = 1; uint8_t *bot = toast_render(tr(sd_rgn ? "side.help_region" : sd_scr != SD_HERO ? "side.help" : sd_mask_mode ? "side.help_mask" : "side.help_hero"), rw, rh); toast_bottom = 0;
     for (size_t i = 0; i < (size_t)rw * rh; i++) { const uint8_t *s = top[i * 4 + 3] ? top + i * 4 : bot[i * 4 + 3] ? bot + i * 4 : NULL; if (s) memcpy(out + i * 4, s, 4); }
     video_overlay(out, rw, rh); overlay_on = 1; free(top); free(bot); free(out);
 #undef SD_RECT
@@ -1258,6 +1369,7 @@ static void key_in_game(const VEvent *ev)
     if (down && !ev->rep && vk == VK_F6) skin_cycle();
     if (down && !ev->rep && kbd_action(vk) == KA_MARK) { mark_toggle_mode(); return; }
     if (down && !ev->rep && vk == VK_F3) { sd_enter(); return; }
+    if (down && !ev->rep && vk == VK_F2) { sd_enter(); if (sd_mode) sd_rgn_toggle(); return; }          /* el editor de laterales directamente en regiones */
     if (down && !ev->rep) { int ka = kbd_action(vk); if (ka == KA_WIDE || ka == KA_ZOOMIN || ka == KA_ZOOMOUT) { wide_action(ka == KA_WIDE ? 0 : ka == KA_ZOOMIN ? 1 : 2); return; } }
     if (down && !ev->rep && vk == VK_F8) { scene_smooth_vert = !scene_smooth_vert; char t[160]; snprintf(t, sizeof t, "%s: %s", tr("menu.smooth_vertical"), scene_smooth_vert ? "ON" : "OFF"); toast(t); save_options(); }
     if (down && !ev->rep && vk == VK_F5) { int r = do_save(); char t[96]; snprintf(t, sizeof t, "%s %d", tr(r == 0 ? "msg.state_saved" : r == -1 ? "msg.state_notengine" : "msg.state_error"), state_slot + 1); toast(t); }
