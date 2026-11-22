@@ -439,6 +439,7 @@ int machine_fade_tick(double dt)
 int machine_fade_block(void) { return fd_slow() && (xf_on || (fd_act && fd_fin_get() && fd_a < 1.0)); }
 /* indices de una linea del ultimo fotograma (para el rotulo inferior, que el juego mueve en cada VBL) */
 const uint8_t *machine_line_indices(int y) { return line_idx[y]; }
+const uint8_t *machine_shown_indices(int y) { return hold_on ? hold_idx[y] : fd_act && fo_on && fd_slow() ? fo_idx[y] : line_idx[y]; }          /* indices de lo que se ensena de verdad (como en resolve: imagen retenida, fundido a negro de la anterior) */
 uint32_t machine_display_base(void) { return vid.latched; }                       /* pagina que se ve (base del video del fotograma) */
 /* convierte una imagen de indices (200 x 320) con las paletas por linea del ultimo fotograma */
 void machine_resolve_indexed(const uint8_t *idx, int S, uint32_t *out) { resolve(idx, S, out); }
