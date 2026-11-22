@@ -37,9 +37,17 @@ typedef char GLchar_;
 #define GL_ARRAY_BUFFER    0x8892
 #define GL_STATIC_DRAW     0x88E4
 #define GL_TEXTURE0        0x84C0
+#define GL_FRAMEBUFFER     0x8D40
+#define GL_COLOR_ATTACHMENT0 0x8CE0
+#define GL_FRAMEBUFFER_COMPLETE 0x8CD5
 #define GLFN(ret, name, args)                                                                                          \
     typedef ret(APIENTRY *PFN_##name) args;                                                                            \
     static PFN_##name p_##name
+GLFN(void, glGenFramebuffers, (GLsizei, GLuint *));
+GLFN(void, glBindFramebuffer, (GLenum, GLuint));
+GLFN(void, glFramebufferTexture2D, (GLenum, GLenum, GLenum, GLuint, GLint));
+GLFN(GLenum, glCheckFramebufferStatus, (GLenum));
+GLFN(void, glUniform1fv, (GLint, GLsizei, const GLfloat *));
 GLFN(GLuint, glCreateShader, (GLenum));
 GLFN(void, glShaderSource, (GLuint, GLsizei, const GLchar_ **, const GLint *));
 GLFN(void, glCompileShader, (GLuint));
@@ -221,19 +229,8 @@ static const char *COMMON_SRC =
     "\n"
     "vec3 fetch(vec2 c) {\n"
     "    if (smooth_mode == 0) return texture(tex, (floor(c * texSize) + 0.5) / texSize).rgb;\n"
-    /* 2 = muy suave: desenfoque gaussiano de 0,55 pixeles del juego (Suave a 1x da 0,41), igual con cualquier precision: 4 x 4 lecturas bilineales cuya separacion
-     * descuenta lo que ya desenfoca la bilineal de un texel (srcSize / texSize pixeles del juego; varianza de la bilineal = texel^2 / 6, de los pesos 1 3 3 1 = 0,75 sep^2) */
-    "    if (smooth_mode == 2) {\n"
-    "        vec2 tx = srcSize / texSize;\n"
-    "        vec2 st = sqrt(max(vec2(0.3025) - tx * tx / 6.0, vec2(0.0)) / 0.75) / srcSize;\n"
-    "        const float w[4] = float[4](0.125, 0.375, 0.375, 0.125);\n"
-    "        vec3 a = vec3(0.0);\n"
-    "        for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) a += w[i] * w[j] * texture(tex, c + vec2(float(i) - 1.5, float(j) - 1.5) * st).rgb;\n"
-    "        return a;\n"
-    "    }\n"
-    "    return texture(tex, c).rgb;\n"
+    "    return texture(tex, c).rgb;\n"   /* 1 suave; 2 muy suave: la imagen ya viene desenfocada (blur_pass, en video_draw) y se lee igual que con suave */
     "}\n"
-    "vec3 fetchb(vec2 c) { return smooth_mode == 2 ? texture(tex, c).rgb : fetch(c); }\n"   /* el resplandor (ya desenfocado) con una sola lectura */
     "vec2 curve(vec2 c, float k) {\n"
     "    c = c * 2.0 - 1.0; vec2 o = abs(c.yx) * k * 0.25; c = c + c * o * o * 2.0; return c * 0.5 + 0.5;\n"
     "}\n";
@@ -252,7 +249,7 @@ static const char *FRAG_CRT =
     "    vec3 c = fetch(q);\n"
     "    if (p_bloom > 0.0) {\n"
     "        vec2 o = 1.5 / srcSize;\n"
-    "        vec3 b = (fetchb(q + vec2(o.x, 0.0)) + fetchb(q - vec2(o.x, 0.0)) + fetchb(q + vec2(0.0, o.y)) + fetchb(q - "
+    "        vec3 b = (fetch(q + vec2(o.x, 0.0)) + fetch(q - vec2(o.x, 0.0)) + fetch(q + vec2(0.0, o.y)) + fetch(q - "
     "vec2(0.0, o.y))) * 0.25;\n"
     "        c = mix(c, max(c, b), p_bloom * 0.6) + b * p_bloom * 0.15;\n"
     "    }\n"
@@ -319,6 +316,8 @@ static GLuint make_program(const char *vs, const char *fs) {
     return p;
 }
 static GLuint prog_builtin[3], prog_ov, prog_ext;
+static GLuint prog_blur, fbo_blur, tex_blur;                                      /* filtro muy suave (blur_pass) */
+static int blur_w, blur_h, blur_bad;
 static char prog_ext_name[64];
 static float ext_par[64];
 static char ext_par_name[64][48];
@@ -565,6 +564,11 @@ static int open_gl(int w, int h, int sw, int sh, const char *shaders_dir) {
     LOADGL(glDeleteShader);
     LOADGL(glGenVertexArrays);
     LOADGL(glBindVertexArray);
+    LOADGL(glGenFramebuffers);
+    LOADGL(glBindFramebuffer);
+    LOADGL(glFramebufferTexture2D);
+    LOADGL(glCheckFramebufferStatus);
+    LOADGL(glUniform1fv);
     p_swapint = (PFN_swapint)wglGetProcAddress("wglSwapIntervalEXT");
     /* With swap interval 1 the driver waits for the VBL SPINNING (one core at 100 %). Interval 0 is preferred, waiting
        for the DWM composition (DwmFlush, blocks without using CPU); DOW_VSYNC=1 goes back to the classic vsync. */
@@ -773,6 +777,8 @@ void video_close(void) {
     prog_ov = 0;
     prog_ext = 0;
     prog_ext_name[0] = 0;
+    prog_blur = fbo_blur = tex_blur = 0;
+    blur_w = blur_h = blur_bad = 0;
     if (soft_mode) {
         soft_mode = 0;
         free(soft_src);
@@ -1068,6 +1074,93 @@ static void draw_overlay(void) {
     glDisable(GL_BLEND);
 }
 
+/* Filtro "muy suave" (vcfg.filter 2): antes del shader (integrado o externo) la imagen de origen se desenfoca en la GPU con una gaussiana que, sumada a la bilineal con
+ * que el shader la lee, da 0,55 pixeles del juego (Suave a 1x da ~0,41: la bilineal de un texel es texel^2 / 6 de varianza); con la imagen a 1x, a 3x o la del 16:9
+ * el resultado es el mismo. Mismo tamano que el origen; la salida pixel a pixel (gl_FragCoord), sin coordenadas de textura (el cuadrilatero va invertido en v). */
+static const char *BLUR_SRC =
+    "#version 330\n"
+    "uniform sampler2D src; uniform float kx[9]; uniform float ky[9]; uniform int rx; uniform int ry;\n"
+    "in vec2 uv; out vec4 fragColor;\n"
+    "void main() {\n"
+    "    ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(src, 0) - 1; vec3 a = vec3(0.0);\n"
+    "    for (int j = -ry; j <= ry; j++) for (int i = -rx; i <= rx; i++)\n"
+    "        a += kx[i + 4] * ky[j + 4] * texelFetch(src, clamp(p + ivec2(i, j), ivec2(0), m), 0).rgb;\n"
+    "    fragColor = vec4(a, 1.0);\n"
+    "}\n";
+/* nucleo de 1 dimension (9 pesos, centro en 4) con varianza v (en texels^2): pequena = 3 pesos a, 1 - 2a, a; si no, gaussiana muestreada */
+static int blur_kernel(double v, float *k) {
+    for (int i = 0; i < 9; i++)
+        k[i] = 0;
+    if (v <= 0.001) {
+        k[4] = 1;
+        return 0;
+    }
+    if (v < 0.5) {
+        k[3] = k[5] = (float)(v / 2);
+        k[4] = (float)(1 - v);
+        return 1;
+    }
+    int r = (int)ceil(2.5 * sqrt(v));
+    if (r > 4)
+        r = 4;
+    double s = 0;
+    for (int i = -r; i <= r; i++)
+        s += exp(-(double)(i * i) / (2 * v));
+    for (int i = -r; i <= r; i++)
+        k[i + 4] = (float)(exp(-(double)(i * i) / (2 * v)) / s);
+    return r;
+}
+/* devuelve la textura desenfocada (0 si no se puede: se usa el origen tal cual) */
+static GLuint blur_pass(GLuint src, int sw, int sh) {
+    if (blur_bad || sw < 1 || sh < 1 || !p_glGenFramebuffers || !p_glUniform1fv)
+        return 0;
+    if (!prog_blur) {
+        prog_blur = make_program(VERT_SRC, BLUR_SRC);
+        if (!prog_blur) {
+            blur_bad = 1;
+            return 0;
+        }
+        p_glGenFramebuffers(1, &fbo_blur);
+        glGenTextures(1, &tex_blur);
+        glBindTexture(GL_TEXTURE_2D, tex_blur);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        blur_w = blur_h = 0;
+    }
+    if (blur_w != sw || blur_h != sh) {
+        glBindTexture(GL_TEXTURE_2D, tex_blur);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, sw, sh, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
+        p_glBindFramebuffer(GL_FRAMEBUFFER, fbo_blur);
+        p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex_blur, 0);
+        if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            blur_bad = 1;
+            return 0;
+        }
+        blur_w = sw;
+        blur_h = sh;
+    }
+    /* tamano de un texel en pixeles del juego, por eje */
+    double tx = (double)vid_lw / sw, ty = (double)(vid_lh + 8) / sh;
+    float kx[9], ky[9];
+    int rx = blur_kernel(0.3025 / (tx * tx) - 1.0 / 6.0, kx), ry = blur_kernel(0.3025 / (ty * ty) - 1.0 / 6.0, ky);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, fbo_blur);
+    glViewport(0, 0, sw, sh);
+    p_glUseProgram(prog_blur);
+    p_glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, src);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);          /* sin esto la textura de 4:3 (filtro por defecto con mipmaps, que no tiene) esta incompleta y se lee negra */
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    u1i(prog_blur, "src", 0);
+    p_glUniform1fv(p_glGetUniformLocation(prog_blur, "kx"), 9, kx);
+    p_glUniform1fv(p_glGetUniformLocation(prog_blur, "ky"), 9, ky);
+    u1i(prog_blur, "rx", rx);
+    u1i(prog_blur, "ry", ry);
+    draw_quad_builtin(prog_blur);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    return tex_blur;
+}
+
 /* Draws one frame: clears the window, picks the shader (external, or built-in by preset) and sets its uniforms, draws
  * the game image in its rectangle and then the menu, takes the screenshot if one was requested, swaps buffers and
  * waits for the screen. The uniforms follow the RetroArch convention (OutputSize, TextureSize, InputSize...). */
@@ -1083,6 +1176,12 @@ void video_draw(void) {
         SwapBuffers(hdc);
         return;
     }
+    GLuint src = ext_tex ? ext_tex : tex_main;
+    if (vcfg.filter == 2 && !getenv("GODS_NOBLUR")) {
+        GLuint b = blur_pass(src, ext_tex ? ext_w : texture_w, ext_tex ? ext_h : texture_h);
+        if (b)
+            src = b;
+    }
     glViewport(0, 0, ww, wh);
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -1090,7 +1189,7 @@ void video_draw(void) {
     video_rect(&x, &y, &w, &h);
     glViewport(x, y, w, h);
     p_glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, ext_tex ? ext_tex : tex_main);
+    glBindTexture(GL_TEXTURE_2D, src);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, vcfg.filter == 0 ? GL_NEAREST : GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, vcfg.filter == 0 ? GL_NEAREST : GL_LINEAR);
     /* test: pretend the picture is that tall (checks the resolution-independent phosphor mask) */
