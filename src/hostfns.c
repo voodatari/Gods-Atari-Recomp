@@ -253,7 +253,7 @@ int host_hit_skip(uint32_t d0, uint32_t d1)          /* $D736 (opcion host_shots
     return 0;
 }
 int host_smooth_turn;                                              /* opcion: los enemigos que andan se dan la vuelta sin la pausa extra (ver gen/wide_patch.py, TURN) */
-void host_enemy_turn(uint32_t a5, int nd) { if (host_smooth_turn && rd16(a5 + 10) != (uint16_t)nd) wr16(a5 + 6, 0); }
+void host_enemy_turn(uint32_t a5, int nd) { if (getenv("GODS_TURNLOG")) fprintf(stderr, "[f%llu] giro a5=%06X sentido %d->%d contador %d suave=%d%c", (unsigned long long)frame_count, a5, rd16(a5 + 10), nd, (int16_t)rd16(a5 + 6), host_smooth_turn, 10); if (host_smooth_turn && rd16(a5 + 10) != (uint16_t)nd) wr16(a5 + 6, 0); }
 int host_force_raster, host_after_score;                 /* host_after_score: acaba de terminar la pantalla de puntuacion y el juego aun no ha vuelto al bucle (el presentador mantiene la ultima imagen) */                                  /* opcion: raster de colores siempre activo en los mapas que lo tienen ($36A > 0), sin esperar a la casilla "raster si" */
 int host_wide_req, host_wide_mode = 2, host_wide_zoomed, host_score_screen;
 /* Pantalla del codigo de nivel entre mundos ($1396C: LEVEL n PASSWORD, el codigo y FIRE TO CONTINUE sobre el nivel, con el bucle parado y $3AE = 0; ganchos en $1398A y $13AC4, gen/wide_patch.py).
