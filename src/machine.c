@@ -1054,6 +1054,10 @@ void machine_run_frame(void)
     { static int fl = -1; if (fl < 0) fl = getenv("GODS_FRLOG") != NULL; if (fl) { int nz[3] = { 0, 0, 0 }; for (int y = 0; y < 192; y++) for (int x = 0; x < 320; x += 4) if (line_idx[y][x]) nz[y / 64]++; fprintf(stderr, "[f%llu] base=%06X pal1=%03X pal8=%03X tercios %d %d %d%c", (unsigned long long)frame_count, vid.latched, line_pal[100][1], line_pal[100][8], nz[0], nz[1], nz[2], 10); } }          /* prueba: cada fotograma, pagina, paleta y pixeles no nulos por tercio */
     { static int pl = -1; static uint16_t lp[16]; if (pl < 0) pl = getenv("GODS_PALLOG") != NULL; if (pl && memcmp(lp, line_pal[100], sizeof lp)) { memcpy(lp, line_pal[100], sizeof lp); fprintf(stderr, "[f%llu] base=%06X pal", (unsigned long long)frame_count, vid_base()); for (int i = 0; i < 16; i++) fprintf(stderr, " %03X", lp[i] & 0xFFF); fprintf(stderr, "%c", 10); } }          /* prueba: paleta de la linea 100 cuando cambia */
     { static int vf = -1; if (vf < 0) vf = getenv("GODS_VIDFR") != NULL; if (vf && frame_count < 400) { int nz = 0; for (int i = 0; i < SCR_W * SCR_H; i++) if (framebuf[i] & 0xFFFFFFu) nz++; fprintf(stderr, "[f%llu] base=%06X pal=%03X %03X %03X %03X visibles=%d en_negro=%d%c", (unsigned long long)frame_count, vid_base(), vid.pal[0], vid.pal[1], vid.pal[2], vid.pal[15], nz, host_blank_video(0), 10); } }
+#if defined(NATIVE) && defined(FNTRACE)
+    { extern uint32_t fn_ring[64]; extern int fn_ri; static long fa = -2, fb; if (fa == -2) { const char *e = getenv("GODS_FNRING"); fa = -1; if (e) sscanf(e, "%ld:%ld", &fa, &fb); }          /* prueba: ultimas rutinas de cada fotograma entre fa y fb */
+      if (fa >= 0 && (long)frame_count >= fa && (long)frame_count <= fb) { fprintf(stderr, "[f%llu] rutinas:", (unsigned long long)frame_count); for (int i = 1; i <= 16; i++) fprintf(stderr, " %06X", fn_ring[(fn_ri - i) & 63]); fprintf(stderr, "%c", 10); } }
+#endif
     frame_count++;
 }
 
