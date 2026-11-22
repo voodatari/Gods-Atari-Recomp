@@ -32,7 +32,8 @@ struct AudioOut {
     double lastL, lastR; /* last sample sent to the device (anti-click: a gap decays from it to 0 instead of jumping) */
     int fadein;          /* samples of fade-in left after a gap */
     int16_t *tail;       /* sound mixed in at the device's pace, whatever the emulation does (the fade-out of the Amiga music) */
-    int tail_n, tail_pos, tail_wait;
+    int tail_n, tail_pos;
+    unsigned long long consumed, tail_at; /* bytes taken out of the ring since the start (played or trimmed) and where the tail starts in that count */
 #ifdef _WIN32
     CRITICAL_SECTION cs;
     HWAVEOUT hwo;
@@ -59,6 +60,7 @@ static void ring_drop(AudioOut *a, size_t n) {
         n = a->len;
     a->head = (a->head + n) % RING_BYTES;
     a->len -= n;
+    a->consumed += n;
 }
 /* Copies the oldest n bytes out of the buffer (without removing them). */
 static void ring_read(AudioOut *a, uint8_t *dst, size_t n) {
@@ -132,6 +134,7 @@ static void fill(AudioOut *a, int16_t *dst, int frames) {
 #ifdef _WIN32
     EnterCriticalSection(&a->cs);
 #endif
+    unsigned long long cread = a->consumed;                                    /* position in the stream of the first sample of this chunk */
     size_t target = bytes_for(a, a->target_ms);
     if (!a->started) {
         if (a->len >= target) {
@@ -143,6 +146,7 @@ static void fill(AudioOut *a, int16_t *dst, int frames) {
         }
     }
     if (a->len < need) {
+        cread = a->consumed;
         size_t n = a->len;
         ring_read(a, out, n);
         memset(out + n, 0, need - n);
@@ -177,6 +181,7 @@ static void fill(AudioOut *a, int16_t *dst, int frames) {
             double e = err_ms - (err_ms > 0 ? 30.0 : -30.0);
             ratio = 1.0 + fmax(-0.004, fmin(0.004, e / 20000.0));
         }
+        cread = a->consumed;                                                   /* after a trim */
         size_t take = ratio != 1.0 ? (size_t)((long)(need / 4 * ratio)) * 4 : need;
         if (take > (a->len & ~(size_t)3))
             take = a->len & ~(size_t)3;
@@ -208,9 +213,9 @@ static void fill(AudioOut *a, int16_t *dst, int frames) {
     }
     a->lastL = dst[2 * frames - 2]; a->lastR = dst[2 * frames - 1];
 done:
-    if (a->tail) {                                                             /* the tail starts where the audio queued when it was given ends, and goes on even if the emulation stops */
-        for (int i = 0; i < frames && a->tail_pos < a->tail_n; i++) {
-            if (a->tail_wait > 0) { a->tail_wait--; continue; }
+    if (a->tail) {                                                             /* the tail starts where the audio queued when it was given ends (counted in the stream, so a trim does not leave a gap), and goes on even if the emulation stops */
+        int i0 = a->tail_at <= cread ? 0 : (a->tail_at - cread) / 4 < (unsigned long long)frames ? (int)((a->tail_at - cread) / 4) : frames;
+        for (int i = i0; i < frames && a->tail_pos < a->tail_n; i++) {
             for (int c = 0; c < 2; c++) { int v = dst[2 * i + c] + a->tail[2 * a->tail_pos + c]; dst[2 * i + c] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
             a->tail_pos++;
         }
@@ -235,7 +240,7 @@ void audio_tail(AudioOut *a, const int16_t *stereo, int frames) {
     EnterCriticalSection(&a->cs);
 #endif
     free(a->tail);
-    a->tail = t; a->tail_n = t ? frames : 0; a->tail_pos = 0; a->tail_wait = (int)(a->len / 4);
+    a->tail = t; a->tail_n = t ? frames : 0; a->tail_pos = 0; a->tail_at = a->consumed + a->len;
 #ifdef _WIN32
     LeaveCriticalSection(&a->cs);
 #endif
