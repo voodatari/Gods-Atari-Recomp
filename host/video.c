@@ -1074,9 +1074,9 @@ static void draw_overlay(void) {
     glDisable(GL_BLEND);
 }
 
-/* Filtro "muy suave" (vcfg.filter 2): antes del shader (integrado o externo) la imagen de origen se desenfoca en la GPU con una gaussiana que, sumada a la bilineal con
- * que el shader la lee, da 0,55 pixeles del juego (Suave a 1x da ~0,41: la bilineal de un texel es texel^2 / 6 de varianza); con la imagen a 1x, a 3x o la del 16:9
- * el resultado es el mismo. Mismo tamano que el origen; la salida pixel a pixel (gl_FragCoord), sin coordenadas de textura (el cuadrilatero va invertido en v). */
+/* Filtros suave y muy suave (vcfg.filter 1 y 2): antes del shader (integrado o externo) la imagen de origen se desenfoca en la GPU con una gaussiana que, sumada a la
+ * bilineal con que el shader la lee (un texel: texel^2 / 6 de varianza), da el desenfoque pedido en pixeles del juego, el mismo con cualquier precision o zoom
+ * (si la bilineal ya desenfoca mas, como con la imagen a 1x, no se hace nada). Mismo tamano que el origen; la salida pixel a pixel (gl_FragCoord), sin coordenadas de textura (el cuadrilatero va invertido en v). */
 static const char *BLUR_SRC =
     "#version 330\n"
     "uniform sampler2D src; uniform float kx[9]; uniform float ky[9]; uniform int rx; uniform int ry;\n"
@@ -1111,7 +1111,13 @@ static int blur_kernel(double v, float *k) {
     return r;
 }
 /* devuelve la textura desenfocada (0 si no se puede: se usa el origen tal cual) */
-static GLuint blur_pass(GLuint src, int sw, int sh) {
+static GLuint blur_pass(GLuint src, int sw, int sh, double var) {
+    /* tamano de un texel en pixeles del juego, por eje; var = varianza total buscada en pixeles del juego^2 */
+    double tx = (double)vid_lw / sw, ty = (double)(vid_lh + 8) / sh;
+    float kx[9], ky[9];
+    int rx = blur_kernel(var / (tx * tx) - 1.0 / 6.0, kx), ry = blur_kernel(var / (ty * ty) - 1.0 / 6.0, ky);
+    if (!rx && !ry)
+        return 0;                                                                 /* la bilineal ya desenfoca eso (o mas): sin pasada */
     if (blur_bad || sw < 1 || sh < 1 || !p_glGenFramebuffers || !p_glUniform1fv)
         return 0;
     if (!prog_blur) {
@@ -1140,10 +1146,6 @@ static GLuint blur_pass(GLuint src, int sw, int sh) {
         blur_w = sw;
         blur_h = sh;
     }
-    /* tamano de un texel en pixeles del juego, por eje */
-    double tx = (double)vid_lw / sw, ty = (double)(vid_lh + 8) / sh;
-    float kx[9], ky[9];
-    int rx = blur_kernel(0.3025 / (tx * tx) - 1.0 / 6.0, kx), ry = blur_kernel(0.3025 / (ty * ty) - 1.0 / 6.0, ky);
     p_glBindFramebuffer(GL_FRAMEBUFFER, fbo_blur);
     glViewport(0, 0, sw, sh);
     p_glUseProgram(prog_blur);
@@ -1177,8 +1179,9 @@ void video_draw(void) {
         return;
     }
     GLuint src = ext_tex ? ext_tex : tex_main;
-    if (vcfg.filter == 2 && !getenv("GODS_NOBLUR")) {
-        GLuint b = blur_pass(src, ext_tex ? ext_w : texture_w, ext_tex ? ext_h : texture_h);
+    if (vcfg.filter >= 1 && !getenv("GODS_NOBLUR")) {                         /* suave: el desenfoque de la bilineal a 3x (1/54 pixeles del juego^2), con cualquier precision o zoom; muy suave: un 20 % mas */
+        double sg = (vcfg.filter == 2 ? 1.2 : 1.0) * sqrt(1.0 / 54.0);
+        GLuint b = blur_pass(src, ext_tex ? ext_w : texture_w, ext_tex ? ext_h : texture_h, sg * sg);
         if (b)
             src = b;
     }

@@ -202,7 +202,7 @@
   <string id="valhint.source.2">320x200 exact: the shaders always start from the original 320x200 grid, taking one sample per block: pixels stay pure but the sub-pixel movement is lost.</string>
   <string id="valhint.filter.0">Sharp: the nearest pixel is used, so the edges stay hard (some pixels end up slightly wider than others unless the scale is a whole number).</string>
   <string id="valhint.filter.1">Smooth: the image is interpolated when scaled; edges are soft.</string>
-  <string id="valhint.filter.2">Extra smooth: the image is blurred a little more than with Smooth, and always by the same amount (at any precision and in 16:9), so the CRT filters look much as they do with the original CRT look.</string>
+  <string id="valhint.filter.2">Extra smooth: like Smooth, but the image is blurred 20% more.</string>
   <string id="valhint.speed.0">Original (25 fps): the game's own speed. At 60 Hz some frames stay 2 screen refreshes and others 3, which shows as judder.</string>
   <string id="valhint.speed.1">Match screen refresh: the game runs a little faster, at the rate that divides the refresh rate of your screen, so every frame stays on screen the same number of refreshes (60 Hz: 1.2x speed, 30 fps). Music and sound effect samples keep their normal speed.</string>
   <string id="valhint.preset.None">None: the picture as it is, without any effect.</string>
