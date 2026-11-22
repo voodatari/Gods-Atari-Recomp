@@ -1730,6 +1730,10 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
                 machine_set_joy((uint8_t)j);
                 { static int lastj; if ((j ^ lastj) & 0x80) machine_mouse((j & 0x80) ? 3 : 0); lastj = j; }
                 machine_run_frame();
+                { extern int host_pw_active; static int k, c, on;          /* contrasena: la estrella que gira sobre la letra ($0D4E, fotograma 0-3) avanza un paso por vuelta del bucle; con la CPU original una vuelta dura 0,1 s (6 VBL a 60 Hz) y con la rapida, un VBL: se deja avanzar solo cada 0,1 s */
+                  if (host_pw_active) { int v = (ram[0xD4E] << 8) | ram[0xD4F];
+                      if (!on) { on = 1; k = v; c = 0; } else if (++c >= (int)lrint(0.1 * rate)) { k = v; c = 0; } else { ram[0xD4E] = (uint8_t)(k >> 8); ram[0xD4F] = (uint8_t)k; } }
+                  else on = 0; }
                 scene_ticker_push(scene_vtime + 1.0 / rate);
                 audio_frame_ex(master_volume, !sound_on);
                 game_frames++; acc -= 1.0 / rate; ran = 1; vtime += 1.0 / rate;
