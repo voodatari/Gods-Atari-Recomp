@@ -153,6 +153,7 @@ static int g_fade_n, g_fade_left;                                              /
 void amiga_music_start(void)
 {
     if (getenv("GODS_NOMOD") || !amiga_available()) return;
+    if (getenv("GODS_MODLOG")) fprintf(stderr, "[f%llu] musica: empezar%c", (unsigned long long)frame_count, 10);
     if (g_mpt) { openmpt_module_destroy(g_mpt); g_mpt = NULL; }
     g_fade_left = 0;
     int err = 0;

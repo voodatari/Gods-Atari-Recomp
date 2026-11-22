@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <time.h>
 #include "machine.h"
 #include "audio.h"
 #include "scene.h"
@@ -56,6 +57,7 @@ static void hr_hook(uint32_t pc)
 
 /* ---------------------------------------------------------------------------- audio */
 static YM *g_ym; AudioOut *audio_out; static FILE *g_wav; static uint32_t g_wav_bytes;
+void wav_open(const char *p) { if (!g_wav && p) { g_wav = fopen(p, "wb"); if (g_wav) { uint8_t z[44] = { 0 }; fwrite(z, 1, 44, g_wav); } } }          /* prueba (GODS_WAVOUT): el sonido a un WAV */
 void wav_close(void)
 {
     if (!g_wav) return;
@@ -142,6 +144,7 @@ void audio_frame_ex(double gain, int mute)
         if (l > 32767) l = 32767; if (l < -32768) l = -32768; if (r > 32767) r = 32767; if (r < -32768) r = -32768;
         st[2 * i] = (int16_t)l; st[2 * i + 1] = (int16_t)r;
     }
+    { static int al = -1; if (al < 0) al = getenv("GODS_AUDLOG") != NULL; if (al) { float pm = 0, pa = 0; for (int i = 0; i < n; i++) { if (fabsf(mono[i]) > pm) pm = fabsf(mono[i]); if (am && fabsf(amus[2 * i]) > pa) pa = fabsf(amus[2 * i]); } fprintf(stderr, "[f%llu] audio t %ld n %d am %d ym %.3f amiga %.3f%c", (unsigned long long)frame_count, (long)clock(), n, am, pm, pa, 10); } }          /* prueba: que suena en cada fotograma */
     if (audio_out) audio_push(audio_out, st, n);
     if (g_wav) { fwrite(st, 4, n, g_wav); g_wav_bytes += (uint32_t)n * 4; }
 }

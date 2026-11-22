@@ -1092,10 +1092,12 @@ static int sd_hero_detect(void)
     for (int a = 0; a < 4; a++) for (int b = a + 1; b < 4; b++) if (v[a] == v[b]) return 0;
     uint32_t base = machine_display_base() & 0xFFFFFE; if (base + 32000 > 0x100000) return 0;
     const uint8_t *key = ram + base + 150 * 160; size_t kn = 50 * 160;
-    if (sd_hero_ok && !memcmp(ram + sd_hero_addr + 150 * 160, key, kn)) return 1;
+    /* la imagen limpia se lee una vez: al pulsar disparo el juego carga lo siguiente encima de su copia mientras aun ensena la pantalla, y buscar otra vez daba con datos que no son la imagen */
+    if (sd_hero_ok) return 1;
     uint32_t best = 0; int found = 0;
     for (uint32_t a = 0; a + 32000 <= 0x100000; a += 2) {
         if (a == base || ram[a + 150 * 160] != key[0] || memcmp(ram + a + 150 * 160, key, kn)) continue;
+        { int same = 0; for (int i = 0; i < 150 * 160; i++) same += ram[a + i] == ram[base + i]; if (same * 10 < 150 * 160 * 7) continue; }          /* el resto de la imagen tambien tiene que ser casi igual (los textos son poca cosa) */
         if (!found || (best % 256 == 0 && a % 256 != 0)) { best = a; found = 1; }
     }
     if (!found) return 0;
@@ -1663,6 +1665,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
     long game_frames = 0; int shown = 0, joy = 0; double vtime = 0;
     const char *shotdir = getenv("GODS_SHOTS");
     double seconds = getenv("GODS_SECONDS") ? atof(getenv("GODS_SECONDS")) : 0;
+    { void wav_open(const char *p); if (getenv("GODS_WAVOUT")) wav_open(getenv("GODS_WAVOUT")); }          /* prueba: el sonido a un WAV */
     while (app_running) {
         double now = now_s(), dt = now - t_prev;
         t_prev = now;
