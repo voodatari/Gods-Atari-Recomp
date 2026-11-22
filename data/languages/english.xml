@@ -280,9 +280,10 @@
   <string id="side.title">Sides</string>
   <string id="side.stones">stone background</string>
   <string id="side.shop">shop</string>
+  <string id="side.hero">intro hero</string>
   <string id="side.block">block</string>
   <string id="side.help">Click / Space: pick (centre) or place (side) | Del: remove | Esc / F3: exit</string>
-  <string id="side.unavailable">Sides: only on the stone background or in the shop</string>
+  <string id="side.unavailable">Sides: only on the stone background, in the shop or on the intro hero</string>
   <string id="side.nowide">Sides: turn on the wide area (16:9) first</string>
   <string id="side.saved">Sides saved in laterales.txt</string>
   <string id="side.error">Sides: could not save laterales.txt</string>

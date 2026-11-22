@@ -280,9 +280,10 @@
   <string id="side.title">Laterales</string>
   <string id="side.stones">fondo de piedras</string>
   <string id="side.shop">tienda</string>
+  <string id="side.hero">héroe de la intro</string>
   <string id="side.block">bloque</string>
   <string id="side.help">Clic / Espacio: coger (centro) o poner (lateral) | Supr: quitar | Esc / F3: salir</string>
-  <string id="side.unavailable">Laterales: solo en el fondo de piedras o en la tienda</string>
+  <string id="side.unavailable">Laterales: solo en el fondo de piedras, la tienda o el héroe de la intro</string>
   <string id="side.nowide">Laterales: activa antes el área ampliada (16:9)</string>
   <string id="side.saved">Laterales guardados en laterales.txt</string>
   <string id="side.error">Laterales: no se pudo guardar laterales.txt</string>

@@ -948,12 +948,15 @@ static void mark_draw_overlay(void)
  * (indices iguales en al menos el 55 % de los puntos) se presenta un lienzo de 427 de ancho: en el centro la imagen del juego y a cada lado 4 columnas de bloques de 16 x 16 de la
  * propia imagen, elegidos a mano con el editor (F3) y guardados en laterales.txt; su color es el de la paleta de cada linea en ese momento (fundidos incluidos).
  * Editor: el juego se para y se ve la imagen limpia con los laterales completos (448 de ancho); clic / Espacio en un bloque del centro lo coge, en un lateral lo pone (o lo quita
- * si ya estaba), Supr lo quita, flechas o cruceta mueven el cursor, Esc / F3 sale. */
-#define SD_N 2
+ * si ya estaba), Supr lo quita, flechas o cruceta mueven el cursor, Esc / F3 sale.
+ * La imagen del heroe de la intro no esta en ningun fichero (va dentro de la intro): se reconoce por sus franjas lisas de cielo a la derecha y la imagen limpia (sin textos) es la copia
+ * que el juego guarda en la memoria para borrar los textos (otra copia de las filas de abajo fuera de la pagina que se ve, mejor no alineada a 256: no es una pantalla). */
+#define SD_N 3
+#define SD_HERO 2
 #define SD_COLS 4
 #define SD_ROWS 13
-static const char *sd_file[SD_N] = { "cbackscr.pi1", "cshop.pi1" }, *sd_key[SD_N] = { "piedras", "tienda" };
-static uint8_t sd_bmp[SD_N][200][320]; static uint32_t sd_pal[SD_N][16]; static int sd_have = -1;          /* sd_pal: paleta del fichero (la del editor) */
+static const char *sd_file[SD_N] = { "cbackscr.pi1", "cshop.pi1", NULL }, *sd_key[SD_N] = { "piedras", "tienda", "heroe" };
+static uint8_t sd_bmp[SD_N][200][320]; static uint32_t sd_pal[SD_N][16]; static int sd_have = -1, sd_hero_ok; static uint32_t sd_hero_addr; static unsigned sd_hero_lum;          /* sd_pal: paleta del fichero (la del editor) */
 static int16_t sd_cell[SD_N][SD_ROWS][2 * SD_COLS];                    /* bloque de origen (fila * 20 + columna) o -1; columnas 0-3 a la izquierda (x -64..-1), 4-7 a la derecha (x 320..383) */
 static int sd_mode, sd_scr, sd_cc = 1, sd_cr = 6, sd_brush = -1, sd_lb, sd_mx = -1, sd_my = -1, sd_drawn_rw, sd_drawn_rh; static unsigned sd_rev = 1, sd_drawn_rev;
 #define SD_EW 448                                                       /* ancho del lienzo del editor (los laterales enteros) */
@@ -965,6 +968,7 @@ static void sd_load(void)
     extern size_t skin_st_file(const char *name, uint8_t *out, size_t max);
     static uint8_t d[40000];
     for (int s = 0; s < SD_N; s++) {
+        if (!sd_file[s]) continue;
         if (skin_st_file(sd_file[s], d, sizeof d) < 32034) { host_log("laterales: no se pudo leer %s", sd_file[s]); return; }
         for (int c = 0; c < 16; c++) { unsigned v = (unsigned)((d[2 + 2 * c] << 8) | d[3 + 2 * c]), o = 0xFF000000u; for (int q = 8; q >= 0; q -= 4) { unsigned n = (v >> q) & 15; o = (o << 8) | (((n & 7) << 1 | (n >> 3)) * 17); } sd_pal[s][c] = o | 0xFF000000u; }
         for (int y = 0; y < 200; y++) for (int g = 0; g < 20; g++) {
@@ -987,11 +991,39 @@ static void sd_save(void)
     for (int s = 0; s < SD_N; s++) for (int r = 0; r < SD_ROWS; r++) for (int c = 0; c < 2 * SD_COLS; c++) if (sd_cell[s][r][c] >= 0) fprintf(f, "%s %d %d %d\n", sd_key[s], r, c < 4 ? c - 4 : c + 16, sd_cell[s][r][c]);
     fclose(f);
 }
+static void sd_decode(const uint8_t *src, uint8_t (*out)[320])           /* 32000 bytes planares (4 planos entrelazados por palabras) -> indices */
+{
+    for (int y = 0; y < 200; y++) for (int g = 0; g < 20; g++) {
+        const uint8_t *p = src + y * 160 + g * 8; unsigned w[4]; for (int k = 0; k < 4; k++) w[k] = (unsigned)((p[2 * k] << 8) | p[2 * k + 1]);
+        for (int i = 0; i < 16; i++) { int b = 15 - i; out[y][g * 16 + i] = (uint8_t)(((w[0] >> b) & 1) | (((w[1] >> b) & 1) << 1) | (((w[2] >> b) & 1) << 2) | (((w[3] >> b) & 1) << 3)); }
+    }
+}
+/* la pantalla del heroe de la intro: 4 franjas lisas de cielo (filas 0-14, 88-126, 142-160, 178-199) a la derecha, de colores distintos; la imagen limpia, de la copia en la memoria */
+static int sd_hero_detect(void)
+{
+    static const int y0[4] = { 0, 88, 142, 178 }, y1[4] = { 14, 126, 160, 199 }; int v[4];
+    for (int b = 0; b < 4; b++) { v[b] = -1;
+        for (int y = y0[b]; y <= y1[b]; y += 3) { const uint8_t *li = machine_shown_indices(y); for (int x = 288; x < 320; x += 5) { int c = li[x] & 15; if (v[b] < 0) v[b] = c; else if (c != v[b]) { if (getenv("GODS_SIDELOG")) fprintf(stderr, "[f%llu] heroe: franja %d fila %d x %d: %d != %d%c", (unsigned long long)frame_count, b, y, x, c, v[b], 10); return 0; } } } }
+    for (int a = 0; a < 4; a++) for (int b = a + 1; b < 4; b++) if (v[a] == v[b]) return 0;
+    uint32_t base = machine_display_base() & 0xFFFFFE; if (base + 32000 > 0x100000) return 0;
+    const uint8_t *key = ram + base + 150 * 160; size_t kn = 50 * 160;
+    if (sd_hero_ok && !memcmp(ram + sd_hero_addr + 150 * 160, key, kn)) return 1;
+    uint32_t best = 0; int found = 0;
+    for (uint32_t a = 0; a + 32000 <= 0x100000; a += 2) {
+        if (a == base || ram[a + 150 * 160] != key[0] || memcmp(ram + a + 150 * 160, key, kn)) continue;
+        if (!found || (best % 256 == 0 && a % 256 != 0)) { best = a; found = 1; }
+    }
+    if (!found) return 0;
+    sd_hero_addr = best; sd_hero_ok = 1; sd_hero_lum = 0; sd_decode(ram + best, sd_bmp[SD_HERO]);
+    { static int lg = -1; if (lg < 0) lg = getenv("GODS_SIDELOG") != NULL; if (lg) fprintf(stderr, "[f%llu] laterales: heroe en %06X (pantalla %06X)%c", (unsigned long long)frame_count, best, base, 10); }
+    return 1;
+}
 /* que pantalla fija se ve (-1 ninguna) */
 static int sd_detect(void)
 {
     sd_load(); if (sd_have != 1) return -1;
     for (int s = 0; s < SD_N; s++) {
+        if (s == SD_HERO) { if (sd_hero_detect()) return s; continue; }
         int m = 0, n = 0;
         for (int y = 0; y < 200; y += 2) { const uint8_t *li = machine_shown_indices(y); for (int x = 1; x < 320; x += 4) { n++; m += (li[x] & 15) == sd_bmp[s][y][x]; } }
         { static int lg = -1; if (lg < 0) lg = getenv("GODS_SIDELOG") != NULL; if (lg) fprintf(stderr, "[f%llu] laterales: %s %d %%%c", (unsigned long long)frame_count, sd_key[s], m * 100 / n, 10); }
@@ -1038,6 +1070,10 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
             line[x] = c;
         }
         for (int j = 0; j < S; j++) { uint32_t *o = buf + ((size_t)y * S + j) * CW * S; for (int x = 0; x < CW; x++) for (int i = 0; i < S; i++) o[x * S + i] = line[x]; }
+    }
+    if (!edit && s == SD_HERO) {                                       /* paleta del editor para el heroe: la mas luminosa vista (la intro entra y sale con fundidos) */
+        unsigned lum = 0; for (int c = 0; c < 16; c++) { uint32_t v = have[c] ? seen[c] : pc[100 * SCR_W + c]; lum += ((v >> 16) & 255) + ((v >> 8) & 255) + (v & 255); }
+        if (lum >= sd_hero_lum) { sd_hero_lum = lum; for (int c = 0; c < 16; c++) sd_pal[SD_HERO][c] = (have[c] ? seen[c] : pc[100 * SCR_W + c]) | 0xFF000000u; }
     }
 }
 static void sd_enter(void)
@@ -1112,7 +1148,7 @@ static void sd_draw_overlay(void)
     if (sd_brush >= 0) { SD_RECT(sd_brush % 20 + 4, sd_brush / 20, x0, y0, x1, y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw, cy_f, cy_e); }
     SD_RECT(sd_cc, sd_cr, x0, y0, x1, y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw + 1, yel_f, yel_e);
     (void)none;
-    char t[240]; snprintf(t, sizeof t, "%s: %s   [%d, %d]   %s %d", tr("side.title"), tr(sd_scr ? "side.shop" : "side.stones"), sd_cc - 4, sd_cr, tr("side.block"), sd_brush);
+    char t[240]; snprintf(t, sizeof t, "%s: %s   [%d, %d]   %s %d", tr("side.title"), tr(sd_scr == SD_HERO ? "side.hero" : sd_scr ? "side.shop" : "side.stones"), sd_cc - 4, sd_cr, tr("side.block"), sd_brush);
     uint8_t *top = toast_render(t, rw, rh); toast_bottom = 1; uint8_t *bot = toast_render(tr("side.help"), rw, rh); toast_bottom = 0;
     for (size_t i = 0; i < (size_t)rw * rh; i++) { const uint8_t *s = top[i * 4 + 3] ? top + i * 4 : bot[i * 4 + 3] ? bot + i * 4 : NULL; if (s) memcpy(out + i * 4, s, 4); }
     video_overlay(out, rw, rh); overlay_on = 1; free(top); free(bot); free(out);
