@@ -277,6 +277,15 @@
   <string id="mark.marked">marcados</string>
   <string id="mark.unavailable">Marcar tiles: solo durante un nivel</string>
   <string id="mark.saved">%d tiles apuntados en tiles_marcados.txt</string>
+  <string id="side.title">Laterales</string>
+  <string id="side.stones">fondo de piedras</string>
+  <string id="side.shop">tienda</string>
+  <string id="side.block">bloque</string>
+  <string id="side.help">Clic / Espacio: coger (centro) o poner (lateral) | Supr: quitar | Esc / F3: salir</string>
+  <string id="side.unavailable">Laterales: solo en el fondo de piedras o en la tienda</string>
+  <string id="side.nowide">Laterales: activa antes el área ampliada (16:9)</string>
+  <string id="side.saved">Laterales guardados en laterales.txt</string>
+  <string id="side.error">Laterales: no se pudo guardar laterales.txt</string>
   <string id="mark.g0">vacio</string>
   <string id="mark.g1">grafico cargado</string>
   <string id="mark.g2">de la otra parte</string>

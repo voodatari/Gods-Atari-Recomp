@@ -277,6 +277,15 @@
   <string id="mark.marked">marked</string>
   <string id="mark.unavailable">Mark tiles: only during a level</string>
   <string id="mark.saved">%d tiles recorded in tiles_marcados.txt</string>
+  <string id="side.title">Sides</string>
+  <string id="side.stones">stone background</string>
+  <string id="side.shop">shop</string>
+  <string id="side.block">block</string>
+  <string id="side.help">Click / Space: pick (centre) or place (side) | Del: remove | Esc / F3: exit</string>
+  <string id="side.unavailable">Sides: only on the stone background or in the shop</string>
+  <string id="side.nowide">Sides: turn on the wide area (16:9) first</string>
+  <string id="side.saved">Sides saved in laterales.txt</string>
+  <string id="side.error">Sides: could not save laterales.txt</string>
   <string id="mark.g0">empty</string>
   <string id="mark.g1">graphic loaded</string>
   <string id="mark.g2">from the other part</string>

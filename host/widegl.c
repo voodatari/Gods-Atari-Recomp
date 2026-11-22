@@ -353,7 +353,10 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
 }
 
 /* la imagen del propio juego (320 S x 200 S, ARGB) centrada en el area ampliada (fuera del nivel: titulo, tienda, marcadores) */
-unsigned widegl_render_raw(const uint32_t *px, int S, int vw, int vh, int *outw, int *outh)
+unsigned widegl_render_rawpw(const uint32_t *px, int pw, int S, int vw, int vh, int *outw, int *outh);
+unsigned widegl_render_raw(const uint32_t *px, int S, int vw, int vh, int *outw, int *outh) { return widegl_render_rawpw(px, 320, S, vw, vh, outw, outh); }
+/* lo mismo con una imagen de pw pixeles de ancho (pw S x 200 S): las pantallas fijas con sus laterales */
+unsigned widegl_render_rawpw(const uint32_t *px, int pw, int S, int vw, int vh, int *outw, int *outh)
 {
     if (!widegl_init()) return 0;
     int W = vw * S, H = (vh + 8) * S;
@@ -362,9 +365,9 @@ unsigned widegl_render_raw(const uint32_t *px, int S, int vw, int vh, int *outw,
     p_glUniform1i((GLint)u_mode, 3);
     glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
     tbind(0, tex_raw);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 320 * S, 200 * S, 0, GL_BGRA, GL_UNSIGNED_BYTE, px);
-    float x0 = (float)((vw - 320) / 2 * S), y0 = (float)((vh + 8 - 200) / 2 * S);
-    quad(x0, y0, x0 + 320.0f * S, y0 + 200.0f * S, 0, 0, 1, 1, 0);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, pw * S, 200 * S, 0, GL_BGRA, GL_UNSIGNED_BYTE, px);
+    float x0 = (float)((vw - pw) / 2 * S), y0 = (float)((vh + 8 - 200) / 2 * S);
+    quad(x0, y0, x0 + (float)pw * S, y0 + 200.0f * S, 0, 0, 1, 1, 0);
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
     p_glUseProgram(0);
     return finish(W, H, S, outw, outh);

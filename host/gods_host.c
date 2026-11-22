@@ -42,6 +42,7 @@ int widegl_init(void);
 int widegl_max_tex(void);
 unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *w, int *h);
 unsigned widegl_render_raw(const uint32_t *px, int S, int vw, int vh, int *w, int *h);
+unsigned widegl_render_rawpw(const uint32_t *px, int pw, int S, int vw, int vh, int *w, int *h);
 extern int audio_lowpass;
 extern int sound_set, amiga_filter, amsnd_poly, amiga_test_active, machine_palette_mode, machine_fade_mode;
 void amiga_music_start_at(int order);
@@ -941,6 +942,162 @@ static void mark_draw_overlay(void)
     video_overlay(out, rw, rh); overlay_on = 1; free(top); free(bot); free(out);
 }
 
+/* ================================================================================================ laterales de las pantallas fijas (F3)
+ * El fondo de piedras (titulo, menus: cbackscr.pi1) y la tienda (cshop.pi1) son imagenes de 320 x 200 del disco. Con el area ampliada, cuando la pantalla que se ve es una de ellas
+ * (indices iguales en al menos el 55 % de los puntos) se presenta un lienzo de 427 de ancho: en el centro la imagen del juego y a cada lado 4 columnas de bloques de 16 x 16 de la
+ * propia imagen, elegidos a mano con el editor (F3) y guardados en laterales.txt; su color es el de la paleta de cada linea en ese momento (fundidos incluidos).
+ * Editor: el juego se para y se ve la imagen limpia con los laterales completos (448 de ancho); clic / Espacio en un bloque del centro lo coge, en un lateral lo pone (o lo quita
+ * si ya estaba), Supr lo quita, flechas o cruceta mueven el cursor, Esc / F3 sale. */
+#define SD_N 2
+#define SD_COLS 4
+#define SD_ROWS 13
+static const char *sd_file[SD_N] = { "cbackscr.pi1", "cshop.pi1" }, *sd_key[SD_N] = { "piedras", "tienda" };
+static uint8_t sd_bmp[SD_N][200][320]; static uint32_t sd_pal[SD_N][16]; static int sd_have = -1;          /* sd_pal: paleta del fichero (la del editor) */
+static int16_t sd_cell[SD_N][SD_ROWS][2 * SD_COLS];                    /* bloque de origen (fila * 20 + columna) o -1; columnas 0-3 a la izquierda (x -64..-1), 4-7 a la derecha (x 320..383) */
+static int sd_mode, sd_scr, sd_cc = 1, sd_cr = 6, sd_brush = -1, sd_lb, sd_mx = -1, sd_my = -1, sd_drawn_rw, sd_drawn_rh; static unsigned sd_rev = 1, sd_drawn_rev;
+#define SD_EW 448                                                       /* ancho del lienzo del editor (los laterales enteros) */
+static const char *sd_path(void) { static char p[900]; if (getenv("GODS_SIDEFILE")) return getenv("GODS_SIDEFILE"); snprintf(p, sizeof p, "%s/laterales.txt", app_dir()); return p; }          /* GODS_SIDEFILE: otro fichero (pruebas) */
+static void sd_load(void)
+{
+    if (sd_have >= 0) return;
+    sd_have = 0;
+    extern size_t skin_st_file(const char *name, uint8_t *out, size_t max);
+    static uint8_t d[40000];
+    for (int s = 0; s < SD_N; s++) {
+        if (skin_st_file(sd_file[s], d, sizeof d) < 32034) { host_log("laterales: no se pudo leer %s", sd_file[s]); return; }
+        for (int c = 0; c < 16; c++) { unsigned v = (unsigned)((d[2 + 2 * c] << 8) | d[3 + 2 * c]), o = 0xFF000000u; for (int q = 8; q >= 0; q -= 4) { unsigned n = (v >> q) & 15; o = (o << 8) | (((n & 7) << 1 | (n >> 3)) * 17); } sd_pal[s][c] = o | 0xFF000000u; }
+        for (int y = 0; y < 200; y++) for (int g = 0; g < 20; g++) {
+            const uint8_t *p = d + 34 + y * 160 + g * 8; unsigned w[4]; for (int k = 0; k < 4; k++) w[k] = (unsigned)((p[2 * k] << 8) | p[2 * k + 1]);
+            for (int i = 0; i < 16; i++) { int b = 15 - i; sd_bmp[s][y][g * 16 + i] = (uint8_t)(((w[0] >> b) & 1) | (((w[1] >> b) & 1) << 1) | (((w[2] >> b) & 1) << 2) | (((w[3] >> b) & 1) << 3)); }
+        }
+    }
+    memset(sd_cell, 0xFF, sizeof sd_cell);
+    FILE *f = fopen(sd_path(), "r");
+    if (f) { char ln[200], k[40]; int r, x, b;                                    /* pantalla fila x(en bloques: -4..-1 y 20..23) bloque */
+        while (fgets(ln, sizeof ln, f)) if (sscanf(ln, "%39s %d %d %d", k, &r, &x, &b) == 4) for (int s = 0; s < SD_N; s++) if (!strcmp(k, sd_key[s]) && r >= 0 && r < SD_ROWS && b >= 0 && b < 260) {
+            int c = x >= -4 && x <= -1 ? x + 4 : x >= 20 && x <= 23 ? x - 16 : -1; if (c >= 0) sd_cell[s][r][c] = (int16_t)b; }
+        fclose(f); }
+    sd_have = 1;
+}
+static void sd_save(void)
+{
+    FILE *f = fopen(sd_path(), "w"); if (!f) { toast(tr("side.error")); return; }
+    fprintf(f, "# laterales de las pantallas fijas (editor F3): pantalla fila columna(-4..-1 izquierda, 20..23 derecha, en bloques de 16 px) bloque(fila * 20 + columna de la imagen)\n");
+    for (int s = 0; s < SD_N; s++) for (int r = 0; r < SD_ROWS; r++) for (int c = 0; c < 2 * SD_COLS; c++) if (sd_cell[s][r][c] >= 0) fprintf(f, "%s %d %d %d\n", sd_key[s], r, c < 4 ? c - 4 : c + 16, sd_cell[s][r][c]);
+    fclose(f);
+}
+/* que pantalla fija se ve (-1 ninguna) */
+static int sd_detect(void)
+{
+    sd_load(); if (sd_have != 1) return -1;
+    for (int s = 0; s < SD_N; s++) {
+        int m = 0, n = 0;
+        for (int y = 0; y < 200; y += 2) { const uint8_t *li = machine_line_indices(y); for (int x = 1; x < 320; x += 4) { n++; m += (li[x] & 15) == sd_bmp[s][y][x]; } }
+        { static int lg = -1; if (lg < 0) lg = getenv("GODS_SIDELOG") != NULL; if (lg) fprintf(stderr, "[f%llu] laterales: %s %d %%%c", (unsigned long long)frame_count, sd_key[s], m * 100 / n, 10); }
+        if (m * 100 >= n * 55) return s;
+    }
+    return -1;
+}
+/* lienzo de la pantalla s (CW de ancho: 427, o SD_EW en el editor, con la imagen limpia) a escala S en buf; colores de cada linea con su paleta del ultimo fotograma */
+static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
+{
+    static uint8_t ix[SCR_W * SCR_H]; static uint32_t pc[SCR_W * SCR_H]; static int init;
+    if (!init) { init = 1; for (int y = 0; y < SCR_H; y++) for (int c = 0; c < 16; c++) ix[y * SCR_W + c] = (uint8_t)c; }
+    const uint32_t *rp = machine_rgb_plane; machine_rgb_plane = NULL; machine_resolve_indexed(ix, 1, pc); machine_rgb_plane = rp;
+    int x0 = (CW - 320) / 2; static uint32_t line[SD_EW];
+    for (int y = 0; y < 200; y++) {
+        const uint32_t *col = edit ? sd_pal[s] : &pc[y * SCR_W];
+        for (int x = 0; x < CW; x++) {
+            int ix_ = x - x0; uint32_t c = 0xFF000000u;
+            if (ix_ >= 0 && ix_ < 320) c = edit ? col[sd_bmp[s][y][ix_]] : framebuf[y * SCR_W + ix_];
+            else if (ix_ >= -64 && ix_ < 384) {
+                int k = ix_ < 0 ? (ix_ + 64) / 16 : 4 + (ix_ - 320) / 16, cx = ix_ < 0 ? -64 + 16 * k : 320 + 16 * (k - 4), b = sd_cell[s][y / 16][k];
+                if (b >= 0) { int sy = (b / 20) * 16 + (y & 15), sx = (b % 20) * 16 + (ix_ - cx); if (sy < 200) c = col[sd_bmp[s][sy][sx]]; }
+            }
+            line[x] = c;
+        }
+        for (int j = 0; j < S; j++) { uint32_t *o = buf + ((size_t)y * S + j) * CW * S; for (int x = 0; x < CW; x++) for (int i = 0; i < S; i++) o[x * S + i] = line[x]; }
+    }
+}
+static void sd_enter(void)
+{
+    if (!host_wide_req) { toast(tr("side.nowide")); return; }
+    int s = sd_detect();
+    if (s < 0) { toast(tr("side.unavailable")); return; }
+    sd_mode = 1; sd_scr = s; sd_rev++; sd_lb = 0; sd_mx = sd_my = -1; kbd_state = 0; machine_set_joy(0); machine_mouse(0);
+    for (int i = 0; i < 2; i++) pad_fire_blocked[i] = 1;
+    video_show_cursor(1);
+}
+static void sd_leave(void)
+{
+    sd_mode = 0; video_show_cursor(0); sd_drawn_rev = 0; overlay_on = 1; menu_drawn_sig[0] = 0;
+    for (int i = 0; i < 2; i++) pad_fire_blocked[i] = 1;
+    toast(tr("side.saved"));
+}
+static void sd_move(int dc, int dr) { int c = sd_cc + dc, r = sd_cr + dr; if (c < 0) c = 0; if (c > SD_EW / 16 - 1) c = SD_EW / 16 - 1; if (r < 0) r = 0; if (r > SD_ROWS - 1) r = SD_ROWS - 1; if (c != sd_cc || r != sd_cr) { sd_cc = c; sd_cr = r; sd_rev++; } }
+static void sd_action(int clear)                                       /* en el centro: coger el bloque; en un lateral: ponerlo (o quitarlo si ya estaba, o con clear) */
+{
+    if (sd_cc >= 4 && sd_cc < 24) { if (!clear) { sd_brush = sd_cr * 20 + (sd_cc - 4); sd_rev++; } return; }
+    int k = sd_cc < 4 ? sd_cc : 4 + (sd_cc - 24); int16_t *p = &sd_cell[sd_scr][sd_cr][k];
+    if (clear || (sd_brush >= 0 && *p == sd_brush)) *p = -1; else if (sd_brush >= 0) *p = (int16_t)sd_brush; else return;
+    sd_rev++; sd_save();
+}
+static void key_in_side(const VEvent *ev)
+{
+    int vk = ev->vk, jb = kbd_joy_bit(vk);
+    if (!ev->down) return;
+    if (vk == VK_F11) { fullscreen = !fullscreen; video_set_fullscreen(fullscreen); return; }
+    if (vk == VK_ESCAPE || (!ev->rep && vk == VK_F3)) { sd_leave(); return; }
+    if (jb & J_LEFT) sd_move(-1, 0); else if (jb & J_RIGHT) sd_move(1, 0); else if (jb & J_UP) sd_move(0, -1); else if (jb & J_DOWN) sd_move(0, 1);
+    if (!ev->rep && (vk == VK_SPACE || vk == VK_RETURN || (jb & J_FIRE))) sd_action(0);
+    if (!ev->rep && (vk == VK_DELETE || vk == VK_BACK)) sd_action(1);
+}
+static int sd_win_to_cell(int mx, int my, int *c, int *r)
+{
+    int rx, ry, rw, rh; video_rect(&rx, &ry, &rw, &rh);
+    if (mx < rx || my < ry || mx >= rx + rw || my >= ry + rh || rw < 1 || rh < 1) return 0;
+    *c = (int)((mx - rx) * (double)SD_EW / rw) / 16; *r = (int)((my - ry) * 200.0 / rh) / 16;
+    return *c >= 0 && *c < SD_EW / 16 && *r >= 0 && *r < SD_ROWS;
+}
+static void sd_update(const PadRead *pr, int npads, double now)
+{
+    int mx = -1, my = -1, lb = 0;
+    if (npads > 0) {
+        static int held; static double next_t; int d = pr[0].st & MARK_DIRS;
+        int dc = (d & J_RIGHT) ? 1 : (d & J_LEFT) ? -1 : 0, dr = (d & J_DOWN) ? 1 : (d & J_UP) ? -1 : 0;
+        if (d != held) { held = d; next_t = now + 0.35; if (d) sd_move(dc, dr); } else if (d && now >= next_t) { next_t = now + 0.08; sd_move(dc, dr); }
+        static int was_fire; int fire = !!(pr[0].st & J_FIRE); if (fire && !was_fire) sd_action(0); was_fire = fire;
+    }
+    if (video_mouse(&mx, &my, &lb)) {
+        int c, r;
+        if ((mx != sd_mx || my != sd_my) && sd_win_to_cell(mx, my, &c, &r)) { sd_mx = mx; sd_my = my; if (c != sd_cc || r != sd_cr) { sd_cc = c; sd_cr = r; sd_rev++; } }
+        if (lb && !sd_lb && sd_win_to_cell(mx, my, &c, &r)) { sd_cc = c; sd_cr = r; sd_action(0); }
+    }
+    sd_lb = lb;
+}
+static void sd_draw_overlay(void)
+{
+    int rx, ry, rw, rh; video_rect(&rx, &ry, &rw, &rh);
+    if (sd_rev == sd_drawn_rev && rw == sd_drawn_rw && rh == sd_drawn_rh) return;
+    sd_drawn_rev = sd_rev; sd_drawn_rw = rw; sd_drawn_rh = rh;
+    uint8_t *out = (uint8_t *)calloc((size_t)rw * rh, 4);
+    static const uint8_t cy_f[4] = { 0, 220, 255, 40 }, cy_e[4] = { 0, 220, 255, 255 }, yel_f[4] = { 255, 255, 0, 45 }, yel_e[4] = { 255, 255, 0, 255 }, ln_e[4] = { 255, 255, 255, 120 }, none[4] = { 0, 0, 0, 0 };
+    int bw = rh / 400 + 2;
+#define SD_RECT(c, r, X0, Y0, X1, Y1) do { X0 = (int)floor((c) * 16.0 * rw / SD_EW); X1 = (int)ceil(((c) + 1) * 16.0 * rw / SD_EW); Y0 = (int)floor((r) * 16.0 * rh / 200); Y1 = (int)ceil(((r) + 1) * 16.0 * rh / 200); } while (0)
+    int x0, y0, x1, y1;
+    x0 = (int)floor(64.0 * rw / SD_EW); mark_box(out, rw, rh, x0 - 1, 0, x0 + 1, rh, 1, ln_e, ln_e);                       /* bordes de la imagen original */
+    x0 = (int)floor(384.0 * rw / SD_EW); mark_box(out, rw, rh, x0 - 1, 0, x0 + 1, rh, 1, ln_e, ln_e);
+    { int a = (int)floor((64 - 53.5) * rw / SD_EW), b = (int)floor((384 + 53.5) * rw / SD_EW); mark_box(out, rw, rh, a, 0, a + 1, rh, 1, ln_e, ln_e); mark_box(out, rw, rh, b, 0, b + 1, rh, 1, ln_e, ln_e); }   /* lo que se ve en 16:9 */
+    if (sd_brush >= 0) { SD_RECT(sd_brush % 20 + 4, sd_brush / 20, x0, y0, x1, y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw, cy_f, cy_e); }
+    SD_RECT(sd_cc, sd_cr, x0, y0, x1, y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw + 1, yel_f, yel_e);
+    (void)none;
+    char t[240]; snprintf(t, sizeof t, "%s: %s   [%d, %d]   %s %d", tr("side.title"), tr(sd_scr ? "side.shop" : "side.stones"), sd_cc - 4, sd_cr, tr("side.block"), sd_brush);
+    uint8_t *top = toast_render(t, rw, rh); toast_bottom = 1; uint8_t *bot = toast_render(tr("side.help"), rw, rh); toast_bottom = 0;
+    for (size_t i = 0; i < (size_t)rw * rh; i++) { const uint8_t *s = top[i * 4 + 3] ? top + i * 4 : bot[i * 4 + 3] ? bot + i * 4 : NULL; if (s) memcpy(out + i * 4, s, 4); }
+    video_overlay(out, rw, rh); overlay_on = 1; free(top); free(bot); free(out);
+#undef SD_RECT
+}
+
 static void key_in_game(const VEvent *ev)
 {
     int vk = ev->vk, down = ev->down;
@@ -949,6 +1106,7 @@ static void key_in_game(const VEvent *ev)
     if (down && vk == VK_F11) { fullscreen = !fullscreen; video_set_fullscreen(fullscreen); }
     if (down && !ev->rep && vk == VK_F6) skin_cycle();
     if (down && !ev->rep && kbd_action(vk) == KA_MARK) { mark_toggle_mode(); return; }
+    if (down && !ev->rep && vk == VK_F3) { sd_enter(); return; }
     if (down && !ev->rep) { int ka = kbd_action(vk); if (ka == KA_WIDE || ka == KA_ZOOMIN || ka == KA_ZOOMOUT) { wide_action(ka == KA_WIDE ? 0 : ka == KA_ZOOMIN ? 1 : 2); return; } }
     if (down && !ev->rep && vk == VK_F8) { scene_smooth_vert = !scene_smooth_vert; char t[160]; snprintf(t, sizeof t, "%s: %s", tr("menu.smooth_vertical"), scene_smooth_vert ? "ON" : "OFF"); toast(t); save_options(); }
     if (down && !ev->rep && vk == VK_F5) { int r = do_save(); char t[96]; snprintf(t, sizeof t, "%s %d", tr(r == 0 ? "msg.state_saved" : r == -1 ? "msg.state_notengine" : "msg.state_error"), state_slot + 1); toast(t); }
@@ -983,12 +1141,12 @@ static void window_events(void)
     VEvent ev;
     { static long it; static const char *hk = (const char *)1; if (hk == (const char *)1) hk = getenv("GODS_HOSTKEYS"); it++;          /* prueba: teclas en la ventana (vuelta:tecla virtual,...), por el mismo camino que el teclado (menu incluido) */
       if (hk) for (const char *p = hk; *p; ) { long fr = 0; int vk = 0; if (sscanf(p, "%ld:%i", &fr, &vk) == 2 && fr == it) { VEvent k; memset(&k, 0, sizeof k); k.type = VE_KEY; k.vk = vk;
-              for (k.down = 1; k.down >= 0; k.down--) { if (menu_open_flag) key_in_menu(&k); else if (mark_mode) key_in_mark(&k); else key_in_game(&k); }
+              for (k.down = 1; k.down >= 0; k.down--) { if (menu_open_flag) key_in_menu(&k); else if (mark_mode) key_in_mark(&k); else if (sd_mode) key_in_side(&k); else key_in_game(&k); }
               fprintf(stderr, "tecla %d en la vuelta %ld (menu %d)%c", vk, it, menu_open_flag, 10); }
           p = strchr(p, ','); if (!p) break; p++; } }
     while (video_poll(&ev)) {
         if (ev.type == VE_QUIT) app_running = 0;
-        else if (ev.type == VE_KEY) { if (menu_open_flag) key_in_menu(&ev); else if (mark_mode) key_in_mark(&ev); else key_in_game(&ev); }
+        else if (ev.type == VE_KEY) { if (menu_open_flag) key_in_menu(&ev); else if (mark_mode) key_in_mark(&ev); else if (sd_mode) key_in_side(&ev); else key_in_game(&ev); }
         else if (ev.type == VE_FOCUS) { if (!ev.down) kbd_state = 0; }
         else if (ev.type == VE_RESIZE) menu_drawn_sig[0] = 0;
     }
@@ -1060,7 +1218,7 @@ static int input_frame(double now, int *joy)
     static int was_menu[2];
     for (int i = 0; i < npads && i < 2; i++) {                    /* boton Start = abrir / cerrar el menu */
         int mb = !!(pr[i].acts & PA_MENU);
-        if (mb && !was_menu[i]) { if (mark_mode) mark_leave(); else if (menu_open_flag) close_menu(); else { open_menu(); kbd_state = 0; } }
+        if (mb && !was_menu[i]) { if (mark_mode) mark_leave(); else if (sd_mode) sd_leave(); else if (menu_open_flag) close_menu(); else { open_menu(); kbd_state = 0; } }
         was_menu[i] = mb;
     }
     for (int i = 0; i < npads && i < 2; i++) { static int was_mk[2]; int mk = !!(pr[i].acts & PA_MARK); if (mk && !was_mk[i] && !menu_open_flag) mark_toggle_mode(); was_mk[i] = mk; }
@@ -1081,6 +1239,7 @@ static int input_frame(double now, int *joy)
     }
     if (pad_rebind(pr, npads)) npads = 0;
     if (mark_mode && !menu_open_flag) { mark_update(pr, npads, now); for (int i = 0; i < 2; i++) pad_fire_blocked[i] = 1; *joy = 0; return 1; }
+    if (sd_mode && !menu_open_flag) { sd_update(pr, npads, now); for (int i = 0; i < 2; i++) pad_fire_blocked[i] = 1; *joy = 0; return 1; }
     if (menu_open_flag) {
         pad_menu_navigation(pr, npads, now);
         for (int i = 0; i < 2; i++) pad_fire_blocked[i] = 1;     /* el boton con que se acepto no dispara hasta soltarlo */
@@ -1138,6 +1297,7 @@ static void upload_frame(void)
 static void draw_menu_overlay(int menu_open)
 {
     if (mark_mode && !menu_open_flag) { mark_draw_overlay(); return; }
+    if (sd_mode && !menu_open_flag) { sd_draw_overlay(); return; }
     int rx, ry, rw, rh;
     video_rect(&rx, &ry, &rw, &rh);
     if (menu_open) {
@@ -1332,10 +1492,14 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
         was_req = host_wide_req;
         if (mark_free_used && !mark_mode) { mark_free_used = 0; if (!host_wide_req) { video_set_ext_source(0, 0, 0, 320, 192); shown = 0; } }          /* al salir del modo marcar sin area ampliada se vuelve a la imagen normal */
         if (mark_mode && mark_free && mark_free_render()) { shown = 1; ran = 0; goto uploaded; }
+        static uint32_t sdbuf[SD_EW * 200 * MAXS * MAXS];
+#define SD_PRESENT(sds) do { int CW = sd_mode ? SD_EW : 427, Sx = render_S, tw = 0, th = 0;             { int mt = widegl_max_tex(); if (mt > 4096) mt = 4096; while (Sx > 1 && CW * Sx > mt - 64) Sx--; }             sd_compose(sds, sd_mode, CW, Sx, sdbuf);             unsigned tx = widegl_render_rawpw(sdbuf, CW, Sx, CW, 192, &tw, &th);             if (tx) { video_set_ext_source(tx, tw, th, CW, 192); last_tx = tx; last_tw = tw; last_th = th; last_pw = CW; last_ph = 192; wide_was = 1; shown = 1; ran = 0; goto uploaded; } } while (0)
+        if (sd_mode) SD_PRESENT(sd_scr);                                   /* editor de laterales: la imagen limpia con los laterales enteros */
         if (menu_open && host_wide_req && wide_was && last_tx) { video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph); shown = 1; ran = 0; goto uploaded; }          /* el menu se dibuja sobre la ultima imagen (el juego esta parado), no sobre la de 1x */
         if (hold > 0 && !host_wide_req && wide_was && last_tx && !menu_open) { video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph); if (ran) hold--; shown = 1; ran = 0; goto uploaded; }
         hold = 0;
         { extern int host_wide_freeze; if (host_wide_freeze && host_wide_req && wide_was && last_tx && !menu_open) { video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph); shown = 1; ran = 0; goto uploaded; } }          /* carga de la tienda tras la puntuacion: se mantiene la ultima imagen ampliada */
+        if (host_wide_req && host_wide_mode == 2 && !mark_mode && !menu_open && !getenv("GODS_NOSIDES")) { int sds = sd_detect(); if (sds >= 0) SD_PRESENT(sds); }          /* pantallas fijas (fondo de piedras, tienda) con sus laterales */
         extern int host_post_score; double wzp = host_post_score ? 0.0 : wz;          /* presentacion: tras la puntuacion no hay zoom a 1x (la logica sigue su propio estado con wz) */
         if (host_wide_req && wzp < 1.0 && !menu_open) {               /* area ampliada: la imagen se compone en la GPU (widegl.c) y se pasa al dibujo final como textura */
             static WidePlan wplan; int tw = 0, th = 0; unsigned tx = 0; double rate = machine_hz60() ? 60.0 : 50.0;
