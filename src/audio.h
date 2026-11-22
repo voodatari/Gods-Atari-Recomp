@@ -31,6 +31,7 @@ void audio_push(AudioOut *a, const int16_t *stereo, int frames);
 void audio_set_target(AudioOut *a, double ms);
 double audio_level_ms(AudioOut *a);
 void audio_close(AudioOut *a);
+void audio_tail(AudioOut *a, const int16_t *stereo, int frames);
 void audio_stats(AudioOut *a, int *underruns, int *drops, long *pushed);
 
 /* utilidades del anfitrion que usa audioout.c */

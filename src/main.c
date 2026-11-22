@@ -118,8 +118,19 @@ static void amsfx_test(const char *ids, int prio, double seconds, const char *pa
     fseek(f, 0, SEEK_SET); fwrite(h, 1, 44, f); fclose(f);
 }
 #endif
+static double last_gain = 1.0; static int last_mute;
+/* la musica de Amiga que queda por sonar al pararla (su fundido): a la salida de audio, que la toca a su ritmo aunque el juego se pare a cargar; 0 si no hay salida */
+int audio_music_tail(const float *st, int n)
+{
+    if (!audio_out || g_wav) return 0;
+    if (!st) { audio_tail(audio_out, NULL, 0); return 1; }
+    static int16_t pcm[2 * AUDIO_FS * 2]; if (n > AUDIO_FS * 2) n = AUDIO_FS * 2;
+    for (int i = 0; i < 2 * n; i++) { float v = last_mute ? 0.0f : st[i] * 30000.0f * (float)last_gain; pcm[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
+    audio_tail(audio_out, pcm, n); return 1;
+}
 void audio_frame_ex(double gain, int mute)
 {
+    last_gain = gain; last_mute = mute;
     static YmEvent ev[16384]; static float mono[AUDIO_FS / 20]; static int16_t st[2 * (AUDIO_FS / 20)]; static float amus[2 * (AUDIO_FS / 20)];
     if (!g_ym) { g_ym = ym_new(AUDIO_FS); ym_set_sample_gain(g_ym, 1.0); }
     int nev = machine_ym_take(ev, 16384);
@@ -157,6 +168,7 @@ void audio_frame_ex(double gain, int mute)
 /* Un fotograma de audio con el menu abierto (la maquina esta parada): solo la musica y los efectos de Amiga del menu de pruebas */
 void audio_frame_menu(double gain, int mute)
 {
+    last_gain = gain; last_mute = mute;
     static float amus[2 * (AUDIO_FS / 50 + 8)]; static int16_t st[2 * (AUDIO_FS / 50 + 8)];
     int n = AUDIO_FS / 50;
     memset(amus, 0, sizeof(float) * 2 * (size_t)n);

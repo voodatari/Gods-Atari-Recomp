@@ -31,6 +31,8 @@ struct AudioOut {
     long pushed;
     double lastL, lastR; /* last sample sent to the device (anti-click: a gap decays from it to 0 instead of jumping) */
     int fadein;          /* samples of fade-in left after a gap */
+    int16_t *tail;       /* sound mixed in at the device's pace, whatever the emulation does (the fade-out of the Amiga music) */
+    int tail_n, tail_pos, tail_wait;
 #ifdef _WIN32
     CRITICAL_SECTION cs;
     HWAVEOUT hwo;
@@ -206,10 +208,37 @@ static void fill(AudioOut *a, int16_t *dst, int frames) {
     }
     a->lastL = dst[2 * frames - 2]; a->lastR = dst[2 * frames - 1];
 done:
+    if (a->tail) {                                                             /* the tail starts where the audio queued when it was given ends, and goes on even if the emulation stops */
+        for (int i = 0; i < frames && a->tail_pos < a->tail_n; i++) {
+            if (a->tail_wait > 0) { a->tail_wait--; continue; }
+            for (int c = 0; c < 2; c++) { int v = dst[2 * i + c] + a->tail[2 * a->tail_pos + c]; dst[2 * i + c] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
+            a->tail_pos++;
+        }
+        if (a->tail_pos >= a->tail_n) { free(a->tail); a->tail = NULL; }
+    }
+    { static FILE *dw; static int di; if (!di) { di = 1; const char *e = getenv("GODS_DEVRAW"); if (e) dw = fopen(e, "wb"); }          /* test: what goes to the device (raw 16-bit stereo) */
+      if (dw) fwrite(dst, 4, (size_t)frames, dw); }
 #ifdef _WIN32
     LeaveCriticalSection(&a->cs);
 #endif
     return;
+}
+
+/* Sound that plays at the device's pace from the end of what is queued now (NULL: cancels the one playing). */
+void audio_tail(AudioOut *a, const int16_t *stereo, int frames) {
+    if (!a)
+        return;
+    int16_t *t = NULL;
+    if (stereo && frames > 0 && (t = (int16_t *)malloc((size_t)frames * 4)) != NULL)
+        memcpy(t, stereo, (size_t)frames * 4);
+#ifdef _WIN32
+    EnterCriticalSection(&a->cs);
+#endif
+    free(a->tail);
+    a->tail = t; a->tail_n = t ? frames : 0; a->tail_pos = 0; a->tail_wait = (int)(a->len / 4);
+#ifdef _WIN32
+    LeaveCriticalSection(&a->cs);
+#endif
 }
 
 #ifdef _WIN32

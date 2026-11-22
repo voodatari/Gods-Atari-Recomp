@@ -148,6 +148,7 @@ void amiga_filter_changed(void)
     if (g_mpt) mpt_apply(g_mpt);
 }
 
+int audio_music_tail(const float *st, int n);
 static int g_fade_n, g_fade_left;                                              /* al parar la musica (cortar la intro) se baja en 1 s: cortarla en seco daba un chasquido (el cero del altavoz no esta en el centro); luego se libera */
 /* Empieza la musica desde el principio */
 void amiga_music_start(void)
@@ -155,7 +156,7 @@ void amiga_music_start(void)
     if (getenv("GODS_NOMOD") || !amiga_available()) return;
     if (getenv("GODS_MODLOG")) fprintf(stderr, "[f%llu] musica: empezar%c", (unsigned long long)frame_count, 10);
     if (g_mpt) { openmpt_module_destroy(g_mpt); g_mpt = NULL; }
-    g_fade_left = 0;
+    g_fade_left = 0; audio_music_tail(NULL, 0);
     int err = 0;
     g_mpt = openmpt_module_create_from_memory2(g_mod, g_modlen, NULL, NULL, NULL, NULL, &err, NULL, NULL);
     if (!g_mpt) return;
@@ -173,7 +174,15 @@ int amiga_music_orders(void) { return amiga_available() ? 40 : 0; }
 void amiga_music_stop(void)
 {
     if (getenv("GODS_MODLOG")) fprintf(stderr, "[f%llu] musica: parar (sonando %d)%c", (unsigned long long)frame_count, g_playing, 10);
-    if (g_playing && g_mpt && !getenv("GODS_NOMODFADE")) { if (!g_fade_left) { g_fade_n = g_fade_left = AUDIO_FS; } return; }
+    if (g_playing && g_mpt && !g_fade_left && !getenv("GODS_NOMODFADE")) {
+        /* el fundido entero (1 s) se toca aparte, a la salida de audio: al cortar la intro el juego se para a cargar y, hecho fotograma a fotograma, salia a trozos */
+        static float fb[AUDIO_FS * 2]; size_t k = openmpt_module_read_interleaved_float_stereo(g_mpt, AUDIO_FS, AUDIO_FS, fb);
+        for (size_t i = 0; i < k; i++) { float g = 1.0f - (float)i / AUDIO_FS; g *= g; fb[2 * i] *= g; fb[2 * i + 1] *= g; }
+        if (audio_music_tail(fb, (int)k)) { g_playing = 0; g_fade_left = 0; openmpt_module_destroy(g_mpt); g_mpt = NULL; return; }
+        openmpt_module_set_position_seconds(g_mpt, openmpt_module_get_position_seconds(g_mpt) - (double)k / AUDIO_FS);          /* sin salida de audio (pruebas): fotograma a fotograma */
+        g_fade_n = g_fade_left = AUDIO_FS; return;
+    }
+    if (g_playing && g_mpt && g_fade_left) return;
     g_playing = 0; g_fade_left = 0;
     if (g_mpt) { openmpt_module_destroy(g_mpt); g_mpt = NULL; }
 }
