@@ -1008,16 +1008,19 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
     int x0 = (CW - 320) / 2; static uint32_t line[SD_EW]; uint32_t seen[16]; int have[16] = { 0 };
     /* que indice ensena la pantalla en lugar de cada indice del fichero (lo mas frecuente donde coinciden posiciones): el juego no siempre ensena la imagen tal cual (al entrar en el
      * titulo los colores 2, 8-12 y 14 del fichero salen como 0: son los del logotipo) y los laterales tienen que salir igual que el centro; de toda la pantalla (por linea, el logotipo y los textos la confunden) */
-    static uint16_t hf[16][16]; uint8_t mf[16];
+    static uint16_t hf[16][16]; static uint8_t sd_mf[SD_N][16], mf_init; uint8_t mf[16];          /* sd_mf: la ultima aprendida de cada pantalla (la usa el editor) */
+    if (!mf_init) { mf_init = 1; for (int k = 0; k < SD_N; k++) for (int f = 0; f < 16; f++) sd_mf[k][f] = (uint8_t)f; }
+    memcpy(mf, sd_mf[s], 16);
     if (!edit) {
         memset(hf, 0, sizeof hf);
         for (int y = 0; y < 200; y++) { const uint8_t *si = machine_shown_indices(y); for (int x = 0; x < 320; x++) hf[sd_bmp[s][y][x]][si[x] & 15]++; }
         for (int f = 0; f < 16; f++) { int b = f, n = -1; for (int v = 0; v < 16; v++) if (hf[f][v] > n) { n = hf[f][v]; b = v; } mf[f] = (uint8_t)b; }
+        memcpy(sd_mf[s], mf, 16);
         { static int lg = -1; if (lg < 0) lg = getenv("GODS_SIDELOG") != NULL; if (lg) { fprintf(stderr, "[f%llu] laterales: indices", (unsigned long long)frame_count); for (int f = 0; f < 16; f++) fprintf(stderr, " %d>%d", f, mf[f]); fprintf(stderr, "%c", 10); } }
     }
     for (int y = 0; y < 200; y++) {
         const uint32_t *col = edit ? sd_pal[s] : &pc[y * SCR_W]; uint8_t ml[16];
-        for (int f = 0; f < 16; f++) ml[f] = (uint8_t)f;
+        memcpy(ml, mf, 16);
         if (!edit) {                                                     /* el color de cada indice es el que tiene en la imagen del centro en esta linea (o en una anterior): asi los laterales van con lo que se ensena (imagen retenida, fundidos) */
             const uint8_t *si = machine_shown_indices(y); const uint32_t *fb = &framebuf[y * SCR_W];
             for (int x = 0; x < 320; x++) { seen[si[x] & 15] = fb[x]; have[si[x] & 15] = 1; }
@@ -1027,7 +1030,7 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
         }
         for (int x = 0; x < CW; x++) {
             int ix_ = x - x0; uint32_t c = 0xFF000000u;
-            if (ix_ >= 0 && ix_ < 320) c = edit ? col[sd_bmp[s][y][ix_]] : framebuf[y * SCR_W + ix_];
+            if (ix_ >= 0 && ix_ < 320) c = edit ? col[ml[sd_bmp[s][y][ix_]]] : framebuf[y * SCR_W + ix_];
             else if (ix_ >= -64 && ix_ < 384) {
                 int k = ix_ < 0 ? (ix_ + 64) / 16 : 4 + (ix_ - 320) / 16, cx = ix_ < 0 ? -64 + 16 * k : 320 + 16 * (k - 4), b = sd_cell[s][y / 16][k];
                 if (b >= 0) { int sy = (b / 20) * 16 + (y & 15), sx = (b % 20) * 16 + (ix_ - cx); if (sy < 200) c = col[ml[sd_bmp[s][sy][sx]]]; }
