@@ -252,8 +252,8 @@ int host_hit_skip(uint32_t d0, uint32_t d1)          /* $D736 (opcion host_shots
     if (x0 <= -16) { if (w + x0 + 16 <= 0) return 1; } else if (x0 >= 0x150) return 1;
     return 0;
 }
-int host_smooth_turn;                                              /* opcion: los enemigos que andan se dan la vuelta sin la pausa extra (ver gen/wide_patch.py, TURN) */
-void host_enemy_turn(uint32_t a5, int nd) { if (getenv("GODS_TURNLOG")) fprintf(stderr, "[f%llu] giro a5=%06X sentido %d->%d contador %d suave=%d%c", (unsigned long long)frame_count, a5, rd16(a5 + 10), nd, (int16_t)rd16(a5 + 6), host_smooth_turn, 10); if (host_smooth_turn && rd16(a5 + 10) != (uint16_t)nd) wr16(a5 + 6, 0); }
+int host_smooth_turn;                                              /* opcion: los enemigos que andan se dan la vuelta sin el paso muerto del giro (ver gen/wide_patch.py, TURN) */
+void host_enemy_turn(uint32_t a5, int nd) { if (getenv("GODS_TURNLOG")) fprintf(stderr, "[f%llu] giro a5=%06X sentido %d->%d contador %d suave=%d%c", (unsigned long long)frame_count, a5, rd16(a5 + 10), nd, (int16_t)rd16(a5 + 6), host_smooth_turn, 10); if (host_smooth_turn && rd16(a5 + 10) != (uint16_t)nd) { int c = (int16_t)rd16(a5 + 6); wr16(a5 + 6, (uint16_t)(c > 0 ? c - 1 : 0)); } }          /* el paso del giro cuenta como un paso del ritmo (en el original no cuenta: sale de la pared 4 pasos despues de llegar; asi, 3; antes se ponia a 0 y salia a los 2) */
 int host_force_raster, host_after_score;                 /* host_after_score: acaba de terminar la pantalla de puntuacion y el juego aun no ha vuelto al bucle (el presentador mantiene la ultima imagen) */                                  /* opcion: raster de colores siempre activo en los mapas que lo tienen ($36A > 0), sin esperar a la casilla "raster si" */
 int host_wide_req, host_wide_mode = 2, host_wide_zoomed, host_score_screen;
 /* Pantalla del codigo de nivel entre mundos ($1396C: LEVEL n PASSWORD, el codigo y FIRE TO CONTINUE sobre el nivel, con el bucle parado y $3AE = 0; ganchos en $1398A y $13AC4, gen/wide_patch.py).

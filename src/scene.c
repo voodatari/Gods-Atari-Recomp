@@ -434,6 +434,18 @@ static void capture_ids(Scene *c)
           if (nch > 40) fprintf(stderr, "[f%llu] ... %d casillas cambiadas%c", (unsigned long long)frame_count, nch, 10);
       } }
 }
+/* historial de desplazamientos del sprite i del paso ci (emparejado con el j del paso pi, que va justo antes) y su ritmo a rafagas */
+static void hist_push(int ci, int i, int pi, int j, int vx, int vy)
+{
+    g_hx[ci][i][0] = (int16_t)vx; g_hy[ci][i][0] = (int16_t)vy; g_hn[ci][i] = 1;
+    if (g_hn[pi][j]) { memcpy(&g_hx[ci][i][1], g_hx[pi][j], (HN - 1) * sizeof(int16_t)); memcpy(&g_hy[ci][i][1], g_hy[pi][j], (HN - 1) * sizeof(int16_t)); g_hn[ci][i] = (uint8_t)(g_hn[pi][j] + 1 > HN ? HN : g_hn[pi][j] + 1); }
+    { int W = burst_period(g_hx[ci][i], g_hy[ci][i], g_hn[ci][i]), Wp = g_hn[pi][j] ? g_hw[pi][j] : 0;          /* ritmo a rafagas de este paso; se mantiene el de antes mientras siga a saltos (al darse la vuelta el ritmo
+                                                                                                                  se rompe un paso: al apagarse y volver a encenderse el suavizado la figura se paraba, corria y retrocedia) */
+      if (!W && Wp) { int nz = 0, big = 0, still = 1, m = Wp - 1 > 2 ? Wp - 1 : 2;
+          for (int k = 0; k < g_hn[ci][i] && k < 2 * Wp; k++) { int z = !g_hx[ci][i][k] && !g_hy[ci][i][k]; if (k < m && !z) nz++; if (abs(g_hx[ci][i][k]) > 12 || abs(g_hy[ci][i][k]) > 12) big = 1; if (k < Wp && !z) still = 0; }
+          if (nz <= 1 && !big && !still) W = Wp; }          /* quieto W pasos: la media ya es su posicion, se suelta sin salto */
+      g_hw[ci][i] = (uint8_t)W; }
+}
 static void scene_flip_body(void)
 {
     scene_init();
@@ -541,20 +553,21 @@ static void scene_flip_body(void)
               if (abs(vx) + abs(vy) >= 6 && abs(vx) <= 40 && abs(vy) <= 40) { g_vel[ci].has[i] = 1; g_vel[ci].vx[i] = vx; g_vel[ci].vy[i] = vy; }
               if (abs(vx) <= 40 && abs(vy) <= 40) {
                   int j = g_mprev[ci][i], zero = !vx && !vy; g_ddx[ci][i] = (int16_t)vx; g_ddy[ci][i] = (int16_t)vy;
-                  g_hx[ci][i][0] = (int16_t)vx; g_hy[ci][i][0] = (int16_t)vy; g_hn[ci][i] = 1;
-                  if (g_hn[pi][j]) { memcpy(&g_hx[ci][i][1], g_hx[pi][j], (HN - 1) * sizeof(int16_t)); memcpy(&g_hy[ci][i][1], g_hy[pi][j], (HN - 1) * sizeof(int16_t)); g_hn[ci][i] = (uint8_t)(g_hn[pi][j] + 1 > HN ? HN : g_hn[pi][j] + 1); }
-                  { int W = burst_period(g_hx[ci][i], g_hy[ci][i], g_hn[ci][i]), Wp = g_hn[pi][j] ? g_hw[pi][j] : 0;          /* ritmo a rafagas de este paso; se mantiene el de antes mientras siga a saltos (al darse la vuelta el ritmo
-                                                                                                                                se rompe un paso: al apagarse y volver a encenderse el suavizado la figura se paraba, corria y retrocedia) */
-                    if (!W && Wp) { int nz = 0, big = 0, still = 1, m = Wp - 1 > 2 ? Wp - 1 : 2;
-                        for (int k = 0; k < g_hn[ci][i] && k < 2 * Wp; k++) { int z = !g_hx[ci][i][k] && !g_hy[ci][i][k]; if (k < m && !z) nz++; if (abs(g_hx[ci][i][k]) > 12 || abs(g_hy[ci][i][k]) > 12) big = 1; if (k < Wp && !z) still = 0; }
-                        if (nz <= 1 && !big && !still) W = Wp; }          /* quieto W pasos: la media ya es su posicion, se suelta sin salto */
-                    g_hw[ci][i] = (uint8_t)W; }
+                  hist_push(ci, i, pi, j, vx, vy);
                   if (g_prev_of[pi] >= 0 && g_mprev[pi][j] >= 0) {
                       int px = g_ddx[pi][j], py = g_ddy[pi][j], pz = !px && !py;
                       int mag = abs(vx) > abs(vy) ? abs(vx) : abs(vy), pmag = abs(px) > abs(py) ? abs(px) : abs(py);
                       if (zero != pz && mag + pmag >= 3 && mag + pmag <= 12 && g_alt[pi][j] < 255) g_alt[ci][i] = (uint8_t)(g_alt[pi][j] + 1);
                   }
               }
+          }
+      } else if (pi >= 0 && S[pi].valid && S[ci].t > S[pi].t && S[ci].t - S[pi].t <= 5.0) {          /* entre los dos pasos hubo una pausa (puerta, inventario...): no hay interpolacion, pero los pasos del juego son seguidos;
+                                                                                                         el historial del ritmo a rafagas sigue (si no, al reanudar el suavizado tardaba unos pasos en volver y la figura iba a tirones) */
+          static int tmp[SC_MAXSPR]; build_matches(&S[pi], &S[ci], &S[ci], &S[pi], tmp, NULL);
+          for (int i = 0; i < S[ci].nspr; i++) if (tmp[i] >= 0 && tmp[i] < S[pi].nspr) {
+              const SprRec *r = &S[ci].spr[i], *q = &S[pi].spr[tmp[i]];
+              int vx = (r->x + S[ci].cx) - (q->x + S[pi].cx), vy = (r->y + S[ci].cy) - (q->y + S[pi].cy);
+              if (abs(vx) <= 12 && abs(vy) <= 12 && r->ret == q->ret) hist_push(ci, i, pi, tmp[i], vx, vy);          /* el mismo objeto en el mismo sitio del mundo (tras una puerta a otra sala no se empareja nada) */
           }
       }
     }
@@ -782,9 +795,18 @@ static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *p
                 ix = sax + (sbx - sax) * f - (a->cx + dx * f); iy = say + (sby - say) * f - (a->cy + dy * f);
                 /* el grafico de un paso se ve cuando la posicion suavizada (que va por detras) llega a la de ese paso; antes, el del paso anterior. Si no, al darse la vuelta
                    al final de una plataforma el sprite salia ya girado mientras aun avanzaba hacia el borde (el juego lo gira en el mismo paso en que llega al extremo) */
-                double wx = ix + a->cx + dx * f, wpx = np > 2 ? pos[2][0] : wax; int dir = wax > wpx ? 1 : wax < wpx ? -1 : 0;
+                double wx = ix + a->cx + dx * f; int dir = 0; for (int k = 1; k < hn && !dir; k++) dir = hx[k] > 0 ? 1 : hx[k] < 0 ? -1 : 0;          /* sentido del ultimo movimiento hasta a (al girar, el paso del giro esta en la misma x que el de llegada a la pared: el grafico girado salia antes de llegar) */
                 int pj = g_prev_of[ai] >= 0 ? g_mprev[ai][ia] : -1; const Scene *P = g_prev_of[ai] >= 0 ? scene_base() + g_prev_of[ai] : NULL;
                 if (dir && (wx - wax) * dir < -0.01 && P && pj >= 0 && pj < P->nspr) { gs = P; gr = &P->spr[pj]; } else { gs = a; gr = ra; }
+            }
+        }
+        if ((b == a || match[i] < 0) && r->ret != 0x01303E) {                                                /* paso ensenado solo (imagen congelada: puerta, inventario, primer paso tras una pausa): si el sprite va a rafagas, su posicion
+                                                                                                                    suavizada, la misma con que termino la imagen anterior y empieza la siguiente (sin suavizar saltaba hasta 4 px y volvia) */
+            int mi = (int)(main - scene_base());
+            if (mi >= 0 && mi < NS && g_hw[mi][i] && g_hn[mi][i] >= g_hw[mi][i] - 1) {
+                int W = g_hw[mi][i]; double px = r->x + main->cx, py = r->y + main->cy, sx = 0, sy = 0;
+                for (int k = 0; k < W; k++) { sx += px; sy += py; if (k < W - 1) { px -= g_hx[mi][i][k]; py -= g_hy[mi][i][k]; } }
+                ix = sx / W - (a->cx + dx * f); iy = sy / W - (a->cy + dy * f);
             }
         }
         if (scene_smooth_vert) iy -= camoff;
