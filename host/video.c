@@ -1179,8 +1179,8 @@ void video_draw(void) {
         return;
     }
     GLuint src = ext_tex ? ext_tex : tex_main;
-    if (vcfg.filter >= 1 && !getenv("GODS_NOBLUR")) {                         /* suave: el desenfoque de la bilineal a 3x (1/54 pixeles del juego^2), con cualquier precision o zoom; muy suave: un 20 % mas */
-        double sg = (vcfg.filter == 2 ? 1.2 : 1.0) * sqrt(1.0 / 54.0);
+    if (vcfg.filter >= 1 && !getenv("GODS_NOBLUR")) {                         /* suave: el desenfoque de la bilineal a 3x (0,136 pixeles del juego), con cualquier precision o zoom; muy suave: 0,25 (con 0,163, un 20 % mas, no se notaba; 0,55 era demasiado) */
+        double sg = vcfg.filter == 2 ? (getenv("GODS_XSMOOTH") ? atof(getenv("GODS_XSMOOTH")) : 0.25) : sqrt(1.0 / 54.0);
         GLuint b = blur_pass(src, ext_tex ? ext_w : texture_w, ext_tex ? ext_h : texture_h, sg * sg);
         if (b)
             src = b;

@@ -202,7 +202,7 @@
   <string id="valhint.source.2">320x200 exacto: los shaders parten siempre de la cuadrícula original de 320x200, tomando una muestra por bloque: los píxeles se mantienen puros pero se pierde el movimiento subpíxel.</string>
   <string id="valhint.filter.0">Nítido: se usa el píxel más cercano, así que los bordes quedan duros (algunos píxeles salen algo más anchos que otros si la escala no es entera).</string>
   <string id="valhint.filter.1">Suave: la imagen se interpola al escalarla; los bordes son suaves.</string>
-  <string id="valhint.filter.2">Muy suave: como Suave, pero la imagen se difumina un 20 % más.</string>
+  <string id="valhint.filter.2">Muy suave: como Suave, pero la imagen se difumina algo más.</string>
   <string id="valhint.speed.0">Original (25 fps): la velocidad propia del juego. A 60 Hz algunos fotogramas duran 2 refrescos de pantalla y otros 3, lo que se nota como tirones.</string>
   <string id="valhint.speed.1">Ajustar al refresco de pantalla: el juego va algo más rápido, a la frecuencia que divide el refresco de tu pantalla, de modo que cada fotograma dura el mismo número de refrescos (60 Hz: velocidad 1,2x, 30 fps). La música y las muestras de los efectos mantienen su velocidad normal.</string>
   <string id="valhint.preset.None">Ninguno: la imagen tal cual, sin ningún efecto.</string>

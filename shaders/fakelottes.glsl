@@ -34,7 +34,7 @@
 #pragma parameter SCANLINE_SINE_COMP_A "Scanline Sine Comp A" 0.0 0.0 0.10 0.01
 #pragma parameter SCANLINE_BASE_BRIGHTNESS "Scanline Base Brightness" 0.95 0.0 3.0 0.01
 #pragma parameter bsmooth "Border Smoothness" 150.0 40.0 1000.0 25.0
-#pragma parameter a_corner "Corner Roundness" 0.03 0.0 0.2 0.01
+#pragma parameter a_corner "Corner Roundness" 0.0 0.0 0.2 0.01
 
 // prevent stupid behavior
 #if defined ROTATE_SCANLINES && !defined SCANLINES
@@ -148,7 +148,7 @@ uniform COMPAT_PRECISION float a_corner;
 #define crt_gamma 2.5
 #define monitor_gamma 2.2
 #define bsmooth 600.0
-#define a_corner 0.03
+#define a_corner 0.0
 #endif
 
 vec4 scanline(vec2 coord, vec4 frame)
