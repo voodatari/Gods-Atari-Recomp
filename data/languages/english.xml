@@ -285,6 +285,12 @@
   <string id="side.help">Click / Space: pick (centre) or place (side) | Del: remove | Esc / F3: exit</string>
   <string id="side.unavailable">Sides: only on the stone background, in the shop or on the intro hero</string>
   <string id="side.nowide">Sides: turn on the wide area (16:9) first</string>
+  <string id="side.mask">mask   </string>
+  <string id="side.gradient">gradient</string>
+  <string id="side.help_hero">Click / Space: pick or place block | Del: remove | M: sky mask | G: gradient | Esc / F3: exit</string>
+  <string id="side.help_mask">Click and drag: paint or erase sky | A: automatic mask | M: blocks | G: gradient | Esc / F3: exit</string>
+  <string id="menu.hero_gradient">Intro sky as a gradient</string>
+  <string id="menu.hero_gradient.hint">On the intro hero picture, the five sky bands and their dithering are replaced by a smooth gradient through the same colours at the same heights (only with the wide 16:9 area).</string>
   <string id="side.saved">Sides saved in laterales.txt</string>
   <string id="side.error">Sides: could not save laterales.txt</string>
   <string id="mark.g0">empty</string>
