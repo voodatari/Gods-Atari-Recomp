@@ -109,7 +109,7 @@ static void apply_video_cfg(void)
     const char *pn = cfg_str("preset", "Soft CRT");
     video_use_external("");
     if (!strcmp(pn, "Custom")) snprintf(vcfg.preset, sizeof vcfg.preset, "Custom"); else video_set_preset(pn);
-    vcfg.filter = (int)cfg_num("filter", vcfg.filter);
+    vcfg.filter = (int)cfg_num("filter", vcfg.filter); if (getenv("GODS_FILTER")) vcfg.filter = atoi(getenv("GODS_FILTER"));          /* prueba: filtro de escalado */
     vcfg.src_mode = getenv("GODS_CRTAVG") ? atoi(getenv("GODS_CRTAVG")) : cfg_bool("crt_average", 1) ? 1 : 0;           /* 1 = los filtros CRT parten de la imagen promediada a 320x200 (aspecto original aunque el movimiento sea de subpixel) */
     vcfg.aspect = (int)cfg_num("aspect", 0);
     if (vcfg.filter < 0 || vcfg.filter > 2) vcfg.filter = 1;
@@ -122,7 +122,7 @@ static void apply_video_cfg(void)
         vcfg.p.p_vig = (float)cfg_num("params.p_vig", vcfg.p.p_vig);
         vcfg.p.p_bloom = (float)cfg_num("params.p_bloom", vcfg.p.p_bloom);
     }
-    const char *ex = cfg_str("external", "");
+    const char *ex = getenv("GODS_EXTSHADER") ? getenv("GODS_EXTSHADER") : cfg_str("external", "");          /* prueba: GODS_EXTSHADER=nombre ("-" = ninguno) */
     for (int i = 0; i < video_external_count(); i++)
         if (!strcmp(video_external_name(i), ex)) video_use_external(ex);
 }

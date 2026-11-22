@@ -10,7 +10,7 @@
 #endif
 
 VidCfg vcfg = {"Soft CRT", 1, 0, "", {0.35f, 0.25f, 0.10f, 1.10f, 0.35f, 0.15f}, 0};
-const char *VID_FILTERS[3] = {"Sharp", "Smooth", "Sharp bilinear"};
+const char *VID_FILTERS[3] = {"Sharp", "Smooth", "Extra smooth"};
 const char *VID_SOURCES[3] = {"Scaled", "320x200 averaged", "320x200 exact"};
 const char *VID_ASPECTS[4] = {"Original 4:3", "Square pixels 16:10", "Stretch", "Integer"};
 const char *VID_PRESETS[4] = {"None", "Scanlines", "Soft CRT", "Full CRT"};
@@ -221,13 +221,19 @@ static const char *COMMON_SRC =
     "\n"
     "vec3 fetch(vec2 c) {\n"
     "    if (smooth_mode == 0) return texture(tex, (floor(c * texSize) + 0.5) / texSize).rgb;\n"
+    /* 2 = muy suave: desenfoque gaussiano de 0,55 pixeles del juego (Suave a 1x da 0,41), igual con cualquier precision: 4 x 4 lecturas bilineales cuya separacion
+     * descuenta lo que ya desenfoca la bilineal de un texel (srcSize / texSize pixeles del juego; varianza de la bilineal = texel^2 / 6, de los pesos 1 3 3 1 = 0,75 sep^2) */
     "    if (smooth_mode == 2) {\n"
-    "        vec2 p = c * srcSize; vec2 f = fract(p); vec2 i = floor(p);\n"
-    "        vec2 s = clamp((f - 0.5) * outSize / srcSize + 0.5, 0.0, 1.0);\n"
-    "        return texture(tex, (i + s) / srcSize).rgb;\n"
+    "        vec2 tx = srcSize / texSize;\n"
+    "        vec2 st = sqrt(max(vec2(0.3025) - tx * tx / 6.0, vec2(0.0)) / 0.75) / srcSize;\n"
+    "        const float w[4] = float[4](0.125, 0.375, 0.375, 0.125);\n"
+    "        vec3 a = vec3(0.0);\n"
+    "        for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) a += w[i] * w[j] * texture(tex, c + vec2(float(i) - 1.5, float(j) - 1.5) * st).rgb;\n"
+    "        return a;\n"
     "    }\n"
     "    return texture(tex, c).rgb;\n"
     "}\n"
+    "vec3 fetchb(vec2 c) { return smooth_mode == 2 ? texture(tex, c).rgb : fetch(c); }\n"   /* el resplandor (ya desenfocado) con una sola lectura */
     "vec2 curve(vec2 c, float k) {\n"
     "    c = c * 2.0 - 1.0; vec2 o = abs(c.yx) * k * 0.25; c = c + c * o * o * 2.0; return c * 0.5 + 0.5;\n"
     "}\n";
@@ -246,7 +252,7 @@ static const char *FRAG_CRT =
     "    vec3 c = fetch(q);\n"
     "    if (p_bloom > 0.0) {\n"
     "        vec2 o = 1.5 / srcSize;\n"
-    "        vec3 b = (fetch(q + vec2(o.x, 0.0)) + fetch(q - vec2(o.x, 0.0)) + fetch(q + vec2(0.0, o.y)) + fetch(q - "
+    "        vec3 b = (fetchb(q + vec2(o.x, 0.0)) + fetchb(q - vec2(o.x, 0.0)) + fetchb(q + vec2(0.0, o.y)) + fetchb(q - "
     "vec2(0.0, o.y))) * 0.25;\n"
     "        c = mix(c, max(c, b), p_bloom * 0.6) + b * p_bloom * 0.15;\n"
     "    }\n"
