@@ -144,6 +144,8 @@ uint32_t host_sfx_hook(void);
 uint32_t host_flip_hook(void);
 uint32_t host_slow_on(void);
 uint32_t host_slow_off(void);
+uint32_t host_pw_on(void);
+uint32_t host_pw_off(void);
 uint32_t host_topten_pic(void);
 uint32_t host_menu_enter(void);
 uint32_t host_start_level(void);

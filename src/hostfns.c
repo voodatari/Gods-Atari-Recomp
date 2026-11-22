@@ -191,6 +191,9 @@ int machine_cur_lines(void);
 int host_slow;
 uint32_t host_slow_on(void) { host_slow = 1; return 0; }
 uint32_t host_slow_off(void) { host_slow = 0; return 0; }
+int host_pw_active;                                                           /* pantalla de la contrasena ($6ADE llamada desde $648A): el anfitrion filtra el mando (un toque = una letra, repeticion al mantener) */
+uint32_t host_pw_on(void) { host_pw_active = 1; return 0; }
+uint32_t host_pw_off(void) { host_pw_active = 0; return 0; }
 /* Tabla de records ($6890): antes se cargan las fuentes ($3632) en la zona donde esta el fondo (backscr.pi1, con su paleta) y la rutina que prepara el fondo ($6AAE)
  * da el fondo por cargado ($3F4 = 1), asi que la pantalla quedaba negra: se fuerza a cargarlo de nuevo */
 uint32_t host_topten_pic(void) { wr16(0x3F4, 0); return 0; }
@@ -741,7 +744,7 @@ static int exit_req;
 int host_exit_to_title(void) { if (!host_in_engine()) return -1; exit_req = 1; return 0; }
 static void exit_to_title(void)
 {
-    exit_req = 0; shop_req = 0; start_b_at = 0; host_slow = 0; shop_end(); wr16(0x508, 0);
+    exit_req = 0; shop_req = 0; start_b_at = 0; host_slow = 0; host_pw_active = 0; shop_end(); wr16(0x508, 0);
     call_game(0x2006C, 0, 0, d2);
     uint32_t base = rd32(0x2E24);
     if (base >= 0x1000 && base < 0x80000) a7 = base;

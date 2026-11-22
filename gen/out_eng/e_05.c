@@ -20054,13 +20054,13 @@ L_006484: ;
         }
     }
 L_00648A: ;
-    { uint32_t h_ = host_slow_on(); if (h_ == 1u) { RTS(); } if (h_) { call_dynamic(h_); return; } }
+    { uint32_t h_ = host_pw_on(); if (h_ == 1u) { RTS(); } if (h_) { call_dynamic(h_); return; } }
     ITR(0x648AU, 18);
     { /* 00648A 00648a bsr src=None dst=None cc=1 */
         CALL(e_006ADE, 0x648EU);
     }
 L_00648E: ;
-    { uint32_t h_ = host_slow_off(); if (h_ == 1u) { RTS(); } if (h_) { call_dynamic(h_); return; } }
+    { uint32_t h_ = host_pw_off(); if (h_ == 1u) { RTS(); } if (h_) { call_dynamic(h_); return; } }
     ITR(0x648EU, 12);
     { /* 00648E 00648e lea.l src=EA(absl r=0 d=0 v=666e) dst=EA(an r=1 d=0 v=0) */
         a1 = 0x666EU;
