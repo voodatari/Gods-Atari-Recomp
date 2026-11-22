@@ -149,21 +149,6 @@ void amiga_filter_changed(void)
 }
 
 static int g_fade_n, g_fade_left;                                              /* al parar la musica (cortar la intro) se baja en 1 s: cortarla en seco daba un chasquido (el cero del altavoz no esta en el centro); luego se libera */
-static double g_dur;                                                           /* cuando deja de sonar el modulo (segundos): al acabar solo, el ultimo segundo baja hasta 0 */
-/* el final de la musica no es el del modulo: las ultimas notas se cortan de golpe (chasquido) y luego queda silencio; se busca una vez, tocandolo aparte deprisa (11 kHz, sin interpolar) */
-static double audible_end(void)
-{
-    static double e = -1; if (e >= 0) return e;
-    e = 0; int err = 0;
-    openmpt_module *m = openmpt_module_create_from_memory2(g_mod, g_modlen, NULL, NULL, NULL, NULL, &err, NULL, NULL); if (!m) return e;
-    openmpt_module_set_repeat_count(m, 0); openmpt_module_set_render_param(m, OPENMPT_MODULE_RENDER_INTERPOLATIONFILTER_LENGTH, 1);
-    static float b[4096]; size_t t = 0, last = 0, k;
-    while ((k = openmpt_module_read_float_mono(m, 11025, 4096, b)) > 0) { for (size_t i = 0; i < k; i++) if (b[i] > 0.002f || b[i] < -0.002f) last = t + i; t += k; }
-    openmpt_module_destroy(m);
-    e = (double)(last + 1) / 11025.0;
-    if (getenv("GODS_MODLOG")) fprintf(stderr, "musica: suena hasta %.2f s (el modulo dura %.2f s)%c", e, (double)t / 11025.0, 10);
-    return e;
-}
 /* Empieza la musica desde el principio */
 void amiga_music_start(void)
 {
@@ -176,7 +161,6 @@ void amiga_music_start(void)
     if (!g_mpt) return;
     mpt_apply(g_mpt);
     openmpt_module_set_repeat_count(g_mpt, 0);
-    g_dur = audible_end();
     g_playing = 1;
 }
 /* Empieza la musica en una posicion de la lista de patrones (menu de pruebas) */
@@ -203,10 +187,6 @@ int amiga_music_mix(float *out, int n)
     int done = 0;
     while (done < n) {
         int c = n - done; if (c > 8192) c = 8192;
-        if (!g_fade_left && g_dur > 0 && !getenv("GODS_NOMODFADE")) {          /* acaba sola: el ultimo segundo antes de que deje de sonar baja hasta 0 */
-            double rem = g_dur - openmpt_module_get_position_seconds(g_mpt);
-            if (rem <= 1.0) { g_fade_left = (int)(rem * AUDIO_FS); if (g_fade_left < 1) g_fade_left = 1; g_fade_n = g_fade_left; if (getenv("GODS_MODLOG")) fprintf(stderr, "[f%llu] musica: acaba sola, baja en %.2f s%c", (unsigned long long)frame_count, rem, 10); }
-        }
         size_t k = openmpt_module_read_interleaved_float_stereo(g_mpt, AUDIO_FS, (size_t)c, buf);
         if (!k) { g_playing = 0; break; }
         if (g_fade_left) {
@@ -224,7 +204,7 @@ int amiga_music_mix(float *out, int n)
 /* ---- ganchos del juego: la intro del Atari llama a su piloto de sonido (Timer A) mientras toca su version de la melodia ---- */
 /* La musica de los dos sonidos va a la par: la del Atari corre siempre (el juego es el mismo); la del modulo se pone en el segundo que lleva la intro, asi que
  * al alternar de uno a otro (o al abrir el menu) sigue por el mismo punto */
-static int g_intro_started, g_intro_t0set; static uint64_t g_intro_t0;
+static int g_intro_started, g_intro_t0set; static uint64_t g_intro_t0, g_left_f;
 void amiga_intro_tick(void)
 {
     if (!g_intro_t0set) { g_intro_t0 = frame_count; g_intro_t0set = 1; }
@@ -234,9 +214,10 @@ void amiga_intro_tick(void)
     amiga_music_start();
     if (g_mpt && frame_count > g_intro_t0) openmpt_module_set_position_seconds(g_mpt, (double)(frame_count - g_intro_t0) / (machine_hz60() ? 60.0 : 50.0));
 }
-int amiga_intro_mutes_ym(void) { return g_intro_started && sound_set == 1; }          /* toda la intro con la musica de Amiga: la version del Atari no se oye ni cuando el modulo ya ha acabado (sus ultimas notas llevan continua y al pararse daban un chasquido) */
+int amiga_intro_mutes_ym(void) { return sound_set == 1 && (g_intro_started || (g_left_f && frame_count < g_left_f + 60)); }          /* toda la intro con la musica de Amiga y 1 s despues: la version del Atari no se oye (sus ultimas notas llevan continua y al pararse daban un chasquido, y al arrancar el juego el chip da un escalon) */
 void amiga_leave_intro(void)
 {
+    if (g_intro_started) g_left_f = frame_count;
     g_intro_started = 0; g_intro_t0set = 0;
     amiga_music_stop();
 }

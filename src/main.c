@@ -139,7 +139,9 @@ void audio_frame_ex(double gain, int mute)
     }
 #endif
     for (int i = 0; i < n; i++) {
-        float y = (am & 1) || ymoff ? 0.0f : mono[i] * 40000.0f;                    /* con la musica de Amiga sonando, la version del Atari de la misma melodia se silencia */
+        static float ymg = 1.0f; float yt = (am & 1) || ymoff ? 0.0f : 1.0f;          /* el Atari entra y sale en 20 ms, no de golpe */
+        if (ymg < yt) { ymg += 50.0f / AUDIO_FS; if (ymg > yt) ymg = yt; } else if (ymg > yt) { ymg -= 50.0f / AUDIO_FS; if (ymg < yt) ymg = yt; }
+        float y = mono[i] * 40000.0f * ymg;                    /* con la musica de Amiga sonando, la version del Atari de la misma melodia se silencia */
         float l = y, r = y;
         if (am) { l += amus[2 * i] * 30000.0f; r += amus[2 * i + 1] * 30000.0f; }
         l = mute ? 0.0f : l * (float)gain; r = mute ? 0.0f : r * (float)gain;
