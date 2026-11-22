@@ -19,6 +19,7 @@
 #include "scene.h"
 #include "bgrender.h"
 #include "skin.h"
+#include "video.h"
 
 typedef char GLchar_;
 typedef ptrdiff_t GLsizeiptr_;
@@ -81,9 +82,19 @@ static const char *FS =
     "  fragColor = vec4(texelFetch(uPal, ivec2(idx & 15, line), 0).rgb, 1.0);\n"
     "}\n";
 
+/* opcion "Aspecto CRT original con alta precision" (vcfg.src_mode, como en video_upload para la imagen de 4:3): la imagen compuesta (S x) se reduce a 1x antes de los filtros CRT; 1 media de cada bloque S x S, 2 su pixel central */
+static const char *FSA =
+    "#version 330 compatibility\n"
+    "uniform sampler2D uSrc; uniform int uS; uniform int uAM; out vec4 fragColor;\n"
+    "void main() { ivec2 o = ivec2(gl_FragCoord.xy) * uS;\n"
+    "  if (uAM == 2) { fragColor = vec4(texelFetch(uSrc, o + ivec2(uS / 2), 0).rgb, 1.0); return; }\n"
+    "  vec3 a = vec3(0.0); for (int j = 0; j < uS; j++) for (int i = 0; i < uS; i++) a += texelFetch(uSrc, o + ivec2(i, j), 0).rgb;\n"
+    "  fragColor = vec4(a / float(uS * uS), 1.0); }\n";
+
 extern int host_att_dy, host_wide_mode;                                                       /* camara original - camara actual (hostfns.c) */
 static GLuint prog, u_view, u_tex, u_pal, u_mode, u_const, u_s, u_vh, u_off;
 static GLuint fbo, fbo_tex; static int fbo_w, fbo_h;
+static GLuint prog_avg, ua_view, ua_src, ua_s, ua_am, fbo_avg, avg_tex; static int avg_w, avg_h;
 static GLuint tex_tiles, tex_pal, tex_hud, tex_tick, tex_raw, tex_sk_idx, tex_sk_rgb; static unsigned sk_gen = 0xFFFFFFFFu;
 #define NSLOT 8
 static struct { GLuint tex; const void *key; uint64_t frame; int h; int y0[SC_MAXSPR]; } slot[NSLOT]; static int slot_next;
@@ -131,6 +142,9 @@ int widegl_init(void)
     tex_sk_rgb = tex_new(GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 32, 16 * 256, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
     for (int i = 0; i < NSLOT; i++) { slot[i].tex = tex_new(GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 32, 8192, 0, GL_RED, GL_UNSIGNED_BYTE, NULL); }
     p_glGenFramebuffers(1, &fbo);
+    { GLuint fa = compile(GL_FRAGMENT_SHADER, FSA);                                                     /* el paso de reduccion a 1x (si falla, la imagen va sin reducir) */
+      if (fa) { GLuint pa = p_glCreateProgram(); p_glAttachShader(pa, v); p_glAttachShader(pa, fa); p_glLinkProgram(pa); GLint lk = 0; p_glGetProgramiv(pa, GL_LINK_STATUS, &lk);
+        if (lk) { prog_avg = pa; ua_view = (GLuint)p_glGetUniformLocation(pa, "uView"); ua_src = (GLuint)p_glGetUniformLocation(pa, "uSrc"); ua_s = (GLuint)p_glGetUniformLocation(pa, "uS"); ua_am = (GLuint)p_glGetUniformLocation(pa, "uAM"); p_glGenFramebuffers(1, &fbo_avg); } } }
     { GLint mt = 0; glGetIntegerv(GL_MAX_TEXTURE_SIZE, &mt); max_tex = mt > 0 ? mt : 2048; }
     ready = 1;
     return 1;
@@ -204,6 +218,34 @@ static void begin(int W, int H, int S, int vh)
     { static int pl_ = -1, cnt; if (pl_ < 0) pl_ = getenv("GODS_PALLOG") != NULL; if (pl_ && (cnt++ % 120) == 0) fprintf(stderr, "paleta color 1 por linea: 0=%06X 60=%06X 90=%06X 120=%06X 150=%06X 191=%06X (att_dy %d vh %d)\n", pal[1] & 0xFFFFFF, pal[60 * 16 + 1] & 0xFFFFFF, pal[90 * 16 + 1] & 0xFFFFFF, pal[120 * 16 + 1] & 0xFFFFFF, pal[150 * 16 + 1] & 0xFFFFFF, pal[191 * 16 + 1] & 0xFFFFFF, host_att_dy, vh); }
     tbind(1, tex_pal); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 16, 200, GL_BGRA, GL_UNSIGNED_BYTE, pal);
     p_glActiveTexture(GL_TEXTURE0);
+}
+
+/* final de la composicion: con la opcion de aspecto CRT original la imagen (W x H, escala S) se reduce a 1x (W / S x H / S), como la de 4:3 en video_upload; si no, la textura tal cual */
+static unsigned finish(int W, int H, int S, int *outw, int *outh)
+{
+    *outw = W; *outh = H;
+    int am = vcfg.src_mode;
+    if (S <= 1 || (am != 1 && am != 2) || !prog_avg || getenv("GODS_NOWIDEAVG")) return fbo_tex;
+    int w = W / S, h = H / S;
+    if (avg_w != w || avg_h != h) {
+        if (!avg_tex) avg_tex = tex_new(GL_NEAREST);
+        glBindTexture(GL_TEXTURE_2D, avg_tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
+        p_glBindFramebuffer(GL_FRAMEBUFFER, fbo_avg);
+        p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, avg_tex, 0);
+        if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { fprintf(stderr, "widegl: framebuffer de 1x incompleto (%dx%d)\n", w, h); p_glBindFramebuffer(GL_FRAMEBUFFER, 0); return fbo_tex; }
+        avg_w = w; avg_h = h;
+    }
+    p_glBindFramebuffer(GL_FRAMEBUFFER, fbo_avg);
+    glViewport(0, 0, w, h); glDisable(GL_SCISSOR_TEST); glDisable(GL_BLEND);
+    p_glUseProgram(prog_avg);
+    p_glUniform2f((GLint)ua_view, (float)w, (float)h); p_glUniform1i((GLint)ua_src, 0); p_glUniform1i((GLint)ua_s, S); p_glUniform1i((GLint)ua_am, am);
+    tbind(0, fbo_tex);
+    quad(0, 0, (float)w, (float)h, 0, 0, 1, 1, 0);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    p_glUseProgram(0);
+    *outw = w; *outh = h;
+    return avg_tex;
 }
 
 /* pinta la imagen del plan (area ampliada, ancho logico vw) y devuelve la textura y su tamano */
@@ -307,8 +349,7 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
     quad(0, (float)(vh * S), (float)W, (float)H, 0, 0, 1, 1, 0);
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
     p_glUseProgram(0);
-    *outw = W; *outh = H;
-    return fbo_tex;
+    return finish(W, H, S, outw, outh);
 }
 
 /* la imagen del propio juego (320 S x 200 S, ARGB) centrada en el area ampliada (fuera del nivel: titulo, tienda, marcadores) */
@@ -326,7 +367,6 @@ unsigned widegl_render_raw(const uint32_t *px, int S, int vw, int vh, int *outw,
     quad(x0, y0, x0 + 320.0f * S, y0 + 200.0f * S, 0, 0, 1, 1, 0);
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
     p_glUseProgram(0);
-    *outw = W; *outh = H;
-    return fbo_tex;
+    return finish(W, H, S, outw, outh);
 }
 #endif
