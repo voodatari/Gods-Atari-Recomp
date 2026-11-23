@@ -1466,6 +1466,7 @@ static void key_in_game(const VEvent *ev)
     int joy_bit = kbd_joy_bit(vk);
     if (joy_bit) kbd_state = down ? (kbd_state | joy_bit) : (kbd_state & ~joy_bit);
     int sc = kbd_scancode(vk);
+    if (joy_bit) sc = 0;          /* una tecla del mando (direcciones, disparo, disparo 2) no llega ademas al teclado del ST: el espacio, disparo 2 de partida, es la pausa del juego ($3348: pausa y espera otra tecla o el disparo) y cada pulsacion pausaba y despausaba */
     if (sc && !ev->rep && !host_rec_key((uint8_t)sc, down)) { inlog_gf++; inlog_line("K %ld %d %d\n", sc, down); inlog_gf--; machine_key((uint8_t)sc, down); }          /* la tecla tambien llega al juego (contrasenas, pausa...) */
 }
 
