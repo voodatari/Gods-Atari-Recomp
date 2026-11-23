@@ -387,6 +387,12 @@
   <string id="tab.soundtest.hint">Plays the sound effects, jingles and music of either version to check them.</string>
   <string id="menu.amiga_16_channels">16 channels for effects (Amiga)</string>
   <string id="menu.amiga_16_channels.hint">On: the Amiga sound effects have 16 channels (four copies of the original sound engine) and a new effect never cuts another when four are playing. Off: the original 4 channels.</string>
+  <string id="menu.positional_audio">Positional sound (Amiga)</string>
+  <string id="menu.positional_audio.hint">On: each effect plays at the stereo position and volume of where it happens on the screen (4:3, and 16:9 at any zoom): in the middle, centred and at 100 %; at an edge, 90 % to that side and 10 % volume; a little off the screen it fades out. Off: the Paula channels left and right as on the Amiga.</string>
+  <string id="menu.reverb">Effects reverb (Amiga)</string>
+  <string id="menu.reverb.hint">On: the sound effects play with the reverb of a large stone hall, like a cave or a church (the music does not change). Off: no reverb, as in the original.</string>
+  <string id="menu.reverb_shots">Reverb on shots too</string>
+  <string id="menu.reverb_shots.hint">On: the hero's shots also get reverb. Off: shots play dry.</string>
   <string id="menu.test_set">Test with</string>
   <string id="menu.test_set.hint">Which version's effects to play. The Atari effects need the game's engine running (use it from the title screen); the game keeps running behind the menu while they sound.</string>
   <string id="menu.test_effect">Effect number</string>

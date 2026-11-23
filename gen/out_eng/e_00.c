@@ -37171,6 +37171,7 @@ L_00D7AA: ;
         if (COND_11) goto L_00D7BE;
     }
 L_00D7AC: ;
+    { uint32_t h_ = host_fam_note(); if (h_ == 1u) { RTS(); } if (h_) { call_dynamic(h_); return; } }
     ITR(0xD7ACU, 16);
     { /* 00D7AC 00d7ac movea.l src=EA(absw r=0 d=0 v=f16) dst=EA(an r=4 d=0 v=0) */
         a4 = rd32(0xF16U);

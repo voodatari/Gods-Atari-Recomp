@@ -45,6 +45,7 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *w, int *h);
 unsigned widegl_render_raw(const uint32_t *px, int S, int vw, int vh, int *w, int *h);
 unsigned widegl_render_rawpw(const uint32_t *px, int pw, int S, int vw, int vh, int *w, int *h);
 extern int audio_lowpass;
+extern int amsnd_positional, amsnd_reverb, amsnd_reverb_shots;
 extern int sound_set, amiga_filter, amsnd_poly, amiga_test_active, machine_palette_mode, machine_fade_mode;
 void amiga_music_start_at(int order);
 void amiga_music_stop(void);
@@ -97,6 +98,7 @@ static void load_options(void)
     if (!sound_set) sound_set = (int)cfg_num("sound_set", 0);
     amiga_filter = (int)cfg_num("amiga_filter", 0);
     amsnd_poly = cfg_bool("amiga_16_channels", 1);
+    amsnd_positional = cfg_bool("positional_audio", 0); amsnd_reverb = cfg_bool("reverb", 0); amsnd_reverb_shots = cfg_bool("reverb_shots", 0);
     if (!machine_video_force) machine_set_video_hz((int)cfg_num("video_hz", 0));
     host_start_world = (int)cfg_num("start_level", 0); host_start_part = (int)cfg_num("start_part", 0); host_start_weapons = cfg_bool("start_weapon", 1); state_slot = (int)cfg_num("state_slot", 0); if (getenv("GODS_STATESLOT")) state_slot = atoi(getenv("GODS_STATESLOT"));
     host_copy_punish = cfg_bool("copy_punishment", 0); host_rapid_fire = cfg_bool("rapid_fire", 0); host_force_raster = cfg_bool("force_raster", 0);
@@ -144,6 +146,7 @@ static void save_options(void)
     cfg_set_num("sound_set", sound_set);
     cfg_set_num("amiga_filter", amiga_filter);
     cfg_set_bool("amiga_16_channels", amsnd_poly);
+    cfg_set_bool("positional_audio", amsnd_positional); cfg_set_bool("reverb", amsnd_reverb); cfg_set_bool("reverb_shots", amsnd_reverb_shots);
     cfg_set_num("video_hz", machine_video_force); cfg_set_num("start_level", host_start_world); cfg_set_num("start_part", host_start_part); cfg_set_bool("start_weapon", host_start_weapons); cfg_set_num("state_slot", state_slot);
     cfg_set_bool("copy_punishment", host_copy_punish); cfg_set_bool("rapid_fire", host_rapid_fire); cfg_set_bool("force_raster", host_force_raster);
     cfg_set_str("skin_tiles", skin_name(skin_mode)); cfg_set_str("skin_map", skin_map ? skin_name(skin_map - 1) : "same");
@@ -228,6 +231,13 @@ static const char *pm_hint(int i) { static const char *H[3] = { "valhint.palette
 static int g_poly(void) { return amsnd_poly; }
 static void s_poly(int v) { amsnd_poly = v; }
 static int poly_enabled(void) { return sound_set == 1; }
+static int g_posa(void) { return amsnd_positional; }
+static void s_posa(int v) { amsnd_positional = v; }
+static int g_rev(void) { return amsnd_reverb; }
+static void s_rev(int v) { amsnd_reverb = v; }
+static int g_revs(void) { return amsnd_reverb_shots; }
+static void s_revs(int v) { amsnd_reverb_shots = v; }
+static int revs_enabled(void) { return sound_set == 1 && amsnd_reverb; }
 
 /* ---- pruebas de sonido ---- */
 static const struct { const char *name; int ai, ap, mi; } JINGLES[] = {                  /* nombre, id y prioridad del Atari, id de Amiga */
@@ -630,6 +640,12 @@ static void menu_build(int have_gl)
     last_enabled(af_enabled);
     add_bool("menu.amiga_16_channels", "menu.amiga_16_channels.hint", g_poly, s_poly);
     last_enabled(poly_enabled);
+    add_bool("menu.positional_audio", "menu.positional_audio.hint", g_posa, s_posa);
+    last_enabled(poly_enabled);
+    add_bool("menu.reverb", "menu.reverb.hint", g_rev, s_rev);
+    last_enabled(poly_enabled);
+    add_bool("  menu.reverb_shots", "menu.reverb_shots.hint", g_revs, s_revs);
+    last_enabled(revs_enabled);
     add_bool("menu.smooth_audio", "menu.smooth_audio.hint", g_smooth, s_smooth);
     add_tab("tab.game", "tab.game.hint");
     add_bool("menu.original_cpu", "menu.original_cpu.hint", g_cpuo, s_cpuo);

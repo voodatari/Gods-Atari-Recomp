@@ -387,6 +387,12 @@
   <string id="tab.soundtest.hint">Reproduce los efectos de sonido, jingles y música de cualquiera de las dos versiones para comprobarlos.</string>
   <string id="menu.amiga_16_channels">16 canales para efectos (Amiga)</string>
   <string id="menu.amiga_16_channels.hint">Activado: los efectos de Amiga tienen 16 canales (cuatro copias del motor de sonido original) y un efecto nuevo nunca corta a otro cuando ya suenan cuatro. Desactivado: los 4 canales originales.</string>
+  <string id="menu.positional_audio">Sonido posicional (Amiga)</string>
+  <string id="menu.positional_audio.hint">Activado: cada efecto suena en el panorama y con el volumen de su posición en la pantalla (en 4:3 y en 16:9 a cualquier zoom): en el centro, centrado y al 100 %; en un borde, al 90 % hacia ese lado y al 10 % de volumen; un poco fuera de la pantalla se apaga. Desactivado: los canales de Paula a la izquierda y a la derecha como en el Amiga.</string>
+  <string id="menu.reverb">Reverberación de los efectos (Amiga)</string>
+  <string id="menu.reverb.hint">Activado: los efectos de sonido suenan con la reverberación de una sala de piedra grande, como una cueva o una iglesia (la música no cambia). Desactivado: sin reverberación, como el original.</string>
+  <string id="menu.reverb_shots">Reverberación también en los disparos</string>
+  <string id="menu.reverb_shots.hint">Activado: los disparos del héroe también llevan reverberación. Desactivado: los disparos suenan secos.</string>
   <string id="menu.test_set">Probar con</string>
   <string id="menu.test_set.hint">De qué versión son los efectos que suenan. Los del Atari necesitan el motor del juego en marcha (úsalo desde la pantalla de título); el juego sigue corriendo detrás del menú mientras suenan.</string>
   <string id="menu.test_effect">Número de efecto</string>

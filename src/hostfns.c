@@ -194,6 +194,73 @@ uint32_t host_slow_off(void) { host_slow = 0; return 0; }
 int host_pw_active;                                                           /* pantalla de la contrasena ($6ADE llamada desde $648A): el anfitrion filtra el mando (un toque = una letra, repeticion al mantener) */
 uint32_t host_pw_on(void) { host_pw_active = 1; return 0; }
 uint32_t host_pw_off(void) { host_pw_active = 0; return 0; }
+/* Companero volador (familiar de la tienda; $8B44 al comprarlo, posicion $8D06/$8D08): cada paso busca objetivo con $8B08 en la lista $E80 (x, y en pantalla y prioridad; $38C = entradas - 1)
+ * que llenan los enemigos que se ven: los que andan al pasar el recorte de pantalla de $D716 (que ademas pega al borde la coordenada del que asoma) y los voladores ($ED2A...). Con el area
+ * ampliada la lista trae los de toda la ventana ancha y a zoom 3 se iba lejos del heroe a por ellos: su rango es siempre el de la ventana original 4:3 a 1x. Al anotar cada enemigo que
+ * anda ($D7AC) se repite el recorte con la ventana de 320 x 192 de la camara original oculta (host_fam_note) y la busqueda ($8B08, solo desde el companero: $8808 / $88F8; el arma que busca
+ * objetivos, $169FA, no cambia) se hace aqui igual que el juego (la de mas prioridad; la elegida se marca con prioridad 0) con esas coordenadas y sin los que quedan fuera; los voladores,
+ * dentro de la caja en que el juego los tiene activos a 1x (camara original -64..+384, -48..+240). */
+#define FAM_N 200
+static struct { int16_t x, y, p, ox, oy; uint8_t ok; } fam_note[FAM_N];
+static struct { int16_t x, y, w, h; uint64_t f; } fam_raw;          /* el enemigo que se esta recortando ($D736: x, y en pantalla antes de alinear a 8, ancho y alto) */
+uint32_t host_fam_raw(void) { fam_raw.x = (int16_t)d0; fam_raw.y = (int16_t)d1; fam_raw.w = (int16_t)rd16(0x51A); fam_raw.h = (int16_t)rd16(0x51C); fam_raw.f = frame_count + 1; return 0; }
+uint32_t host_fam_note(void)
+{
+    extern int host_wide;
+    if (!host_wide) return 0;
+    int i = (int16_t)rd16(0x38C) + 1; if (i < 0 || i >= FAM_N) return 0;
+    fam_note[i].x = (int16_t)d0; fam_note[i].y = (int16_t)d1; fam_note[i].p = (int16_t)d2; fam_note[i].ok = 0;
+    if (fam_raw.f != frame_count + 1) return 0;
+    int ox = (int16_t)rd16(0x4D6) - (int16_t)rd16(0x3FFF20), oy = (int16_t)rd16(0x4D8) - (int16_t)rd16(0x3FFF22), w = fam_raw.w, h = fam_raw.h, ok = 1;
+    int x = (fam_raw.x + ox + 4) & ~7, y = (fam_raw.y + oy + 4) & ~7;                                  /* el recorte de $D736..$D7A2 con la ventana original */
+    if (y <= -16) { if (h + y + 16 <= 0) ok = 0; else y = -16; } else if (y + h > 0xD0 && 0xD0 - y <= 0) ok = 0;
+    if (x <= -16) { if (w + x + 16 <= 0) ok = 0; else x = -16; } else if (x + w > 0x150 && 0x150 - x <= 0) ok = 0;
+    fam_note[i].ox = (int16_t)x; fam_note[i].oy = (int16_t)y; fam_note[i].ok = (uint8_t)ok;
+    return 0;
+}
+/* El golpe del companero ($8AAA: marca 2 x 2 casillas de la rejilla de impactos en su posicion) solo cuenta, como a 1x, si cae dentro de la rejilla de la ventana original (desplazamiento
+ * 100 + x / 8 + y / 8 * 48 entre 48 y 1500, con x, y respecto a la camara original): con la rejilla ampliada heria a enemigos que a 1x estan fuera de la pantalla */
+uint32_t host_fam_hit(void)
+{
+    extern int host_wide;
+    if (!host_wide) return 0;
+    int x = (int16_t)rd16(0x8D06) - (int16_t)rd16(0x3FFF20), y = (int16_t)rd16(0x8D08) - (int16_t)rd16(0x3FFF22), off = 100 + (x >> 3) + ((y & ~7) >> 3) * 48;
+    if (off >= 48 && off < 1500) return 0;
+    if (getenv("GODS_FAMLOG")) fprintf(stderr, "[f%llu] golpe del companero fuera de la ventana original (%d,%d)%c", (unsigned long long)frame_count, x, y, 10);
+    int sx = (int16_t)rd16(0x8D06) - (int16_t)rd16(0x4D6), sy = (int16_t)rd16(0x8D08) - (int16_t)rd16(0x4D8);
+    d0 = (d0 & 0xFFFF0000u) | ((uint32_t)sx & 0xFFFFu); d1 = (d1 & 0xFFFF0000u) | ((uint32_t)sy & 0xFFFFu);
+    return 1;
+}
+uint32_t host_fam_target(void)
+{
+    extern int host_wide;
+    uint32_t r = rd32(a7);
+    int lg = getenv("GODS_FAMLOG") != NULL;
+    if (!host_wide && lg && (r == 0x880Cu || r == 0x88FCu)) { int n = (int16_t)rd16(0x38C); fprintf(stderr, "[f%llu] companero 1x en %d,%d camara %d,%d lista:", (unsigned long long)frame_count, (int16_t)rd16(0x8D06), (int16_t)rd16(0x8D08), (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8)); for (int i = 0; i <= n && i < 200; i++) fprintf(stderr, " (%d,%d p%d)", (int16_t)rd16(0xE80 + 6 * i), (int16_t)rd16(0xE82 + 6 * i), (int16_t)rd16(0xE84 + 6 * i)); fprintf(stderr, "%c", 10); }
+    if (!host_wide || (r != 0x880Cu && r != 0x88FCu)) return 0;
+    int cx = (int16_t)rd16(0x4D6), cy = (int16_t)rd16(0x4D8), hx = (int16_t)rd16(0x3FFF20), hy = (int16_t)rd16(0x3FFF22), ox = cx - hx, oy = cy - hy;
+    int n = (int16_t)rd16(0x38C); uint32_t a = 0xE80u, best = 0;
+    int bx = -1, by = -1, bp = -1;
+    if (lg) fprintf(stderr, "[f%llu] companero en %d,%d camara original %d,%d lista:", (unsigned long long)frame_count, (int16_t)rd16(0x8D06), (int16_t)rd16(0x8D08), hx, hy);
+    for (int i = 0; i <= n && i < FAM_N; i++, a += 6) {
+        int x = (int16_t)rd16(a), y = (int16_t)rd16(a + 2), p = (int16_t)rd16(a + 4), ok, tx, ty;
+        if (fam_note[i].x == x && fam_note[i].y == y && fam_note[i].p == p) { ok = fam_note[i].ok; tx = fam_note[i].ox; ty = fam_note[i].oy; }          /* enemigo que anda, anotado al recortarlo */
+        else { tx = x + ox; ty = y + oy; ok = tx >= -64 && tx < 384 && ty >= -48 && ty < 240; }                                                          /* volador */
+        if (lg) fprintf(stderr, " (%d,%d p%d%s)", tx, ty, p, ok ? "" : " fuera");
+        if (!ok || bp >= p) continue;
+        bp = p; bx = tx + hx; by = ty + hy; best = a;
+    }
+    if (lg) fprintf(stderr, " -> %s %d,%d%c", best ? "objetivo" : "ninguno", bx, by, 10);
+    d7 = (d7 & 0xFFFF0000u) | 0xFFFFu; a0 = 0xE84u + 6u * (uint32_t)(n + 1 > 0 ? n + 1 : 0);
+    if (best) {
+        a1 = best;
+        d0 = ((uint32_t)(int32_t)(int16_t)rd16(best) & 0xFFFF0000u) | ((uint32_t)bx & 0xFFFFu);          /* movem.w (a1) extiende el signo; el add.w de la camara solo toca la palabra baja */
+        d1 = ((uint32_t)(int32_t)(int16_t)rd16(best + 2) & 0xFFFF0000u) | ((uint32_t)by & 0xFFFFu);
+        d2 = (uint32_t)(int32_t)(int16_t)bp;
+        if (bp >= 0) wr16(best + 4, 0);
+    } else { d0 = (d0 & 0xFFFF0000u) | 0xFFFFu; d1 = (d1 & 0xFFFF0000u) | 0xFFFFu; d2 = (d2 & 0xFFFF0000u) | 0xFFFFu; }
+    return 1;
+}
 /* Tabla de records ($6890): antes se cargan las fuentes ($3632) en la zona donde esta el fondo (backscr.pi1, con su paleta) y la rutina que prepara el fondo ($6AAE)
  * da el fondo por cargado ($3F4 = 1), asi que la pantalla quedaba negra: se fuerza a cargarlo de nuevo */
 uint32_t host_topten_pic(void) { wr16(0x3F4, 0); return 0; }
@@ -824,8 +891,56 @@ uint32_t host_snd_busy(uint32_t v)
     if (snd_wait_skip) return v;
     return v || amsnd_busy() ? 1u : 0u;
 }
+/* Sonido posicional (opcion, solo con los efectos de Amiga): el efecto se coloca en el panorama segun la x en pantalla de quien lo pide (la ventana que se ve: 320 de ancho en 4:3, la ampliada
+ * de 16:9 a cualquier zoom) y su volumen baja hacia los bordes: en el centro panorama 0 y volumen 100 %, en un borde 90 % a ese lado y volumen 10 %, y hasta un 10 % del ancho fuera de la pantalla
+ * llega a 100 % y 0. Quien lo pide sale del punto del codigo desde el que se llama ($2006C; los 120 sitios del motor, medidos con GODS_SFXPOS): el heroe (pasos, saltos, escaleras, recoger objetos,
+ * sus disparos), el objeto de a0 (las letras de los bonus), la ficha del enemigo de a5, o la posicion que el sitio guardo en la pila antes de pedirlo (d0, d1: del mundo o de la pantalla segun el
+ * sitio; se toma la que cae cerca de la ventana). Fuera del nivel (menus, puntuacion, tienda) y si no se sabe: en el centro. */
+extern int amsnd_positional;
+void amsnd_trigger_pos(int id, int prio, float pan, float gain, int shot);
+static int sfx_win_w(void) { return host_wide ? host_vw : 320; }
+static int sfx_win_h(void) { return host_wide ? host_vh : 192; }
+static int sfx_near(int x, int y) { return x >= -96 && x < sfx_win_w() + 96 && y >= -96 && y < sfx_win_h() + 96; }          /* (x, y) de pantalla cerca de la ventana */
+static void sfx_pan_at(int sx, float *pan, float *gain)          /* sx = x en pantalla del centro de quien suena */
+{
+    float h = sfx_win_w() * 0.5f, u = (sx - h) / h, p = 0.9f * u, g = 1.0f - 0.9f * fabsf(u);
+    *pan = p < -1 ? -1 : p > 1 ? 1 : p; *gain = g < 0 ? 0 : g > 1 ? 1 : g;
+}
+static int sfx_where(uint32_t ret, float *pan, float *gain)          /* devuelve 1 si es un disparo del heroe */
+{
+    int shot = ret >= 0x15A00u && ret < 0x16000u;                    /* las rutinas de disparo de cada arma ($15AB2..$15FF2: efectos 2, 31 y 3 con prioridad 4) */
+    *pan = 0; *gain = 1;
+    if (!amsnd_positional || !host_in_engine() || !host_level_running() || rd16(0x3AE)) return shot;
+    int cx = (int16_t)rd16(0x4D6), cy = (int16_t)rd16(0x4D8), hx = (int16_t)rd16(0x35E) - cx + 16, x = hx;
+    int hero = (ret >= 0x10C00u && ret < 0x12C00u) || (ret >= 0x15A00u && ret < 0x16540u) || (ret >= 0x4A00u && ret < 0x4C00u) || (ret >= 0x3000u && ret < 0x4200u) || ret == 0x5AE6u || ret == 0x5C18u;
+    int center = (ret >= 0x5500u && ret < 0x5600u) || (ret >= 0x13000u && ret < 0x15000u) || ret >= 0x1E000u || (ret >= 0x6000u && ret < 0x7000u);
+    if (center) return shot;
+    if (!hero) {
+        uint32_t A5 = a5 & 0xFFFFFF, A0 = a0 & 0xFFFFFF, wb = rd32(0xF94), fb = rd32(0xFA4);
+        int sd0 = (int16_t)rd16(a7 + 6), sd1 = (int16_t)rd16(a7 + 4);          /* d0 y d1 que el sitio guardo en la pila antes de pedir el efecto */
+        if ((ret == 0x4650u || ret == 0x480Eu) && A0 >= 0x1AF62u && A0 < 0x1AF62u + 8u * 200u && (A0 - 0x1AF62u) % 8u == 0) x = (int16_t)rd16(A0) - cx + 8;
+        else if ((wb && A5 >= wb && A5 < wb + 24u * 32u && (A5 - wb) % 24u == 0) || (fb && A5 >= fb && A5 < fb + 0x14u * 48u && (A5 - fb) % 0x14u == 0)) x = (int16_t)rd16(A5) - cx + 8;
+        else if (ret >= 0xD600u && ret < 0xDB00u && A5 < 0xFFFF0u && sfx_near((int16_t)rd16(A5) - cx, (int16_t)rd16(A5 + 2) - cy)) x = (int16_t)rd16(A5) - cx + 8;          /* golpes ($D6F2..$DA1A): a5 = el proyectil o el enemigo (x, y del mundo) */
+        else if (sfx_near(sd0 - cx, sd1 - cy)) x = sd0 - cx + 8;
+        else if (sfx_near(sd0, sd1)) x = sd0 + 8;
+    }
+    sfx_pan_at(x, pan, gain);
+    return shot;
+}
 uint32_t host_sfx_hook(void)
 {
+    { static int pl = -1; if (pl < 0) pl = getenv("GODS_SFXPOS") != NULL;          /* prueba: registros y posiciones candidatas de quien pide el efecto */
+      if (pl) { fprintf(stderr, "[f%llu] SFXPOS id %u prio %u ret %X heroe %d,%d camv %d,%d camo %d,%d pila", (unsigned long long)frame_count, d0 & 0xFFFF, d1 & 0xFF, rd32(a7), (int16_t)rd16(0x35E), (int16_t)rd16(0x360), (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), (int16_t)rd16(0x3FFF20), (int16_t)rd16(0x3FFF22));
+        for (int k = 4; k < 16; k += 2) fprintf(stderr, " %d", (int16_t)rd16(a7 + k));
+        uint32_t A[7] = { a0, a1, a2, a3, a4, a5, a6 }; uint32_t D[8] = { d0, d1, d2, d3, d4, d5, d6, d7 };
+        fprintf(stderr, " |d"); for (int k = 2; k < 8; k++) fprintf(stderr, " %d", (int16_t)D[k]);
+        uint32_t wb = rd32(0xDFC), fb = rd32(0xFA4);
+        for (int k = 0; k < 7; k++) { uint32_t a = A[k] & 0xFFFFFF; fprintf(stderr, " a%d=%X", k, a);
+            if (wb && a >= wb && a < wb + 24 * 32 && (a - wb) % 24 == 0) fprintf(stderr, "[ene%d %d,%d]", (int)((a - wb) / 24), (int16_t)rd16(a), (int16_t)rd16(a + 2));
+            else if (fb && a >= fb && a < fb + 0x14 * 48 && (a - fb) % 0x14 == 0) fprintf(stderr, "[vol%d %d,%d]", (int)((a - fb) / 0x14), (int16_t)rd16(a), (int16_t)rd16(a + 2));
+            else if (a >= 0x1AF62 && a < 0x1AF62 + 8 * 200 && (a - 0x1AF62) % 8 == 0) fprintf(stderr, "[obj%d %d,%d]", (int)((a - 0x1AF62) / 8), (int16_t)rd16(a), (int16_t)rd16(a + 2));
+            else if (a < 0x100000 - 4) fprintf(stderr, "[%d,%d]", (int16_t)rd16(a), (int16_t)rd16(a + 2)); }
+        fprintf(stderr, "%c", 10); } }
     if (atari_bypass || sound_set != 1 || !amsnd_ready()) return 0;          /* sin el motor de Amiga (faltan los discos) suena el efecto del Atari */
     uint32_t id = d0 & 0xFFFF;
     /* "Parar todos los sonidos" del Atari que en Amiga no existen: la salida del nivel ($3798; Amiga $32D8 llama a $134E6, que solo para los efectos en bucle 19, 23, 52, 58, 60 y 66) y el final de la
@@ -842,8 +957,9 @@ uint32_t host_sfx_hook(void)
     }
     int to = sfx_lookup(id, d1 & 0xFF), prio = (int)(d1 & 0xFF);
     for (unsigned i = 0; i < sizeof SFXSITE / sizeof *SFXSITE; i++) if (SFXSITE[i].ret == rd32(a7)) { to = SFXSITE[i].id; prio = SFXSITE[i].prio; }
-    if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] sfx atari %u prio %u -> amiga %d (desde %X)%c", (unsigned long long)frame_count, id, (unsigned)(d1 & 0xFF), to, rd32(a7), 10);
-    if (to >= 0) amsnd_trigger(to, prio);
+    float pan, gain; int shot = sfx_where(rd32(a7) & 0xFFFFFF, &pan, &gain);
+    if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] sfx atari %u prio %u -> amiga %d (desde %X) pan %.2f vol %.2f%s%c", (unsigned long long)frame_count, id, (unsigned)(d1 & 0xFF), to, rd32(a7), pan, gain, shot ? " disparo" : "", 10);
+    if (to >= 0) amsnd_trigger_pos(to, prio, pan, gain, shot);
     return 1;
 }
 
@@ -855,8 +971,9 @@ static uint32_t xfx(int id, int prio)
 {
     if (getenv("GODS_XFXTEST")) fprintf(stderr, "[f%llu] peticion de efecto extra %d (prueba: se registra aunque no haya sonido de Amiga) contador $366=%d heroe %d,%d%c", (unsigned long long)frame_count, id, rd16(0x366), (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10);
     if (atari_bypass || sound_set != 1 || !amsnd_ready()) return 0;
-    if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] sfx extra amiga %d prio %d%c", (unsigned long long)frame_count, id, prio, 10);
-    amsnd_trigger(id, prio);
+    float pan, gain; sfx_where((id == 23 || id == 40 || id == 43) ? 0x10C00u : 0x13000u, &pan, &gain);          /* en el aire, escalera, interruptor: el heroe; el resto, en el centro */
+    if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] sfx extra amiga %d prio %d pan %.2f vol %.2f%c", (unsigned long long)frame_count, id, prio, pan, gain, 10);
+    amsnd_trigger_pos(id, prio, pan, gain, 0);
     return 1;
 }
 uint32_t host_xfx_113fc(void) { xfx(23, 1); return 0; }
