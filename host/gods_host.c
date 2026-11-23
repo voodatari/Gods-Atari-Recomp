@@ -46,6 +46,7 @@ unsigned widegl_render_raw(const uint32_t *px, int S, int vw, int vh, int *w, in
 unsigned widegl_render_rawpw(const uint32_t *px, int pw, int S, int vw, int vh, int *w, int *h);
 extern int audio_lowpass;
 extern int amsnd_positional, amsnd_reverb, amsnd_reverb_shots;
+extern float amsnd_pos_edge_vol, amsnd_pos_edge_pan, amsnd_pos_margin, amsnd_pos_far_vol, amsnd_rv_level, amsnd_rv_size, amsnd_rv_damp, amsnd_rv_pre, amsnd_rv_er, amsnd_rv_lowcut, amsnd_rv_highcut, amsnd_rv_music;
 extern int sound_set, amiga_filter, amsnd_poly, amiga_test_active, machine_palette_mode, machine_fade_mode;
 void amiga_music_start_at(int order);
 void amiga_music_stop(void);
@@ -98,6 +99,18 @@ static void load_options(void)
     if (!sound_set) sound_set = (int)cfg_num("sound_set", 0);
     amiga_filter = (int)cfg_num("amiga_filter", 0);
     amsnd_poly = cfg_bool("amiga_16_channels", 1);
+    amsnd_pos_edge_vol = (float)cfg_num("pos_edge_volume", 0.1);
+    amsnd_pos_edge_pan = (float)cfg_num("pos_edge_pan", 0.9);
+    amsnd_pos_margin = (float)cfg_num("pos_margin", 0.1);
+    amsnd_pos_far_vol = (float)cfg_num("pos_far_volume", 0);
+    amsnd_rv_level = (float)cfg_num("reverb_level", 1);
+    amsnd_rv_size = (float)cfg_num("reverb_size", 0.85);
+    amsnd_rv_damp = (float)cfg_num("reverb_damping", 0.35);
+    amsnd_rv_pre = (float)cfg_num("reverb_predelay", 32);
+    amsnd_rv_er = (float)cfg_num("reverb_early", 1);
+    amsnd_rv_lowcut = (float)cfg_num("reverb_lowcut", 140);
+    amsnd_rv_highcut = (float)cfg_num("reverb_highcut", 6500);
+    amsnd_rv_music = (float)cfg_num("reverb_music", 1);
     amsnd_positional = cfg_bool("positional_audio", 0); amsnd_reverb = cfg_bool("reverb", 0); amsnd_reverb_shots = cfg_bool("reverb_shots", 0);
     if (!machine_video_force) machine_set_video_hz((int)cfg_num("video_hz", 0));
     host_start_world = (int)cfg_num("start_level", 0); host_start_part = (int)cfg_num("start_part", 0); host_start_weapons = cfg_bool("start_weapon", 1); state_slot = (int)cfg_num("state_slot", 0); if (getenv("GODS_STATESLOT")) state_slot = atoi(getenv("GODS_STATESLOT"));
@@ -146,6 +159,18 @@ static void save_options(void)
     cfg_set_num("sound_set", sound_set);
     cfg_set_num("amiga_filter", amiga_filter);
     cfg_set_bool("amiga_16_channels", amsnd_poly);
+    cfg_set_num("pos_edge_volume", amsnd_pos_edge_vol);
+    cfg_set_num("pos_edge_pan", amsnd_pos_edge_pan);
+    cfg_set_num("pos_margin", amsnd_pos_margin);
+    cfg_set_num("pos_far_volume", amsnd_pos_far_vol);
+    cfg_set_num("reverb_level", amsnd_rv_level);
+    cfg_set_num("reverb_size", amsnd_rv_size);
+    cfg_set_num("reverb_damping", amsnd_rv_damp);
+    cfg_set_num("reverb_predelay", amsnd_rv_pre);
+    cfg_set_num("reverb_early", amsnd_rv_er);
+    cfg_set_num("reverb_lowcut", amsnd_rv_lowcut);
+    cfg_set_num("reverb_highcut", amsnd_rv_highcut);
+    cfg_set_num("reverb_music", amsnd_rv_music);
     cfg_set_bool("positional_audio", amsnd_positional); cfg_set_bool("reverb", amsnd_reverb); cfg_set_bool("reverb_shots", amsnd_reverb_shots);
     cfg_set_num("video_hz", machine_video_force); cfg_set_num("start_level", host_start_world); cfg_set_num("start_part", host_start_part); cfg_set_bool("start_weapon", host_start_weapons); cfg_set_num("state_slot", state_slot);
     cfg_set_bool("copy_punishment", host_copy_punish); cfg_set_bool("rapid_fire", host_rapid_fire); cfg_set_bool("force_raster", host_force_raster);
@@ -238,6 +263,32 @@ static void s_rev(int v) { amsnd_reverb = v; }
 static int g_revs(void) { return amsnd_reverb_shots; }
 static void s_revs(int v) { amsnd_reverb_shots = v; }
 static int revs_enabled(void) { return sound_set == 1 && amsnd_reverb; }
+static double g_pos_edge_vol(void) { return amsnd_pos_edge_vol; }
+static void s_pos_edge_vol(double v) { amsnd_pos_edge_vol = (float)v; }
+static double g_pos_edge_pan(void) { return amsnd_pos_edge_pan; }
+static void s_pos_edge_pan(double v) { amsnd_pos_edge_pan = (float)v; }
+static double g_pos_margin(void) { return amsnd_pos_margin; }
+static void s_pos_margin(double v) { amsnd_pos_margin = (float)v; }
+static double g_pos_far_vol(void) { return amsnd_pos_far_vol; }
+static void s_pos_far_vol(double v) { amsnd_pos_far_vol = (float)v; }
+static double g_rv_level(void) { return amsnd_rv_level; }
+static void s_rv_level(double v) { amsnd_rv_level = (float)v; }
+static double g_rv_size(void) { return amsnd_rv_size; }
+static void s_rv_size(double v) { amsnd_rv_size = (float)v; }
+static double g_rv_damp(void) { return amsnd_rv_damp; }
+static void s_rv_damp(double v) { amsnd_rv_damp = (float)v; }
+static double g_rv_pre(void) { return amsnd_rv_pre; }
+static void s_rv_pre(double v) { amsnd_rv_pre = (float)v; }
+static double g_rv_er(void) { return amsnd_rv_er; }
+static void s_rv_er(double v) { amsnd_rv_er = (float)v; }
+static double g_rv_lowcut(void) { return amsnd_rv_lowcut; }
+static void s_rv_lowcut(double v) { amsnd_rv_lowcut = (float)v; }
+static double g_rv_highcut(void) { return amsnd_rv_highcut; }
+static void s_rv_highcut(double v) { amsnd_rv_highcut = (float)v; }
+static double g_rv_music(void) { return amsnd_rv_music; }
+static void s_rv_music(double v) { amsnd_rv_music = (float)v; }
+static int posa_enabled(void) { return sound_set == 1 && amsnd_positional; }
+static void act_afx_defaults(void) { amsnd_pos_edge_vol = 0.1f; amsnd_pos_edge_pan = 0.9f; amsnd_pos_margin = 0.1f; amsnd_pos_far_vol = 0.0f; amsnd_rv_level = 1.0f; amsnd_rv_size = 0.85f; amsnd_rv_damp = 0.35f; amsnd_rv_pre = 32.0f; amsnd_rv_er = 1.0f; amsnd_rv_lowcut = 140.0f; amsnd_rv_highcut = 6500.0f; amsnd_rv_music = 1.0f; }
 
 /* ---- pruebas de sonido ---- */
 static const struct { const char *name; int ai, ap, mi; } JINGLES[] = {                  /* nombre, id y prioridad del Atari, id de Amiga */
@@ -642,10 +693,23 @@ static void menu_build(int have_gl)
     last_enabled(poly_enabled);
     add_bool("menu.positional_audio", "menu.positional_audio.hint", g_posa, s_posa);
     last_enabled(poly_enabled);
+    add_slider("  menu.pos_edge_volume", "menu.pos_edge_volume.hint", 0, 1, 0.05, NULL, g_pos_edge_vol, s_pos_edge_vol); last_enabled(posa_enabled);
+    add_slider("  menu.pos_edge_pan", "menu.pos_edge_pan.hint", 0, 1, 0.05, NULL, g_pos_edge_pan, s_pos_edge_pan); last_enabled(posa_enabled);
+    add_slider("  menu.pos_margin", "menu.pos_margin.hint", 0, 0.5, 0.05, NULL, g_pos_margin, s_pos_margin); last_enabled(posa_enabled);
+    add_slider("  menu.pos_far_volume", "menu.pos_far_volume.hint", 0, 1, 0.05, NULL, g_pos_far_vol, s_pos_far_vol); last_enabled(posa_enabled);
     add_bool("menu.reverb", "menu.reverb.hint", g_rev, s_rev);
     last_enabled(poly_enabled);
     add_bool("  menu.reverb_shots", "menu.reverb_shots.hint", g_revs, s_revs);
     last_enabled(revs_enabled);
+    add_slider("  menu.reverb_level", "menu.reverb_level.hint", 0, 2, 0.05, NULL, g_rv_level, s_rv_level); last_enabled(revs_enabled);
+    add_slider("  menu.reverb_music", "menu.reverb_music.hint", 0, 1, 0.05, NULL, g_rv_music, s_rv_music); last_enabled(revs_enabled);
+    add_slider("  menu.reverb_size", "menu.reverb_size.hint", 0, 1, 0.05, NULL, g_rv_size, s_rv_size); last_enabled(revs_enabled);
+    add_slider("  menu.reverb_damping", "menu.reverb_damping.hint", 0, 1, 0.05, NULL, g_rv_damp, s_rv_damp); last_enabled(revs_enabled);
+    add_slider("  menu.reverb_predelay", "menu.reverb_predelay.hint", 0, 150, 2, "%.0f ms", g_rv_pre, s_rv_pre); last_enabled(revs_enabled);
+    add_slider("  menu.reverb_early", "menu.reverb_early.hint", 0, 2, 0.1, NULL, g_rv_er, s_rv_er); last_enabled(revs_enabled);
+    add_slider("  menu.reverb_lowcut", "menu.reverb_lowcut.hint", 20, 1000, 20, "%.0f Hz", g_rv_lowcut, s_rv_lowcut); last_enabled(revs_enabled);
+    add_slider("  menu.reverb_highcut", "menu.reverb_highcut.hint", 1000, 18000, 500, "%.0f Hz", g_rv_highcut, s_rv_highcut); last_enabled(revs_enabled);
+    add_action("  menu.audio_fx_defaults", "menu.audio_fx_defaults.hint", act_afx_defaults); last_enabled(poly_enabled);
     add_bool("menu.smooth_audio", "menu.smooth_audio.hint", g_smooth, s_smooth);
     add_tab("tab.game", "tab.game.hint");
     add_bool("menu.original_cpu", "menu.original_cpu.hint", g_cpuo, s_cpuo);

@@ -33,6 +33,11 @@ int amsnd_poly = 1;                                        /* 1 = 16 canales (4 
 /* Opciones: sonido posicional (cada voz de Paula se coloca en el panorama y con el volumen que le da la posicion en pantalla de quien pide el efecto, ver hostfns.c; desactivado: las voces 0 y 3
  * a la izquierda y 1 y 2 a la derecha, como el Amiga) y reverberacion de los efectos (sala de piedra grande: cueva o iglesia), con o sin los disparos del heroe */
 int amsnd_positional, amsnd_reverb, amsnd_reverb_shots;
+/* Ajustes (menu de sonido y options.json). Posicional: volumen y panorama en el borde de la pantalla, margen fuera de ella (fraccion del ancho) en el que llegan al extremo y volumen mas alla.
+ * Reverberacion: nivel (1 = el de partida), tamano de la sala (cola), amortiguacion de agudos de la cola, predemora (ms), primeras reflexiones (1 = el de partida), cortes de graves y agudos de
+ * lo que entra (Hz) y cuanto de la musica de la partida (la del Atari; la de la intro de Amiga no) entra en ella */
+float amsnd_pos_edge_vol = 0.10f, amsnd_pos_edge_pan = 0.90f, amsnd_pos_margin = 0.10f, amsnd_pos_far_vol = 0.0f;
+float amsnd_rv_level = 1.0f, amsnd_rv_size = 0.85f, amsnd_rv_damp = 0.35f, amsnd_rv_pre = 32.0f, amsnd_rv_er = 1.0f, amsnd_rv_lowcut = 140.0f, amsnd_rv_highcut = 6500.0f, amsnd_rv_music = 1.0f;
 
 /* ------------------------------------------------------------------------------------------------ Paula */
 #define PAULA_CLK 3546895.0                                /* reloj de Paula (PAL) */
@@ -62,7 +67,7 @@ static Inst inst[NINST];
 static Inst *cur;
 
 static void use(int i) { cur = &inst[i]; amem = cur->mem; }
-static void voice_pos(Inst *x, int k, float pan, float gain, int shot);
+static void voice_pos(Inst *x, int k, float pan, float gain, int fl);
 
 static void irq_set(int n) { cur->intreq |= (uint16_t)(0x80 << n); }
 
@@ -249,6 +254,7 @@ int amsnd_init(void)
     if (getenv("GODS_POSAUDIO")) amsnd_positional = atoi(getenv("GODS_POSAUDIO"));          /* pruebas sin menu */
     if (getenv("GODS_REVERB")) amsnd_reverb = atoi(getenv("GODS_REVERB"));
     if (getenv("GODS_REVERBSHOTS")) amsnd_reverb_shots = atoi(getenv("GODS_REVERBSHOTS"));
+    if (getenv("GODS_REVMUSIC")) amsnd_rv_music = (float)atof(getenv("GODS_REVMUSIC"));
     size_t dl = 0; const uint8_t *d1img = amiga_disk(1, &dl);
     if (!d1img) return 0;
     char nm[64]; unsigned lba, cnt;
@@ -294,7 +300,7 @@ int amsnd_init(void)
 /* ------------------------------------------------------------------------------------------------ peticiones y generacion */
 #define QMAX 64
 static struct { int id, prio, shot; float pan, gain; } q[QMAX]; static int qn;
-/* pan: -1 izquierda .. 1 derecha; gain: 0..1; shot: disparo del heroe (sin reverberacion salvo con la opcion) */
+/* pan: -1 izquierda .. 1 derecha; gain: 0..1; shot: 1 = disparo del heroe (sin reverberacion salvo con la opcion), 2 = sin reverberacion (clics de los menus) */
 void amsnd_trigger_pos(int id, int prio, float pan, float gain, int shot) { if (qn < QMAX) { q[qn].id = id; q[qn].prio = prio; q[qn].pan = pan; q[qn].gain = gain; q[qn].shot = shot; qn++; } }
 void amsnd_trigger(int id, int prio) { amsnd_trigger_pos(id, prio, 0.0f, 1.0f, 0); }
 static float t_pan, t_gain = 1.0f; static int t_shot;                 /* posicion del efecto que se esta repartiendo */
@@ -335,11 +341,11 @@ static int free_slots(int i) { int n = 0; for (int k = 0; k < 4; k++) if (inst[i
 static int voices_needed(int id) { int b = inst[0].mem[0x20BCE + id * 6]; return (b < 4) ? b + 1 : 1; }
 
 /* Ganancias de una voz con su panorama (ley de potencia constante: centrada, 0,707 a cada lado; en un extremo, 1 a ese lado como una voz del Amiga) */
-static void voice_pos(Inst *x, int k, float pan, float gain, int shot)
+static void voice_pos(Inst *x, int k, float pan, float gain, int fl)          /* fl: 1 = disparo del heroe, 2 = sin reverberacion (clics de los menus), 4 = musica (jingles) */
 {
     if (pan < -1) pan = -1; if (pan > 1) pan = 1;
     double th = (pan + 1.0) * 3.14159265358979 / 4.0;
-    x->vl[k] = gain * (float)cos(th); x->vr[k] = gain * (float)sin(th); x->vs[k] = shot ? -gain : gain;          /* envio negativo = disparo */
+    x->vl[k] = gain * (float)cos(th); x->vr[k] = gain * (float)sin(th); x->vs[k] = (fl & 2) ? 0.0f : (fl & 1) ? -1.0f : (fl & 4) ? 2.0f : 1.0f;          /* envio a la reverberacion: 1 = si, -1 = disparo (segun la opcion), 0 = no, 2 = musica (con su envio) */
 }
 static void run_trigger(int i, int id, int prio)
 {
@@ -354,7 +360,7 @@ static void run_trigger(int i, int id, int prio)
     /* voces que ha tomado el efecto: aquellas cuya ficha ha cambiado (la voz k del motor es el canal k de Paula) */
     if (id > 0 && id < 128) {
         int took = 0;
-        for (int k = 0; k < 4; k++) if (memcmp(&vsn[k * 0x94], &cur->mem[0x20350 + k * 0x94], 0x94)) { voice_pos(cur, k, t_pan, t_gain, t_shot); took |= 1 << k; }
+        for (int k = 0; k < 4; k++) if (memcmp(&vsn[k * 0x94], &cur->mem[0x20350 + k * 0x94], 0x94)) { voice_pos(cur, k, t_pan, t_gain, t_shot | ((id == 36 || id == 37 || id == 42) ? 4 : 0)); took |= 1 << k; }          /* 36, 37 y 42: las melodias largas (puntuacion, fin de la partida) */
         static int pl = -1; if (pl < 0) pl = getenv("GODS_AMPOS") != NULL;          /* prueba: voces que toma cada efecto y su posicion */
         if (pl) { extern uint64_t frame_count; fprintf(stderr, "[f%llu] amiga efecto %d -> copia %d pan %.2f vol %.2f disparo %d voces %d%d%d%d%c", (unsigned long long)frame_count, id, i, t_pan, t_gain, t_shot, took & 1, (took >> 1) & 1, (took >> 2) & 1, (took >> 3) & 1, 10); }
     }
@@ -461,7 +467,7 @@ static void synth_inst_ex(int i, int n, float *out, float *wet)
             if (pos) { vl = v[k] * cur->vl[k]; vr = v[k] * cur->vr[k]; }
             else if (k == 0 || k == 3) { vl = v[k]; vr = 0; } else { vl = 0; vr = v[k]; }
             l += vl; r += vr;
-            if (wet && (cur->vs[k] >= 0 || amsnd_reverb_shots)) { wl += vl; wr += vr; }
+            if (wet && (cur->vs[k] > 0 || (cur->vs[k] < 0 && amsnd_reverb_shots))) { float e = cur->vs[k] > 1.5f ? amsnd_rv_music : 1.0f; wl += vl * e; wr += vr * e; }
         }
         cur->lp[0] += kf * (l - cur->lp[0]); cur->lp[1] += kf * (r - cur->lp[1]);
         out[2 * s] += cur->lp[0]; out[2 * s + 1] += cur->lp[1];
@@ -472,9 +478,8 @@ static void synth_inst_ex(int i, int n, float *out, float *wet)
 /* ------------------------------------------------------------------------------------------------ reverberacion */
 /* Sala de piedra grande (cueva o iglesia): predemora, primeras reflexiones y la cola de Freeverb (Jezar at Dreampoint, dominio publico: 8 filtros peine con
  * amortiguacion y 4 pasatodo por canal, con las afinaciones originales para 44,1 kHz). Entra lo que envian las voces (sin los disparos salvo con la opcion). */
-#define RV_PRE   (AUDIO_FS * 32 / 1000)                    /* predemora: 32 ms */
 #define RV_ERN   8
-#define RV_PREBUF 4096
+#define RV_PREBUF 16384                                    /* predemora (hasta 150 ms) + primeras reflexiones (60 ms) */
 static const int rv_ct[8] = { 1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617 }, rv_at[4] = { 556, 441, 341, 225 };
 static const int rv_ert[RV_ERN] = { 389, 617, 883, 1171, 1499, 1873, 2209, 2647 };          /* primeras reflexiones (muestras despues de la predemora: 9 a 60 ms) */
 static const float rv_erg[RV_ERN] = { 0.46f, 0.40f, 0.36f, 0.31f, 0.27f, 0.23f, 0.20f, 0.17f };
@@ -504,8 +509,11 @@ static void rv_clear(void)
 /* Procesa n muestras de envio (estereo) y suma la parte reverberada a out */
 static void rv_run(const float *in, float *out, int n)
 {
-    const float fb = 0.85f * 0.28f + 0.7f, damp = 0.35f * 0.4f, ig = 0.015f, wet = 0.55f, er = 0.30f;   /* sala 0,85 (cola de unos 3,5 s), amortiguacion 0,35 */
-    const float khp = 1.0f - (float)exp(-2.0 * 3.14159265358979 * 140.0 / AUDIO_FS), klp = 1.0f - (float)exp(-2.0 * 3.14159265358979 * 6500.0 / AUDIO_FS);
+    float sz = amsnd_rv_size < 0 ? 0 : amsnd_rv_size > 1 ? 1 : amsnd_rv_size, dm = amsnd_rv_damp < 0 ? 0 : amsnd_rv_damp > 1 ? 1 : amsnd_rv_damp;
+    const float fb = sz * 0.28f + 0.7f, damp = dm * 0.4f, ig = 0.015f, wet = 0.55f * amsnd_rv_level, er = 0.30f * amsnd_rv_level * amsnd_rv_er;   /* de partida: sala 0,85 (cola de unos 3 s), amortiguacion 0,35 */
+    double lc = amsnd_rv_lowcut < 20 ? 20 : amsnd_rv_lowcut, hc = amsnd_rv_highcut > 18000 ? 18000 : amsnd_rv_highcut < lc + 100 ? lc + 100 : amsnd_rv_highcut;
+    const float khp = 1.0f - (float)exp(-2.0 * 3.14159265358979 * lc / AUDIO_FS), klp = 1.0f - (float)exp(-2.0 * 3.14159265358979 * hc / AUDIO_FS);
+    int pre = (int)(amsnd_rv_pre * AUDIO_FS / 1000.0f); if (pre < 0) pre = 0; if (pre > AUDIO_FS * 150 / 1000) pre = AUDIO_FS * 150 / 1000;
     if (!rv_ok) rv_init();
     for (int s = 0; s < n; s++) {
         float x[2];
@@ -514,7 +522,7 @@ static void rv_run(const float *in, float *out, int n)
             rv_lpi[ch] += klp * (v - rv_lpi[ch]); rv_hp[ch] += khp * (rv_lpi[ch] - rv_hp[ch]);
             rv_pre[ch][rv_pi] = rv_lpi[ch] - rv_hp[ch];                  /* piedra: sin graves retumbantes ni agudos brillantes */
         }
-        int p = rv_pi - RV_PRE; if (p < 0) p += RV_PREBUF;
+        int p = rv_pi - pre; if (p < 0) p += RV_PREBUF;
         for (int ch = 0; ch < 2; ch++) {
             float d = rv_pre[ch][p], e = 0, acc = 0, inp = d * ig;
             for (int k = 0; k < RV_ERN; k++) { int q2 = p - rv_ert[k] - ch * 37; while (q2 < 0) q2 += RV_PREBUF; e += rv_pre[(k & 1) ? ch ^ 1 : ch][q2] * rv_erg[k]; }
@@ -541,6 +549,7 @@ static void rv_run(const float *in, float *out, int n)
 /* Avanza el motor y escribe n muestras estereo (float, +-1) sumadas en out. El motor da un paso cada 1/50 s de AUDIO (la velocidad PAL de los efectos y jingles) aunque el
  * video vaya a 60 Hz: los pasos se cuentan en muestras, no en fotogramas. */
 #define TICK_SAMPLES (AUDIO_FS / 50)
+static float wet[2 * (AUDIO_FS / 10)]; static int wet_n;                    /* lo que los efectos envian a la reverberacion en la ultima llamada */
 void amsnd_render(int n, float *out)
 {
     static int tick_left;
@@ -551,7 +560,6 @@ void amsnd_render(int n, float *out)
     t_pan = 0.0f; t_gain = 1.0f; t_shot = 0;
     qn = 0;
     int done = 0, ex = amsnd_positional || amsnd_reverb;
-    static float wet[2 * (AUDIO_FS / 10)];
     float *wb = amsnd_reverb && n <= AUDIO_FS / 10 ? wet : NULL;
     if (wb) memset(wb, 0, sizeof(float) * 2 * (size_t)n);
     while (done < n) {
@@ -560,6 +568,13 @@ void amsnd_render(int n, float *out)
         for (int i = 0; i < ni; i++) { if (ex) synth_inst_ex(i, seg, out + 2 * done, wb ? wb + 2 * done : NULL); else synth_inst(i, seg, out + 2 * done); }
         done += seg; tick_left -= seg;
     }
-    if (wb) { rv_run(wb, out, n); rv_quiet = 0; }
-    else if (!rv_quiet) { rv_clear(); rv_quiet = 1; }                       /* al quitar la opcion la cola no se queda guardada para la proxima vez */
+    wet_n = wb ? n : 0;
+}
+/* Reverberacion de todo lo que suena menos la musica de la intro (main.c, despues de amsnd_render): lo que enviaron los efectos mas extra (la musica de la partida con su envio; NULL = nada) se suma reverberado a out */
+void amsnd_reverb_mix(float *out, const float *extra, int n)
+{
+    if (!amsnd_reverb || n > AUDIO_FS / 10) { if (!rv_quiet) { rv_clear(); rv_quiet = 1; } return; }          /* al quitar la opcion la cola no se queda guardada para la proxima vez */
+    if (wet_n != n) { memset(wet, 0, sizeof(float) * 2 * (size_t)n); }
+    if (extra) for (int i = 0; i < 2 * n; i++) wet[i] += extra[i];
+    rv_run(wet, out, n); rv_quiet = 0; wet_n = 0;
 }

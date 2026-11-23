@@ -901,14 +901,20 @@ void amsnd_trigger_pos(int id, int prio, float pan, float gain, int shot);
 static int sfx_win_w(void) { return host_wide ? host_vw : 320; }
 static int sfx_win_h(void) { return host_wide ? host_vh : 192; }
 static int sfx_near(int x, int y) { return x >= -96 && x < sfx_win_w() + 96 && y >= -96 && y < sfx_win_h() + 96; }          /* (x, y) de pantalla cerca de la ventana */
+extern float amsnd_pos_edge_vol, amsnd_pos_edge_pan, amsnd_pos_margin, amsnd_pos_far_vol;
 static void sfx_pan_at(int sx, float *pan, float *gain)          /* sx = x en pantalla del centro de quien suena */
 {
-    float h = sfx_win_w() * 0.5f, u = (sx - h) / h, p = 0.9f * u, g = 1.0f - 0.9f * fabsf(u);
+    float h = sfx_win_w() * 0.5f, u = (sx - h) / h, a = fabsf(u), p, g;          /* u: -1 borde izquierdo, 0 centro, 1 borde derecho */
+    if (a <= 1.0f) { p = amsnd_pos_edge_pan * a; g = 1.0f - (1.0f - amsnd_pos_edge_vol) * a; }
+    else { float t = amsnd_pos_margin > 0.001f ? (a - 1.0f) / (2.0f * amsnd_pos_margin) : 1.0f; if (t > 1) t = 1;          /* el margen es una fraccion del ancho: 2 * margen en unidades de medio ancho */
+           p = amsnd_pos_edge_pan + (1.0f - amsnd_pos_edge_pan) * t; g = amsnd_pos_edge_vol + (amsnd_pos_far_vol - amsnd_pos_edge_vol) * t; }
+    if (u < 0) p = -p;
     *pan = p < -1 ? -1 : p > 1 ? 1 : p; *gain = g < 0 ? 0 : g > 1 ? 1 : g;
 }
-static int sfx_where(uint32_t ret, float *pan, float *gain)          /* devuelve 1 si es un disparo del heroe */
+static int sfx_where(uint32_t ret, float *pan, float *gain)          /* devuelve 1 si es un disparo del heroe, 2 si no lleva reverberacion (los clics de los menus) */
 {
     int shot = ret >= 0x15A00u && ret < 0x16000u;                    /* las rutinas de disparo de cada arma ($15AB2..$15FF2: efectos 2, 31 y 3 con prioridad 4) */
+    if (ret >= 0x6000u && ret < 0x7000u) shot = 2;                   /* menu del titulo, contrasena y nombre de las puntuaciones ($644A..$6D36: efectos 19 y 29, moverse y elegir) */
     *pan = 0; *gain = 1;
     if (!amsnd_positional || !host_in_engine() || !host_level_running() || rd16(0x3AE)) return shot;
     int cx = (int16_t)rd16(0x4D6), cy = (int16_t)rd16(0x4D8), hx = (int16_t)rd16(0x35E) - cx + 16, x = hx;
@@ -958,7 +964,7 @@ uint32_t host_sfx_hook(void)
     int to = sfx_lookup(id, d1 & 0xFF), prio = (int)(d1 & 0xFF);
     for (unsigned i = 0; i < sizeof SFXSITE / sizeof *SFXSITE; i++) if (SFXSITE[i].ret == rd32(a7)) { to = SFXSITE[i].id; prio = SFXSITE[i].prio; }
     float pan, gain; int shot = sfx_where(rd32(a7) & 0xFFFFFF, &pan, &gain);
-    if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] sfx atari %u prio %u -> amiga %d (desde %X) pan %.2f vol %.2f%s%c", (unsigned long long)frame_count, id, (unsigned)(d1 & 0xFF), to, rd32(a7), pan, gain, shot ? " disparo" : "", 10);
+    if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] sfx atari %u prio %u -> amiga %d (desde %X) pan %.2f vol %.2f%s%c", (unsigned long long)frame_count, id, (unsigned)(d1 & 0xFF), to, rd32(a7), pan, gain, shot == 1 ? " disparo" : shot == 2 ? " sin reverberacion" : "", 10);
     if (to >= 0) amsnd_trigger_pos(to, prio, pan, gain, shot);
     return 1;
 }

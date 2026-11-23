@@ -97,6 +97,8 @@ extern int sound_set, amiga_test_active;
 int amsnd_init(void);
 void amsnd_trigger(int id, int prio);
 void amsnd_render(int n, float *out);
+void amsnd_reverb_mix(float *out, const float *extra, int n);
+extern int amsnd_reverb; extern float amsnd_rv_music;
 #endif
 #ifdef NATIVE
 extern int amsnd_poly;
@@ -141,18 +143,28 @@ void audio_frame_ex(double gain, int mute)
     ym_render(g_ym, n, ev, nev, mono);
     if (audio_lowpass) { lp_init(); for (int i = 0; i < n; i++) mono[i] = lp_run(mono[i]); }
     int am = 0, ymoff = 0;
+    static float ymg = 1.0f, ygn[AUDIO_FS / 20];
 #ifdef NATIVE
     ymoff = amiga_intro_mutes_ym();
     if (sound_set == 1 || amiga_test_active) {
         memset(amus, 0, sizeof(float) * 2 * (size_t)n);
         if (amiga_music_playing()) am = amiga_music_mix(amus, n);
-        if (amsnd_init()) { amsnd_render(n, amus); am = am | 2; }
     }
 #endif
     for (int i = 0; i < n; i++) {
-        static float ymg = 1.0f; float yt = (am & 1) || ymoff ? 0.0f : 1.0f;          /* el Atari entra y sale en 20 ms, no de golpe */
+        float yt = (am & 1) || ymoff ? 0.0f : 1.0f;          /* el Atari entra y sale en 20 ms, no de golpe */
         if (ymg < yt) { ymg += 50.0f / AUDIO_FS; if (ymg > yt) ymg = yt; } else if (ymg > yt) { ymg -= 50.0f / AUDIO_FS; if (ymg < yt) ymg = yt; }
-        float y = mono[i] * 40000.0f * ymg;                    /* con la musica de Amiga sonando, la version del Atari de la misma melodia se silencia */
+        ygn[i] = ymg;
+    }
+#ifdef NATIVE
+    if (sound_set == 1 || amiga_test_active) {
+        static float rsend[2 * (AUDIO_FS / 20)]; extern int host_level_running(void); int rv = amsnd_reverb && host_level_running();          /* el Atari solo jugando: al empezar la intro su version de la melodia se apaga en 20 ms */
+        if (rv) for (int i = 0; i < n; i++) { float y = mono[i] * (40000.0f / 30000.0f) * ygn[i]; rsend[2 * i] = rsend[2 * i + 1] = y * amsnd_rv_music; }          /* la musica de la partida (la del Atari) tambien a la reverberacion, con su envio; la de Amiga (intro) no */
+        if (amsnd_init()) { amsnd_render(n, amus); am = am | 2; amsnd_reverb_mix(amus, rv ? rsend : NULL, n); }
+    }
+#endif
+    for (int i = 0; i < n; i++) {
+        float y = mono[i] * 40000.0f * ygn[i];                    /* con la musica de Amiga sonando, la version del Atari de la misma melodia se silencia */
         float l = y, r = y;
         if (am) { l += amus[2 * i] * 30000.0f; r += amus[2 * i + 1] * 30000.0f; }
         l = mute ? 0.0f : l * (float)gain; r = mute ? 0.0f : r * (float)gain;
@@ -173,7 +185,7 @@ void audio_frame_menu(double gain, int mute)
     int n = AUDIO_FS / 50;
     memset(amus, 0, sizeof(float) * 2 * (size_t)n);
     if (amiga_music_playing()) amiga_music_mix(amus, n);
-    if (amsnd_init()) amsnd_render(n, amus);
+    if (amsnd_init()) { amsnd_render(n, amus); amsnd_reverb_mix(amus, NULL, n); }          /* la musica de Amiga (intro) no va a la reverberacion */
     for (int i = 0; i < 2 * n; i++) { float v = mute ? 0.0f : amus[i] * 30000.0f * (float)gain; if (v > 32767) v = 32767; if (v < -32768) v = -32768; st[i] = (int16_t)v; }
     if (audio_out) audio_push(audio_out, st, n);
 }

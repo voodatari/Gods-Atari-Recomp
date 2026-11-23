@@ -388,11 +388,37 @@
   <string id="menu.amiga_16_channels">16 canales para efectos (Amiga)</string>
   <string id="menu.amiga_16_channels.hint">Activado: los efectos de Amiga tienen 16 canales (cuatro copias del motor de sonido original) y un efecto nuevo nunca corta a otro cuando ya suenan cuatro. Desactivado: los 4 canales originales.</string>
   <string id="menu.positional_audio">Sonido posicional (Amiga)</string>
-  <string id="menu.positional_audio.hint">Activado: cada efecto suena en el panorama y con el volumen de su posición en la pantalla (en 4:3 y en 16:9 a cualquier zoom): en el centro, centrado y al 100 %; en un borde, al 90 % hacia ese lado y al 10 % de volumen; un poco fuera de la pantalla se apaga. Desactivado: los canales de Paula a la izquierda y a la derecha como en el Amiga.</string>
+  <string id="menu.positional_audio.hint">Activado: cada efecto suena en el panorama y con el volumen de su posición en la pantalla (en 4:3 y en 16:9 a cualquier zoom): en el centro, centrado y al 100 %; hacia los bordes, como digan los ajustes de debajo. Desactivado: los canales de Paula a la izquierda y a la derecha como en el Amiga.</string>
   <string id="menu.reverb">Reverberación de los efectos (Amiga)</string>
-  <string id="menu.reverb.hint">Activado: los efectos de sonido suenan con la reverberación de una sala de piedra grande, como una cueva o una iglesia (la música no cambia). Desactivado: sin reverberación, como el original.</string>
+  <string id="menu.reverb.hint">Activado: todo suena con la reverberación de una sala de piedra grande, como una cueva o una iglesia: los efectos y la música de la partida, menos los clics de los menús y la música de la intro. Desactivado: sin reverberación, como el original.</string>
   <string id="menu.reverb_shots">Reverberación también en los disparos</string>
   <string id="menu.reverb_shots.hint">Activado: los disparos del héroe también llevan reverberación. Desactivado: los disparos suenan secos.</string>
+  <string id="menu.audio_fx_defaults.hint">Vuelve a poner todos los ajustes de arriba en sus valores de partida (no cambia qué opciones están activadas).</string>
+  <string id="menu.audio_fx_defaults">Ajustes de sonido posicional y reverberación de partida</string>
+  <string id="menu.reverb_highcut.hint">Los agudos por encima de esta frecuencia no entran en la reverberación (más bajo = sala más oscura). De partida: 6500 Hz.</string>
+  <string id="menu.reverb_highcut">Corte de agudos</string>
+  <string id="menu.reverb_lowcut.hint">Los graves por debajo de esta frecuencia no entran en la reverberación (evita el retumbe). De partida: 140 Hz.</string>
+  <string id="menu.reverb_lowcut">Corte de graves</string>
+  <string id="menu.reverb_early.hint">Nivel de los primeros ecos de las paredes, que dan la sensación de profundidad (100 % = el de partida).</string>
+  <string id="menu.reverb_early">Primeras reflexiones</string>
+  <string id="menu.reverb_predelay.hint">Tiempo entre el sonido y el comienzo de la reverberación; más tiempo da sensación de sala más grande. De partida: 32 ms.</string>
+  <string id="menu.reverb_predelay">Predemora</string>
+  <string id="menu.reverb_damping.hint">Cuánto se apagan los agudos de la cola (piedra desnuda = poca; sala con tapices = mucha). De partida: 35 %.</string>
+  <string id="menu.reverb_damping">Amortiguación</string>
+  <string id="menu.reverb_size.hint">Duración de la cola: cuanto mayor, más tarda en apagarse (85 % = unos 3 segundos). De partida: 85 %.</string>
+  <string id="menu.reverb_size">Tamaño de la sala</string>
+  <string id="menu.reverb_music.hint">Cuánto de la música de la partida entra en la reverberación (0 % = la música suena seca). De partida: 100 %.</string>
+  <string id="menu.reverb_music">Música de la partida en la reverberación</string>
+  <string id="menu.reverb_level.hint">Cuánta reverberación se oye (100 % = el nivel de partida).</string>
+  <string id="menu.reverb_level">Nivel de la reverberación</string>
+  <string id="menu.pos_far_volume.hint">Volumen de los sonidos que ocurren más allá del margen (0 % = no se oyen). De partida: 0 %.</string>
+  <string id="menu.pos_far_volume">Volumen lejos de la pantalla</string>
+  <string id="menu.pos_margin.hint">Distancia fuera de la pantalla, en porcentaje del ancho, en la que el panorama llega al 100 % y el volumen pasa al de «lejos». De partida: 10 %.</string>
+  <string id="menu.pos_margin">Margen fuera de la pantalla</string>
+  <string id="menu.pos_edge_pan.hint">Cuánto se va hacia ese lado un sonido en el borde de la pantalla (0 % = centrado, 100 % = solo por ese altavoz). De partida: 90 %.</string>
+  <string id="menu.pos_edge_pan">Panorama en el borde</string>
+  <string id="menu.pos_edge_volume.hint">Volumen de un sonido que ocurre justo en el borde izquierdo o derecho de la pantalla (en el centro, 100 %). De partida: 10 %.</string>
+  <string id="menu.pos_edge_volume">Volumen en el borde</string>
   <string id="menu.test_set">Probar con</string>
   <string id="menu.test_set.hint">De qué versión son los efectos que suenan. Los del Atari necesitan el motor del juego en marcha (úsalo desde la pantalla de título); el juego sigue corriendo detrás del menú mientras suenan.</string>
   <string id="menu.test_effect">Número de efecto</string>
