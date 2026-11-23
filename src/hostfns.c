@@ -1015,6 +1015,15 @@ uint32_t host_xfx_sw(void) { return xfx(43, 5); }          /* el interruptor al 
 
 /* Pinchos: en Amiga el juego pide el efecto 19 (bucle) cada fotograma mientras haya pinchos a la vista y lo para si no; el Atari no tiene la llamada. Variables del Atari = las de Amiga
  * + $17E ($2B8 -> $436 pinchos a la vista, $38A -> $508) y la rutina $3436 de Amiga es la $3926 (su primera palabra pasa a RTS) */
+/* Pinchos a la vista: el juego los cuenta en $4E50 ($436, x en pantalla en d0); se apunta el mas cercano al centro para colocar su sonido (opcion de sonido posicional) */
+static int spike_x, spike_have;
+uint32_t host_spike_seen(void)
+{
+    int x = (int16_t)d0 + 8; float h = sfx_win_w() * 0.5f;
+    if (rd16(0x436) == 0) spike_have = 0;                                  /* el primero de este recorrido (el contador se pone a 0 en $46A0) */
+    if (!spike_have || fabsf(x - h) < fabsf(spike_x - h)) { spike_x = x; spike_have = 1; }
+    return 0;
+}
 uint32_t host_xfx_spike(void)
 {
     if (atari_bypass || sound_set != 1 || !amsnd_ready()) return 0;
@@ -1023,7 +1032,10 @@ uint32_t host_xfx_spike(void)
     static unsigned long long lf; if (getenv("GODS_SPIKELOG") && frame_count >= lf) { lf = frame_count + 25; fprintf(stderr, "[f%llu] pinchos? %04X %04X %04X%c", (unsigned long long)frame_count, rd16(0x436), rd16(0x3926), rd16(0x508), 10); }
     if (on != last && getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] pinchos %d (%04X %04X %04X)%c", (unsigned long long)frame_count, on, rd16(0x436), rd16(0x3926), rd16(0x508), 10);
     last = on;
-    amsnd_trigger(19, on ? 1 : -1);
+    float pan = 0, gain = 1;
+    if (on && spike_have && amsnd_positional && host_level_running() && !rd16(0x3AE)) sfx_pan_at(spike_x, &pan, &gain);
+    if (on) amsnd_trigger_pos(19, 1, pan, gain, 0); else amsnd_trigger(19, -1);
+    if (on && getenv("GODS_SPIKELOG") && frame_count % 10 == 0) fprintf(stderr, "[f%llu] pinchos: el mas centrado en x %d (de %d a la vista) pan %.2f vol %.2f%c", (unsigned long long)frame_count, spike_x, rd16(0x436), pan, gain, 10);          /* prueba */
     return 0;
 }
 

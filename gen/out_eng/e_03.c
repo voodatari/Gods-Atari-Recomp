@@ -13919,6 +13919,7 @@ L_004E4E: ;
         if (COND_12) goto L_004E54;
     }
 L_004E50: ;
+    { uint32_t h_ = host_spike_seen(); if (h_ == 1u) { RTS(); } if (h_) { call_dynamic(h_); return; } }
     ITR(0x4E50U, 16);
     { /* 004E50 004e50 addq.w src=EA(imm r=0 d=0 v=1) dst=EA(absw r=0 d=0 v=436) */
         { uint32_t t1 = 0x1U;

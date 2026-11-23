@@ -62,6 +62,7 @@ typedef struct {
     float lp[2];                                           /* filtro paso bajo de salida */
     float lpw[2];                                          /* el mismo filtro para lo que va a la reverberacion */
     float vl[4], vr[4], vs[4];                             /* sonido posicional: ganancia izquierda y derecha de cada voz y envio a la reverberacion (segun el efecto que suena en ella) */
+    float tl[4], tr[4]; int vid[4];                        /* ganancias a las que van (un bucle que se mueve, como los pinchos, se desliza en ~10 ms) y efecto de cada voz */
 } Inst;
 static Inst inst[NINST];
 static Inst *cur;
@@ -345,7 +346,14 @@ static void voice_pos(Inst *x, int k, float pan, float gain, int fl)          /*
 {
     if (pan < -1) pan = -1; if (pan > 1) pan = 1;
     double th = (pan + 1.0) * 3.14159265358979 / 4.0;
-    x->vl[k] = gain * (float)cos(th); x->vr[k] = gain * (float)sin(th); x->vs[k] = (fl & 2) ? 0.0f : (fl & 1) ? -1.0f : (fl & 4) ? 2.0f : 1.0f;          /* envio a la reverberacion: 1 = si, -1 = disparo (segun la opcion), 0 = no, 2 = musica (con su envio) */
+    x->vl[k] = x->tl[k] = gain * (float)cos(th); x->vr[k] = x->tr[k] = gain * (float)sin(th); x->vs[k] = (fl & 2) ? 0.0f : (fl & 1) ? -1.0f : (fl & 4) ? 2.0f : 1.0f;          /* envio a la reverberacion: 1 = si, -1 = disparo (segun la opcion), 0 = no, 2 = musica (con su envio) */
+}
+/* Nueva posicion de una voz que ya suena (sin saltos: la sintesis se desliza hasta ella) */
+static void voice_move(Inst *x, int k, float pan, float gain)
+{
+    if (pan < -1) pan = -1; if (pan > 1) pan = 1;
+    double th = (pan + 1.0) * 3.14159265358979 / 4.0;
+    x->tl[k] = gain * (float)cos(th); x->tr[k] = gain * (float)sin(th);
 }
 static void run_trigger(int i, int id, int prio)
 {
@@ -360,7 +368,7 @@ static void run_trigger(int i, int id, int prio)
     /* voces que ha tomado el efecto: aquellas cuya ficha ha cambiado (la voz k del motor es el canal k de Paula) */
     if (id > 0 && id < 128) {
         int took = 0;
-        for (int k = 0; k < 4; k++) if (memcmp(&vsn[k * 0x94], &cur->mem[0x20350 + k * 0x94], 0x94)) { voice_pos(cur, k, t_pan, t_gain, t_shot | ((id == 36 || id == 37 || id == 42) ? 4 : 0)); took |= 1 << k; }          /* 36, 37 y 42: las melodias largas (puntuacion, fin de la partida) */
+        for (int k = 0; k < 4; k++) if (memcmp(&vsn[k * 0x94], &cur->mem[0x20350 + k * 0x94], 0x94)) { voice_pos(cur, k, t_pan, t_gain, t_shot | ((id == 36 || id == 37 || id == 42) ? 4 : 0)); cur->vid[k] = id; took |= 1 << k; }          /* 36, 37 y 42: las melodias largas (puntuacion, fin de la partida) */
         static int pl = -1; if (pl < 0) pl = getenv("GODS_AMPOS") != NULL;          /* prueba: voces que toma cada efecto y su posicion */
         if (pl) { extern uint64_t frame_count; fprintf(stderr, "[f%llu] amiga efecto %d -> copia %d pan %.2f vol %.2f disparo %d voces %d%d%d%d%c", (unsigned long long)frame_count, id, i, t_pan, t_gain, t_shot, took & 1, (took >> 1) & 1, (took >> 2) & 1, (took >> 3) & 1, 10); }
     }
@@ -385,6 +393,7 @@ static void dispatch_trigger(int id, int prio)
      * copias del motor la peticion podria ir a otra copia y sonar duplicado. Se manda siempre a la copia en la que ya suena. */
     if (id > 0 && id < 128 && (inst[0].mem[0x20BCE + id * 6] & 0x80) && loop_inst[id] >= 0 && still_playing(loop_inst[id], id)) {
         if (is_loop(id)) inst[loop_inst[id]].loop_left[id] = loop_frames(id);           /* el juego lo sigue pidiendo: no caduca */
+        for (int k = 0; k < 4; k++) if (inst[loop_inst[id]].vid[k] == id) voice_move(&inst[loop_inst[id]], k, t_pan, t_gain);          /* y puede venir de otro sitio (los pinchos al moverse la camara) */
         return;
     }
     if (id == 0) { for (int i = 0; i < n; i++) run_trigger(i, id, prio); for (int k = 0; k < 128; k++) loop_inst[k] = -1; return; }
@@ -448,6 +457,7 @@ static void synth_inst_ex(int i, int n, float *out, float *wet)
     use(i);
     if (idle(i) && !(cur->intreq & 0x0780)) { cur->lp[0] = cur->lp[1] = cur->lpw[0] = cur->lpw[1] = 0; return; }
     int pos = amsnd_positional;
+    const float ks = 1.0f - (float)exp(-1.0 / (0.010 * AUDIO_FS));
     for (int s = 0; s < n; s++) {
         double sv[4] = { 0, 0, 0, 0 }; int cnt = 0;
         cur->acc += per_sample;
@@ -464,7 +474,7 @@ static void synth_inst_ex(int i, int n, float *out, float *wet)
         for (int k = 0; k < 4; k++) v[k] = (float)(sv[k] / cnt / (128.0 * 64.0)) * 0.5f;
         for (int k = 0; k < 4; k++) {
             float vl, vr;
-            if (pos) { vl = v[k] * cur->vl[k]; vr = v[k] * cur->vr[k]; }
+            if (pos) { if (cur->vl[k] != cur->tl[k] || cur->vr[k] != cur->tr[k]) { cur->vl[k] += ks * (cur->tl[k] - cur->vl[k]); cur->vr[k] += ks * (cur->tr[k] - cur->vr[k]); } vl = v[k] * cur->vl[k]; vr = v[k] * cur->vr[k]; }
             else if (k == 0 || k == 3) { vl = v[k]; vr = 0; } else { vl = 0; vr = v[k]; }
             l += vl; r += vr;
             if (wet && (cur->vs[k] > 0 || (cur->vs[k] < 0 && amsnd_reverb_shots))) { float e = cur->vs[k] > 1.5f ? amsnd_rv_music : 1.0f; wl += vl * e; wr += vr * e; }
