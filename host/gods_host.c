@@ -263,6 +263,7 @@ static void s_rev(int v) { amsnd_reverb = v; }
 static int g_revs(void) { return amsnd_reverb_shots; }
 static void s_revs(int v) { amsnd_reverb_shots = v; }
 static int revs_enabled(void) { return sound_set == 1 && amsnd_reverb; }
+static int rev_on(void) { return amsnd_reverb; }
 static double g_pos_edge_vol(void) { return amsnd_pos_edge_vol; }
 static void s_pos_edge_vol(double v) { amsnd_pos_edge_vol = (float)v; }
 static double g_pos_edge_pan(void) { return amsnd_pos_edge_pan; }
@@ -698,18 +699,17 @@ static void menu_build(int have_gl)
     add_slider("  menu.pos_margin", "menu.pos_margin.hint", 0, 0.5, 0.05, NULL, g_pos_margin, s_pos_margin); last_enabled(posa_enabled);
     add_slider("  menu.pos_far_volume", "menu.pos_far_volume.hint", 0, 1, 0.05, NULL, g_pos_far_vol, s_pos_far_vol); last_enabled(posa_enabled);
     add_bool("menu.reverb", "menu.reverb.hint", g_rev, s_rev);
-    last_enabled(poly_enabled);
     add_bool("  menu.reverb_shots", "menu.reverb_shots.hint", g_revs, s_revs);
     last_enabled(revs_enabled);
-    add_slider("  menu.reverb_level", "menu.reverb_level.hint", 0, 2, 0.05, NULL, g_rv_level, s_rv_level); last_enabled(revs_enabled);
+    add_slider("  menu.reverb_level", "menu.reverb_level.hint", 0, 2, 0.05, NULL, g_rv_level, s_rv_level); last_enabled(rev_on);
     add_slider("  menu.reverb_music", "menu.reverb_music.hint", 0, 1, 0.05, NULL, g_rv_music, s_rv_music); last_enabled(revs_enabled);
-    add_slider("  menu.reverb_size", "menu.reverb_size.hint", 0, 1, 0.05, NULL, g_rv_size, s_rv_size); last_enabled(revs_enabled);
-    add_slider("  menu.reverb_damping", "menu.reverb_damping.hint", 0, 1, 0.05, NULL, g_rv_damp, s_rv_damp); last_enabled(revs_enabled);
-    add_slider("  menu.reverb_predelay", "menu.reverb_predelay.hint", 0, 150, 2, "%.0f ms", g_rv_pre, s_rv_pre); last_enabled(revs_enabled);
-    add_slider("  menu.reverb_early", "menu.reverb_early.hint", 0, 2, 0.1, NULL, g_rv_er, s_rv_er); last_enabled(revs_enabled);
-    add_slider("  menu.reverb_lowcut", "menu.reverb_lowcut.hint", 20, 1000, 20, "%.0f Hz", g_rv_lowcut, s_rv_lowcut); last_enabled(revs_enabled);
-    add_slider("  menu.reverb_highcut", "menu.reverb_highcut.hint", 1000, 18000, 500, "%.0f Hz", g_rv_highcut, s_rv_highcut); last_enabled(revs_enabled);
-    add_action("  menu.audio_fx_defaults", "menu.audio_fx_defaults.hint", act_afx_defaults); last_enabled(poly_enabled);
+    add_slider("  menu.reverb_size", "menu.reverb_size.hint", 0, 1, 0.05, NULL, g_rv_size, s_rv_size); last_enabled(rev_on);
+    add_slider("  menu.reverb_damping", "menu.reverb_damping.hint", 0, 1, 0.05, NULL, g_rv_damp, s_rv_damp); last_enabled(rev_on);
+    add_slider("  menu.reverb_predelay", "menu.reverb_predelay.hint", 0, 150, 2, "%.0f ms", g_rv_pre, s_rv_pre); last_enabled(rev_on);
+    add_slider("  menu.reverb_early", "menu.reverb_early.hint", 0, 2, 0.1, NULL, g_rv_er, s_rv_er); last_enabled(rev_on);
+    add_slider("  menu.reverb_lowcut", "menu.reverb_lowcut.hint", 20, 1000, 20, "%.0f Hz", g_rv_lowcut, s_rv_lowcut); last_enabled(rev_on);
+    add_slider("  menu.reverb_highcut", "menu.reverb_highcut.hint", 1000, 18000, 500, "%.0f Hz", g_rv_highcut, s_rv_highcut); last_enabled(rev_on);
+    add_action("  menu.audio_fx_defaults", "menu.audio_fx_defaults.hint", act_afx_defaults);
     add_bool("menu.smooth_audio", "menu.smooth_audio.hint", g_smooth, s_smooth);
     add_tab("tab.game", "tab.game.hint");
     add_bool("menu.original_cpu", "menu.original_cpu.hint", g_cpuo, s_cpuo);

@@ -933,8 +933,12 @@ static int sfx_where(uint32_t ret, float *pan, float *gain)          /* devuelve
     sfx_pan_at(x, pan, gain);
     return shot;
 }
+/* Clics de los menus ($6000-$7000: titulo, contrasena, nombre de las puntuaciones): con el sonido del Atari el chip lo mezcla todo y la reverberacion se corta mientras suenan (main.c) */
+static uint64_t click_frame;
+int host_ym_send_ok(void) { return host_in_engine() && (click_frame == 0 || frame_count > click_frame + 30); }          /* fuera del motor (intro) tampoco */
 uint32_t host_sfx_hook(void)
 {
+    { uint32_t r_ = rd32(a7) & 0xFFFFFF; if ((r_ >= 0x6000u && r_ < 0x7000u) || r_ == 0x364Eu) click_frame = frame_count; }          /* $364E: "parar todo" al salir de la intro (con el Atari quedan 3 fotogramas de su musica) */
     { static int pl = -1; if (pl < 0) pl = getenv("GODS_SFXPOS") != NULL;          /* prueba: registros y posiciones candidatas de quien pide el efecto */
       if (pl) { fprintf(stderr, "[f%llu] SFXPOS id %u prio %u ret %X heroe %d,%d camv %d,%d camo %d,%d pila", (unsigned long long)frame_count, d0 & 0xFFFF, d1 & 0xFF, rd32(a7), (int16_t)rd16(0x35E), (int16_t)rd16(0x360), (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), (int16_t)rd16(0x3FFF20), (int16_t)rd16(0x3FFF22));
         for (int k = 4; k < 16; k += 2) fprintf(stderr, " %d", (int16_t)rd16(a7 + k));
