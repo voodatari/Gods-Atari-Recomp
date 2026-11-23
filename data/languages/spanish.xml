@@ -365,6 +365,12 @@
   <string id="footer.tabs">Flechas / cruceta: elegir y cambiar  -  Arriba desde la primera opción: pestañas (Re Pág / Av Pág)  -  Intro / A: aceptar  -  Esc / B: cerrar</string>
   <string id="footer.plain">Flechas / cruceta: elegir y cambiar   -   Intro / A: aceptar   -   Esc / B / Start: cerrar</string>
 
+  <string id="menu.bg_music">Música de fondo en la partida</string>
+  <string id="menu.bg_music.hint">Activado: durante los niveles suena una música de fondo (el juego original no la tiene): una pista por mundo (world1 a world4) y otra para cada guardián (boss1 a boss4), en mp3, ogg o wav, en la carpeta de la música. Fuera del nivel se apaga y al volver sigue por donde iba. El script tools/descargar_musica.ps1 baja una selección de Pixabay.</string>
+  <string id="menu.bg_music_volume">Nivel de la música de fondo</string>
+  <string id="menu.bg_music_volume.hint">Volumen de la música de fondo en la mezcla con los efectos. De partida: 50 %.</string>
+  <string id="menu.bg_music_folder">Abrir la carpeta de la música</string>
+  <string id="menu.bg_music_folder.hint">Abre la carpeta de las pistas (la crea si no existe; de partida, music junto a gods.exe; otra con bg_music_dir en options.json) y vuelve a buscar las pistas.</string>
   <string id="menu.smooth_audio">Suavizar la música muestreada (filtro)</string>
   <string id="menu.smooth_audio.hint">La música se reproduce a unos 10 kHz mediante los volúmenes del chip de sonido; esto quita el ruido de aliasing por encima de 5 kHz, como el filtro analógico de la máquina real.</string>
   <string id="menu.original_cpu">Velocidad original de la CPU (ralentizaciones)</string>

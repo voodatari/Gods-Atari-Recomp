@@ -46,6 +46,7 @@ unsigned widegl_render_raw(const uint32_t *px, int S, int vw, int vh, int *w, in
 unsigned widegl_render_rawpw(const uint32_t *px, int pw, int S, int vw, int vh, int *w, int *h);
 extern int audio_lowpass;
 extern int amsnd_positional, amsnd_reverb, amsnd_reverb_shots;
+extern int bgm_on; extern float bgm_volume; extern char bgm_dir[600]; void bgm_rescan(void); void bgm_open_folder(void);
 extern float amsnd_pos_edge_vol, amsnd_pos_edge_pan, amsnd_pos_margin, amsnd_pos_far_vol, amsnd_rv_level, amsnd_rv_size, amsnd_rv_damp, amsnd_rv_pre, amsnd_rv_er, amsnd_rv_lowcut, amsnd_rv_highcut, amsnd_rv_music;
 extern int sound_set, amiga_filter, amsnd_poly, amiga_test_active, machine_palette_mode, machine_fade_mode;
 void amiga_music_start_at(int order);
@@ -111,6 +112,7 @@ static void load_options(void)
     amsnd_rv_lowcut = (float)cfg_num("reverb_lowcut", 140);
     amsnd_rv_highcut = (float)cfg_num("reverb_highcut", 6500);
     amsnd_rv_music = (float)cfg_num("reverb_music", 1);
+    bgm_on = cfg_bool("bg_music", 0); bgm_volume = (float)cfg_num("bg_music_volume", 0.5); snprintf(bgm_dir, sizeof bgm_dir, "%s", cfg_str("bg_music_dir", ""));
     amsnd_positional = cfg_bool("positional_audio", 0); amsnd_reverb = cfg_bool("reverb", 0); amsnd_reverb_shots = cfg_bool("reverb_shots", 0);
     if (!machine_video_force) machine_set_video_hz((int)cfg_num("video_hz", 0));
     host_start_world = (int)cfg_num("start_level", 0); host_start_part = (int)cfg_num("start_part", 0); host_start_weapons = cfg_bool("start_weapon", 1); state_slot = (int)cfg_num("state_slot", 0); if (getenv("GODS_STATESLOT")) state_slot = atoi(getenv("GODS_STATESLOT"));
@@ -171,6 +173,7 @@ static void save_options(void)
     cfg_set_num("reverb_lowcut", amsnd_rv_lowcut);
     cfg_set_num("reverb_highcut", amsnd_rv_highcut);
     cfg_set_num("reverb_music", amsnd_rv_music);
+    cfg_set_bool("bg_music", bgm_on); cfg_set_num("bg_music_volume", bgm_volume); cfg_set_str("bg_music_dir", bgm_dir);
     cfg_set_bool("positional_audio", amsnd_positional); cfg_set_bool("reverb", amsnd_reverb); cfg_set_bool("reverb_shots", amsnd_reverb_shots);
     cfg_set_num("video_hz", machine_video_force); cfg_set_num("start_level", host_start_world); cfg_set_num("start_part", host_start_part); cfg_set_bool("start_weapon", host_start_weapons); cfg_set_num("state_slot", state_slot);
     cfg_set_bool("copy_punishment", host_copy_punish); cfg_set_bool("rapid_fire", host_rapid_fire); cfg_set_bool("force_raster", host_force_raster);
@@ -264,6 +267,12 @@ static int g_revs(void) { return amsnd_reverb_shots; }
 static void s_revs(int v) { amsnd_reverb_shots = v; }
 static int revs_enabled(void) { return sound_set == 1 && amsnd_reverb; }
 static int rev_on(void) { return amsnd_reverb; }
+static int g_bgm(void) { return bgm_on; }
+static void s_bgm(int v) { bgm_on = v; bgm_rescan(); }
+static double g_bgmv(void) { return bgm_volume; }
+static void s_bgmv(double v) { bgm_volume = (float)v; }
+static int bgm_enabled(void) { return bgm_on; }
+static void act_bgm_folder(void) { bgm_rescan(); bgm_open_folder(); }
 static double g_pos_edge_vol(void) { return amsnd_pos_edge_vol; }
 static void s_pos_edge_vol(double v) { amsnd_pos_edge_vol = (float)v; }
 static double g_pos_edge_pan(void) { return amsnd_pos_edge_pan; }
@@ -710,6 +719,9 @@ static void menu_build(int have_gl)
     add_slider("  menu.reverb_lowcut", "menu.reverb_lowcut.hint", 20, 1000, 20, "%.0f Hz", g_rv_lowcut, s_rv_lowcut); last_enabled(rev_on);
     add_slider("  menu.reverb_highcut", "menu.reverb_highcut.hint", 1000, 18000, 500, "%.0f Hz", g_rv_highcut, s_rv_highcut); last_enabled(rev_on);
     add_action("  menu.audio_fx_defaults", "menu.audio_fx_defaults.hint", act_afx_defaults);
+    add_bool("menu.bg_music", "menu.bg_music.hint", g_bgm, s_bgm);
+    add_slider("  menu.bg_music_volume", "menu.bg_music_volume.hint", 0, 1, 0.05, NULL, g_bgmv, s_bgmv); last_enabled(bgm_enabled);
+    add_action("  menu.bg_music_folder", "menu.bg_music_folder.hint", act_bgm_folder);
     add_bool("menu.smooth_audio", "menu.smooth_audio.hint", g_smooth, s_smooth);
     add_tab("tab.game", "tab.game.hint");
     add_bool("menu.original_cpu", "menu.original_cpu.hint", g_cpuo, s_cpuo);
