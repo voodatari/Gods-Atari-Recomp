@@ -302,7 +302,19 @@ int amsnd_init(void)
 #define QMAX 64
 static struct { int id, prio, shot; float pan, gain; } q[QMAX]; static int qn;
 /* pan: -1 izquierda .. 1 derecha; gain: 0..1; shot: 1 = disparo del heroe (sin reverberacion salvo con la opcion), 2 = sin reverberacion (clics de los menus) */
-void amsnd_trigger_pos(int id, int prio, float pan, float gain, int shot) { if (qn < QMAX) { q[qn].id = id; q[qn].prio = prio; q[qn].pan = pan; q[qn].gain = gain; q[qn].shot = shot; qn++; } }
+/* Un mismo efecto pedido varias veces en un fotograma (dos armas que chocan a la vez contra una pared, los 8 destellos del powerup) suena una sola vez: se queda
+ * la peticion mas fuerte (su panorama y volumen) y la prioridad mas alta (GODS_SNDDUP=1: como antes, prueba) */
+void amsnd_trigger_pos(int id, int prio, float pan, float gain, int shot)
+{
+    static int dup = -1; if (dup < 0) dup = getenv("GODS_SNDDUP") != NULL;
+    if (!dup && id > 0 && prio >= 0)
+        for (int k = 0; k < qn; k++) if (q[k].id == id && q[k].prio >= 0) {
+            if (gain > q[k].gain) { q[k].pan = pan; q[k].gain = gain; q[k].shot = shot; }
+            if (prio > q[k].prio) q[k].prio = prio;
+            return;
+        }
+    if (qn < QMAX) { q[qn].id = id; q[qn].prio = prio; q[qn].pan = pan; q[qn].gain = gain; q[qn].shot = shot; qn++; }
+}
 void amsnd_trigger(int id, int prio) { amsnd_trigger_pos(id, prio, 0.0f, 1.0f, 0); }
 static float t_pan, t_gain = 1.0f; static int t_shot;                 /* posicion del efecto que se esta repartiendo */
 void amsnd_reset(void) { qn = 0; }
