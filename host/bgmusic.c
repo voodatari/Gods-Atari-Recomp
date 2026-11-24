@@ -178,6 +178,31 @@ static void release(int t) { if (tr[t].state == 2) { free(tr[t].pcm); tr[t].pcm 
 static int rescan;
 void bgm_rescan(void) { rescan = 1; }
 
+/* ---------------------------------------------------------------------------------------------- volumen de cada pista */
+/* volumenes.txt en la carpeta de la musica: "world1 = -3.5" (dB; 0 = como viene el fichero). Se relee si cambia, aunque se este jugando. */
+static float tgain[NT] = { 1, 1, 1, 1, 1, 1, 1, 1 };
+static FILETIME vol_ft; static long vol_chk;
+static void load_vols(void)
+{
+    char d[700], p[760]; track_dir(d, sizeof d); snprintf(p, sizeof p, "%s/volumenes.txt", d);
+    WIN32_FILE_ATTRIBUTE_DATA fa; FILETIME ft = { 0, 0 };
+    if (GetFileAttributesExA(p, GetFileExInfoStandard, &fa)) ft = fa.ftLastWriteTime;
+    if (ft.dwLowDateTime == vol_ft.dwLowDateTime && ft.dwHighDateTime == vol_ft.dwHighDateTime) return;
+    vol_ft = ft; for (int t = 0; t < NT; t++) tgain[t] = 1;
+    FILE *f = fopen(p, "r"); if (!f) return;
+    char ln[256];
+    while (fgets(ln, sizeof ln, f)) {
+        char *s = ln; while (*s == ' ' || *s == '\t' || (uint8_t)*s >= 0x80) s++;          /* (salta tambien la marca BOM) */
+        int w = -1, k = 0; float db = 0;
+        if (sscanf(s, "world%d = %f", &k, &db) == 2) w = 0; else if (sscanf(s, "boss%d = %f", &k, &db) == 2) w = 4;
+        if (w < 0 || k < 1 || k > 4) continue;
+        if (db < -40) db = -40;
+        if (db > 12) db = 12;
+        tgain[w + k - 1] = powf(10.0f, db / 20.0f);
+    }
+    fclose(f);
+}
+
 /* ---------------------------------------------------------------------------------------------- reproduccion */
 static int cur = -1, world_loaded = -1;
 static float gain;                                               /* fundido de la pista que suena (0..1) */
@@ -197,7 +222,8 @@ static int wanted(void)
 int bgm_mix(float *out, int n)
 {
     static int env = -1; if (env < 0) { env = 0; if (getenv("GODS_BGM")) bgm_on = atoi(getenv("GODS_BGM")); if (getenv("GODS_BGMDIR")) snprintf(bgm_dir, sizeof bgm_dir, "%s", getenv("GODS_BGMDIR")); if (getenv("GODS_BGMVOL")) bgm_volume = (float)atof(getenv("GODS_BGMVOL")); }          /* pruebas sin menu */
-    if (rescan) { rescan = 0; for (int t = 0; t < NT; t++) if (t != cur && tr[t].state != 1) release(t); world_loaded = -1; }
+    if (rescan) { rescan = 0; for (int t = 0; t < NT; t++) if (t != cur && tr[t].state != 1) release(t); world_loaded = -1; vol_chk = 0; }
+    if (bgm_on && (vol_chk -= n) <= 0) { vol_chk = FS; load_vols(); }                  /* una vez por segundo */
     int w = bgm_on ? rw(0x352) : 0;
     if (w >= 1 && w <= 4 && w - 1 != world_loaded && host_in_engine()) {           /* mundo nuevo: se preparan su pista y la del guardian; las demas se sueltan */
         for (int t = 0; t < NT; t++) if (t != cur && t != w - 1 && t != w + 3 && tr[t].state != 1) release(t);
@@ -212,7 +238,7 @@ int bgm_mix(float *out, int n)
         else { cur = want; gain = 0; }
     }
     if (cur < 0 || tr[cur].state != 2) return 0;
-    Track *t = &tr[cur]; float vol = bgm_volume < 0 ? 0 : bgm_volume > 1 ? 1 : bgm_volume;
+    Track *t = &tr[cur]; float vol = (bgm_volume < 0 ? 0 : bgm_volume > 1 ? 1 : bgm_volume) * tgain[cur];
     float dn = 1.0f / (1.5f * FS), up = 1.0f / (0.5f * FS); int fading = want != cur;
     for (int i = 0; i < n; i++) {
         if (fading) { gain -= dn; if (gain <= 0) { gain = 0; break; } } else if (gain < 1) { gain += up; if (gain > 1) gain = 1; }

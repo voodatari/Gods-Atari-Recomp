@@ -11,14 +11,14 @@
 param([string]$Destino = "", [switch]$Forzar)
 
 $pistas = @(
-  @{ n = "world1"; t = "Ancient Histroy";                          a = "BackgroundMusicMaster"; u = "https://pixabay.com/music/world-ancient-histroy-445402/" },
-  @{ n = "world2"; t = "Ancient Temple Mysterious Ethnic Music";   a = "alex-morgan";           u = "https://pixabay.com/music/world-ancient-temple-mysterious-ethnic-music-587426/" },
-  @{ n = "world3"; t = "Veil of Ash";                              a = "G_A_I_A_";              u = "https://pixabay.com/music/adventure-veil-of-ash-528205/" },
-  @{ n = "world4"; t = "Hades";                                    a = "ShimaFM";               u = "https://pixabay.com/music/choir-hades-474133/" },
-  @{ n = "boss1";  t = "Ancient War";                              a = "The_Mountain";          u = "https://pixabay.com/music/main-title-ancient-war-141474/" },
-  @{ n = "boss2";  t = "Cinematic efx for greek and roman";        a = "Simoke";                u = "https://pixabay.com/music/main-title-cinematic-efx-for-greek-and-roman-143708/" },
-  @{ n = "boss3";  t = "The Serpents Curse";                       a = "vishiv";                u = "https://pixabay.com/music/adventure-the-serpents-curse-348195/" },
-  @{ n = "boss4";  t = "dios de desgracias";                       a = "ShimaFM";               u = "https://pixabay.com/music/epic-classical-dios-de-desgracias-474134/" }
+  @{ n = "world1"; t = "Ancient Histroy";                          a = "BackgroundMusicMaster"; v = "+0.8"; u = "https://pixabay.com/music/world-ancient-histroy-445402/" },
+  @{ n = "world2"; t = "Ancient Temple Mysterious Ethnic Music";   a = "alex-morgan";           v = "-3.7"; u = "https://pixabay.com/music/world-ancient-temple-mysterious-ethnic-music-587426/" },
+  @{ n = "world3"; t = "Ramadan Crescent Moon Prayer";             a = "alex-morgan";           v = "-4.4"; u = "https://pixabay.com/music/introoutro-ramadan-crescent-moon-prayer-578497/" },
+  @{ n = "world4"; t = "Dark Suspense Thriller";                   a = "alex-morgan";           v = "-3.5"; u = "https://pixabay.com/music/ambient-dark-suspense-thriller-528314/" },
+  @{ n = "boss1";  t = "Ancient War";                              a = "The_Mountain";          v = "-4.0"; u = "https://pixabay.com/music/main-title-ancient-war-141474/" },
+  @{ n = "boss2";  t = "Ancient Egypt";                            a = "Echobrainz";            v = "-4.3"; u = "https://pixabay.com/es/music/mundo-ancient-egypt-616742/" },
+  @{ n = "boss3";  t = "Soundtrack Music For Movies";              a = "alex-morgan";           v = "-4.5"; u = "https://pixabay.com/music/orchestral-soundtrack-music-for-movies-583287/" },
+  @{ n = "boss4";  t = "Powerful Heroic Epic Music";               a = "alex-morgan";           v = "-4.5"; u = "https://pixabay.com/music/orchestral-powerful-heroic-epic-music-583262/" }
 )
 
 $aqui = $PSScriptRoot
@@ -81,6 +81,12 @@ foreach ($p in $pistas) {
 $cred = @("Musica de fondo de Gods (port) - Pixabay Content License (https://pixabay.com/service/license-summary/)", "")
 foreach ($p in $pistas) { $cred += ("{0}: ""{1}"" de {2} - {3}" -f $p.n, $p.t, $p.a, $p.u) }
 $cred | Set-Content -Path (Join-Path $Destino "creditos.txt") -Encoding UTF8
+$vf = Join-Path $Destino "volumenes.txt"
+if (-not (Test-Path $vf) -or $Forzar) {
+  $vol = @("# Volumen de cada pista en dB (0 = como viene el fichero, -3 = mas bajo, +2 = mas alto).", "# Medido para que todas suenen igual de fuerte (-14 LUFS). El juego lo relee al guardarlo, aunque se este jugando.", "")
+  foreach ($p in $pistas) { $vol += ("{0} = {1}" -f $p.n, $p.v) }
+  $vol | Set-Content -Path $vf -Encoding UTF8
+}
 Write-Host ""
 Write-Host ("Listo: {0} de {1} pistas." -f $ok, $pistas.Count)
 if ($fallos.Count) { Write-Host ("Faltan: " + ($fallos -join ", ")) }
