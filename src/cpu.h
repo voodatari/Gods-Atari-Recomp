@@ -151,6 +151,7 @@ uint32_t host_fam_note(void);
 uint32_t host_fam_hit(void);
 uint32_t host_fam_raw(void);
 uint32_t host_spike_seen(void);
+uint32_t host_scan_camx(void);
 uint32_t host_topten_pic(void);
 uint32_t host_menu_enter(void);
 uint32_t host_start_level(void);

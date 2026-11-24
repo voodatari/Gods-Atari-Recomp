@@ -1118,6 +1118,7 @@ void host_lscan(int entry)
     lact_valid = 1;
     if (getenv("GODS_LSCANLOG")) fprintf(stderr, "[f%llu] lscan entry=%X cam=%d,%d vis=%d,%d lact[120]=%d lact[58]=%d reset=%d%c", (unsigned long long)frame_count, entry, camx, camy, (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), lact[120], lact[58], host_track_reset, 10);
 }
+uint32_t host_scan_camx(void) { extern int host_wide; return rd16(host_wide ? 0x3FFF20U : 0x4D6U); }          /* $43CA: alineacion a 32 que decide el recorrido de activacion (ver gen/wide_patch.py): la de la camara oculta con el area ampliada */
 void host_obj_new(uint32_t a5, uint32_t d6) { uint32_t idx = (a5 - 0x1AF62U) >> 3; if (!((int16_t)d6 < 0) && a5 >= 0x1AF62U && idx < 200) lnew[idx] = 1; }          /* $1A38C: $1A370 ha dado la casilla a5 para un objeto nuevo */
 void host_lact_rebuild_req(void) { lact_valid = 0; }          /* mundo o parte nueva: el mapa de antes no vale (se rehace en el siguiente recorrido) */
 void host_lact_rebuild(void)

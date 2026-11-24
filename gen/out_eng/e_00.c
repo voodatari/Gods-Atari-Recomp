@@ -8531,7 +8531,7 @@ L_0043B2: ;
 L_0043CA: ;
     ITR(0x43CAU, 12);
     { /* 0043CA 0043ca move.w src=EA(absw r=0 d=0 v=4d6) dst=EA(dn r=0 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D6U);
+        { uint32_t t1 = host_scan_camx();
         SETW(d0, t1);
         }
     }

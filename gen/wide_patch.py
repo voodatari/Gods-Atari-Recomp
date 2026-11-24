@@ -515,3 +515,14 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
     if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(nobj, 'ganchos de dibujo de mesas y altares de 48 px ($4D58)')
 
+# Activacion de objetos ($43CA): el juego solo recorre la tabla de objetos cuando la camara x es multiplo de 32 (o se movio 32 px en vertical). Con el area ampliada la camara visible es
+# la oculta menos medio ensanche (213 px a zoom 1,75, 267 a 2x...): si no es multiplo de 4 nunca cae en un multiplo de 32 y los objetos que entran por los lados (palancas, cofres...) no
+# se activaban. Se mira la alineacion de la camara oculta (host_scan_camx); la caja sigue siendo la de la visible ampliada. Idempotente.
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    t = open(fn, encoding='utf-8', newline='').read()
+    o = '/* 0043CA 0043ca move.w src=EA(absw r=0 d=0 v=4d6) dst=EA(dn r=0 d=0 v=0) */'
+    k = t.find(o); old = '{ uint32_t t1 = rd16(0x4D6U);'
+    q = t.find(old, k, k + 200) if k >= 0 else -1
+    if q >= 0:
+        t = t[:q] + '{ uint32_t t1 = host_scan_camx();' + t[q + len(old):]
+        open(fn, 'w', encoding='utf-8', newline='').write(t); print('activacion de objetos: alineacion con la camara oculta en', fn)
