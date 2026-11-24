@@ -419,6 +419,8 @@
   <string id="menu.reverb_level">Reverb level</string>
   <string id="menu.pos_far_volume.hint">Volume of sounds beyond the margin (0 % = not heard). Default: 0 %.</string>
   <string id="menu.pos_far_volume">Volume far off the screen</string>
+  <string id="menu.pos_death_volume.hint">Minimum volume of enemy death screams and explosions, wherever they are (panning is unchanged). Default: 60 %.</string>
+  <string id="menu.pos_death_volume">Minimum volume of deaths</string>
   <string id="menu.pos_margin.hint">Distance off the screen, as a percentage of its width, over which panning reaches 100 % and the volume reaches the "far" one. Default: 10 %.</string>
   <string id="menu.pos_margin">Margin off the screen</string>
   <string id="menu.pos_edge_pan.hint">How far to that side a sound at the edge of the screen goes (0 % = centred, 100 % = only that speaker). Default: 90 %.</string>

@@ -901,7 +901,7 @@ void amsnd_trigger_pos(int id, int prio, float pan, float gain, int shot);
 static int sfx_win_w(void) { return host_wide ? host_vw : 320; }
 static int sfx_win_h(void) { return host_wide ? host_vh : 192; }
 static int sfx_near(int x, int y) { return x >= -96 && x < sfx_win_w() + 96 && y >= -96 && y < sfx_win_h() + 96; }          /* (x, y) de pantalla cerca de la ventana */
-extern float amsnd_pos_edge_vol, amsnd_pos_edge_pan, amsnd_pos_margin, amsnd_pos_far_vol;
+extern float amsnd_pos_edge_vol, amsnd_pos_edge_pan, amsnd_pos_margin, amsnd_pos_far_vol, amsnd_pos_death_min;
 static void sfx_pan_at(int sx, float *pan, float *gain)          /* sx = x en pantalla del centro de quien suena */
 {
     float h = sfx_win_w() * 0.5f, u = (sx - h) / h, a = fabsf(u), p, g;          /* u: -1 borde izquierdo, 0 centro, 1 borde derecho */
@@ -931,6 +931,7 @@ static int sfx_where(uint32_t ret, float *pan, float *gain)          /* devuelve
         else if (sfx_near(sd0, sd1)) x = sd0 + 8;
     }
     sfx_pan_at(x, pan, gain);
+    if ((ret == 0xD8B6u || ret == 0xD8D8u || ret == 0xD8EEu) && *gain < amsnd_pos_death_min) *gain = amsnd_pos_death_min;          /* muerte de un enemigo ($D89E: explosion, o grito y explosion): nunca por debajo de su minimo (opcion) */
     return shot;
 }
 /* Clics de los menus ($6000-$7000: titulo, contrasena, nombre de las puntuaciones): con el sonido del Atari el chip lo mezcla todo y la reverberacion se corta mientras suenan (main.c) */

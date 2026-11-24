@@ -419,6 +419,8 @@
   <string id="menu.reverb_level">Nivel de la reverberación</string>
   <string id="menu.pos_far_volume.hint">Volumen de los sonidos que ocurren más allá del margen (0 % = no se oyen). De partida: 0 %.</string>
   <string id="menu.pos_far_volume">Volumen lejos de la pantalla</string>
+  <string id="menu.pos_death_volume.hint">Volumen mínimo de los gritos y explosiones de los enemigos al morir, estén donde estén (el panorama no cambia). De partida: 60 %.</string>
+  <string id="menu.pos_death_volume">Volumen mínimo de las muertes</string>
   <string id="menu.pos_margin.hint">Distancia fuera de la pantalla, en porcentaje del ancho, en la que el panorama llega al 100 % y el volumen pasa al de «lejos». De partida: 10 %.</string>
   <string id="menu.pos_margin">Margen fuera de la pantalla</string>
   <string id="menu.pos_edge_pan.hint">Cuánto se va hacia ese lado un sonido en el borde de la pantalla (0 % = centrado, 100 % = solo por ese altavoz). De partida: 90 %.</string>

@@ -47,7 +47,7 @@ unsigned widegl_render_rawpw(const uint32_t *px, int pw, int S, int vw, int vh, 
 extern int audio_lowpass;
 extern int amsnd_positional, amsnd_reverb, amsnd_reverb_shots;
 extern int bgm_on; extern float bgm_volume; extern char bgm_dir[600]; void bgm_rescan(void); void bgm_open_folder(void);
-extern float amsnd_pos_edge_vol, amsnd_pos_edge_pan, amsnd_pos_margin, amsnd_pos_far_vol, amsnd_rv_level, amsnd_rv_size, amsnd_rv_damp, amsnd_rv_pre, amsnd_rv_er, amsnd_rv_lowcut, amsnd_rv_highcut, amsnd_rv_music;
+extern float amsnd_pos_edge_vol, amsnd_pos_edge_pan, amsnd_pos_margin, amsnd_pos_far_vol, amsnd_pos_death_min, amsnd_rv_level, amsnd_rv_size, amsnd_rv_damp, amsnd_rv_pre, amsnd_rv_er, amsnd_rv_lowcut, amsnd_rv_highcut, amsnd_rv_music;
 extern int sound_set, amiga_filter, amsnd_poly, amiga_test_active, machine_palette_mode, machine_fade_mode;
 void amiga_music_start_at(int order);
 void amiga_music_stop(void);
@@ -104,6 +104,7 @@ static void load_options(void)
     amsnd_pos_edge_pan = (float)cfg_num("pos_edge_pan", 0.9);
     amsnd_pos_margin = (float)cfg_num("pos_margin", 0.1);
     amsnd_pos_far_vol = (float)cfg_num("pos_far_volume", 0);
+    amsnd_pos_death_min = (float)cfg_num("pos_death_volume", 0.6);
     amsnd_rv_level = (float)cfg_num("reverb_level", 1);
     amsnd_rv_size = (float)cfg_num("reverb_size", 0.85);
     amsnd_rv_damp = (float)cfg_num("reverb_damping", 0.35);
@@ -165,6 +166,7 @@ static void save_options(void)
     cfg_set_num("pos_edge_pan", amsnd_pos_edge_pan);
     cfg_set_num("pos_margin", amsnd_pos_margin);
     cfg_set_num("pos_far_volume", amsnd_pos_far_vol);
+    cfg_set_num("pos_death_volume", amsnd_pos_death_min);
     cfg_set_num("reverb_level", amsnd_rv_level);
     cfg_set_num("reverb_size", amsnd_rv_size);
     cfg_set_num("reverb_damping", amsnd_rv_damp);
@@ -281,6 +283,8 @@ static double g_pos_margin(void) { return amsnd_pos_margin; }
 static void s_pos_margin(double v) { amsnd_pos_margin = (float)v; }
 static double g_pos_far_vol(void) { return amsnd_pos_far_vol; }
 static void s_pos_far_vol(double v) { amsnd_pos_far_vol = (float)v; }
+static double g_pos_death(void) { return amsnd_pos_death_min; }
+static void s_pos_death(double v) { amsnd_pos_death_min = (float)v; }
 static double g_rv_level(void) { return amsnd_rv_level; }
 static void s_rv_level(double v) { amsnd_rv_level = (float)v; }
 static double g_rv_size(void) { return amsnd_rv_size; }
@@ -298,7 +302,7 @@ static void s_rv_highcut(double v) { amsnd_rv_highcut = (float)v; }
 static double g_rv_music(void) { return amsnd_rv_music; }
 static void s_rv_music(double v) { amsnd_rv_music = (float)v; }
 static int posa_enabled(void) { return sound_set == 1 && amsnd_positional; }
-static void act_afx_defaults(void) { amsnd_pos_edge_vol = 0.1f; amsnd_pos_edge_pan = 0.9f; amsnd_pos_margin = 0.1f; amsnd_pos_far_vol = 0.0f; amsnd_rv_level = 1.0f; amsnd_rv_size = 0.85f; amsnd_rv_damp = 0.35f; amsnd_rv_pre = 32.0f; amsnd_rv_er = 1.0f; amsnd_rv_lowcut = 140.0f; amsnd_rv_highcut = 6500.0f; amsnd_rv_music = 1.0f; }
+static void act_afx_defaults(void) { amsnd_pos_edge_vol = 0.1f; amsnd_pos_edge_pan = 0.9f; amsnd_pos_margin = 0.1f; amsnd_pos_far_vol = 0.0f; amsnd_pos_death_min = 0.6f; amsnd_rv_level = 1.0f; amsnd_rv_size = 0.85f; amsnd_rv_damp = 0.35f; amsnd_rv_pre = 32.0f; amsnd_rv_er = 1.0f; amsnd_rv_lowcut = 140.0f; amsnd_rv_highcut = 6500.0f; amsnd_rv_music = 1.0f; }
 
 /* ---- pruebas de sonido ---- */
 static const struct { const char *name; int ai, ap, mi; } JINGLES[] = {                  /* nombre, id y prioridad del Atari, id de Amiga */
@@ -707,6 +711,7 @@ static void menu_build(int have_gl)
     add_slider("  menu.pos_edge_pan", "menu.pos_edge_pan.hint", 0, 1, 0.05, NULL, g_pos_edge_pan, s_pos_edge_pan); last_enabled(posa_enabled);
     add_slider("  menu.pos_margin", "menu.pos_margin.hint", 0, 0.5, 0.05, NULL, g_pos_margin, s_pos_margin); last_enabled(posa_enabled);
     add_slider("  menu.pos_far_volume", "menu.pos_far_volume.hint", 0, 1, 0.05, NULL, g_pos_far_vol, s_pos_far_vol); last_enabled(posa_enabled);
+    add_slider("  menu.pos_death_volume", "menu.pos_death_volume.hint", 0, 1, 0.05, NULL, g_pos_death, s_pos_death); last_enabled(posa_enabled);
     add_bool("menu.reverb", "menu.reverb.hint", g_rev, s_rev);
     add_bool("  menu.reverb_shots", "menu.reverb_shots.hint", g_revs, s_revs);
     last_enabled(revs_enabled);

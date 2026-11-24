@@ -36,7 +36,7 @@ int amsnd_positional, amsnd_reverb, amsnd_reverb_shots;
 /* Ajustes (menu de sonido y options.json). Posicional: volumen y panorama en el borde de la pantalla, margen fuera de ella (fraccion del ancho) en el que llegan al extremo y volumen mas alla.
  * Reverberacion: nivel (1 = el de partida), tamano de la sala (cola), amortiguacion de agudos de la cola, predemora (ms), primeras reflexiones (1 = el de partida), cortes de graves y agudos de
  * lo que entra (Hz) y cuanto de la musica de la partida (la del Atari; la de la intro de Amiga no) entra en ella */
-float amsnd_pos_edge_vol = 0.10f, amsnd_pos_edge_pan = 0.90f, amsnd_pos_margin = 0.10f, amsnd_pos_far_vol = 0.0f;
+float amsnd_pos_edge_vol = 0.10f, amsnd_pos_edge_pan = 0.90f, amsnd_pos_margin = 0.10f, amsnd_pos_far_vol = 0.0f, amsnd_pos_death_min = 0.6f;
 float amsnd_rv_level = 1.0f, amsnd_rv_size = 0.85f, amsnd_rv_damp = 0.35f, amsnd_rv_pre = 32.0f, amsnd_rv_er = 1.0f, amsnd_rv_lowcut = 140.0f, amsnd_rv_highcut = 6500.0f, amsnd_rv_music = 1.0f;
 
 /* ------------------------------------------------------------------------------------------------ Paula */
@@ -112,6 +112,7 @@ static void reg_write16(uint32_t o, uint32_t v)
             int was = (old & 0x200) && (old & (1 << n)), now = (cur->dmacon & 0x200) && (cur->dmacon & (1 << n));
             Chan *c = &cur->ch[n];
             if (now && !was && getenv("GODS_AMDMA")) fprintf(stderr, "dma ch%d lc=%06X len=%u per=%u vol=%u%c", n, (unsigned)c->lc, (unsigned)c->len, (unsigned)c->per, (unsigned)c->vol, 10);
+            if (now && !was) { static int sl = -1; if (sl < 0) sl = getenv("GODS_AMSTART") != NULL; if (sl) { extern uint64_t frame_count; extern int am_in_trig; fprintf(stderr, "[f%llu] copia %d voz %d arranca nota (efecto %d, %s) vol %.2f/%.2f%c", (unsigned long long)frame_count, (int)(cur - inst), n, cur->vid[n], am_in_trig ? "al pedirlo" : "despues", cur->tl[n], cur->tr[n], 10); } }          /* prueba */
             if (now && !was) { c->on = 1; c->started = 0; c->ptr = c->lc; c->cnt = c->len; c->per_cnt = 1; c->bytepos = 1; }
             if (!now && was) { c->on = 0; c->out = 0; }
         }
@@ -367,6 +368,7 @@ static void voice_move(Inst *x, int k, float pan, float gain)
     double th = (pan + 1.0) * 3.14159265358979 / 4.0;
     x->tl[k] = gain * (float)cos(th); x->tr[k] = gain * (float)sin(th);
 }
+int am_in_trig;
 static void run_trigger(int i, int id, int prio)
 {
     use(i);
@@ -374,7 +376,7 @@ static void run_trigger(int i, int id, int prio)
     memcpy(vsn, &cur->mem[0x20350], sizeof vsn);
     static uint8_t snap[0x1000]; static int dl = -1; if (dl < 0) dl = getenv("GODS_AMDIFF") != NULL;          /* prueba: que cambia en la memoria del motor al pedir cada efecto */
     if (dl) memcpy(snap, &cur->mem[0x20000], sizeof snap);
-    am_call(am_01FAF6, (uint32_t)id, (uint32_t)prio);
+    am_in_trig = 1; am_call(am_01FAF6, (uint32_t)id, (uint32_t)prio); am_in_trig = 0;
     if (dl) { fprintf(stderr, "efecto %d prio %d copia %d cambia:", id, prio, i); for (int k = 0; k < (int)sizeof snap; k++) if (snap[k] != cur->mem[0x20000 + k]) fprintf(stderr, " %05X:%02X>%02X", 0x20000 + k, snap[k], cur->mem[0x20000 + k]); fprintf(stderr, "%c", 10); }
     if (id < 128 && is_loop(id)) cur->loop_left[id] = loop_frames(id);
     /* voces que ha tomado el efecto: aquellas cuya ficha ha cambiado (la voz k del motor es el canal k de Paula) */
