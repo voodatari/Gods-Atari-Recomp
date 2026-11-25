@@ -905,6 +905,7 @@ void scene_ticker_push(double t)
         /* el mensaje entero, dibujado aqui desde su texto: el juego ($17578) lo imprime centrado si cabe en sus 40 caracteres y, si no, solo los 40 primeros (el resto se veia cortado
          * en el borde derecho de sus 320 px) y luego lo desplaza 1 px por VBL anadiendo columnas por la derecha ($172D0). Aqui se centra en todo el ancho y se desplaza igual que el del juego:
          * desplazamiento g sacado de $DE2/$DE0; la fuente esta en $1F3E4 (8 bytes por caracter, filas 0-6 en las lineas 193-199); el texto es el plano 1 (indice | 2) */
+        int fresh = 0;
         static int m_on, m_len, m_base, m_g; static uint32_t m_ptr; static uint8_t m_s[256]; static unsigned m_tick; static int m_idle = 1000;
         if (tick_no != m_tick) { m_tick = tick_no; m_idle = 0; } else if (m_idle < 1000) m_idle++;
         int lvl = m_idle < 25;                                                      /* hubo un paso del bucle de nivel hace poco (el juego mueve el rotulo en cada VBL, la logica va cada 2 o mas) */
@@ -918,7 +919,7 @@ void scene_ticker_push(double t)
             if (!m_on || ptr != m_ptr || g < m_g || len != m_len) {                 /* mensaje nuevo (o el mismo impreso otra vez) */
                 m_on = 1; m_ptr = ptr; m_len = len; memcpy(m_s, ram + ptr, (size_t)len);
                 m_base = len <= 40 ? ex + ((40 - len) >> 1) * 8 : (len * 8 < vw ? (vw - len * 8) / 2 : 0);
-                n.ws = 0;
+                n.ws = 0; fresh = 1;
             } else n.ws = g - m_g;
             m_g = g;
         } else if (m_on) {                                                          /* el juego ya lo dio por terminado: lo que queda a la vista sigue hasta el borde izquierdo */
@@ -941,6 +942,11 @@ void scene_ticker_push(double t)
             { static int ck = -1; if (ck < 0) ck = getenv("GODS_TICKCHK") != NULL; if (ck) fprintf(stderr, "rotulo t=%.3f len=%d g=%d base=%d ws=%d act=%d distintos=%d '%.*s'%c", t, m_len, m_g, m_base, n.ws, act, bad, m_len < 60 ? m_len : 60, (const char *)m_s, 10); }
             if (bad <= 40) goto tk_done;                                            /* si no coincide (p. ej. el fotograma en que el juego aun no lo ha impreso en pantalla) se usa lo que pinta el juego */
             n.ws = hs;
+            if (fresh && p && !getenv("GODS_TICKOLD")) {                            /* mensaje nuevo (o el mismo otra vez, al coger un objeto del mercader) que el juego aun no ha impreso: la tira de antes sigue su camino un paso mas. Mezclarla con la barra
+                                                                                       vacia del juego dejaba el texto cortado un par de fotogramas y despues saltaba (GODS_TICKOLD=1: como antes) */
+                for (int y = 0; y < 8; y++) { uint8_t *o = n.w + y * TKW; const uint8_t *pw = p->w + y * TKW; n.bg[y] = p->bg[y]; for (int x = 0; x < vw; x++) { int xs = x + hs; o[x] = xs < 0 || xs >= vw ? p->bg[y] : pw[xs]; } }
+                goto tk_done;
+            }
         }
         for (int y = 0; y < 8; y++) {                                               /* sin historia: la barra vacia (repetir el borde izquierdo del rotulo alargaba lineas y caracteres) */
             uint8_t *o = n.w + y * TKW; int bg = tick_bg(n.px + y * SC_W); n.bg[y] = (uint8_t)bg;
