@@ -509,5 +509,7 @@
   <string id="val.sscale.3">3x (recomendado)</string>
   <string id="val.sscale.4">4x</string>
   <string id="menu.crt_average">Aspecto CRT original con alta precisión</string>
+  <string id="menu.score_int_scale">Marcadores a escala entera</string>
+  <string id="menu.score_int_scale.hint">Área ampliada: el texto de la puntuación (fin de nivel y de mundo) y el del código se amplían a un factor entero (el siguiente por debajo si el zoom no lo es) y alineados con los píxeles del nivel: todos sus píxeles del mismo tamaño. Desactivado: al tamaño del zoom.</string>
   <string id="menu.crt_average.hint">Activado: los filtros CRT parten de la imagen promediada a 320x200, así que las líneas de barrido, la máscara y el desenfoque se ven igual que con precisión 1x y el movimiento conserva su suavidad de subpíxel (las fracciones de píxel se convierten en bordes suaves). Desactivado: los filtros trabajan sobre la imagen de alta precisión: píxeles más definidos, líneas de barrido más finas.</string>
 </language>

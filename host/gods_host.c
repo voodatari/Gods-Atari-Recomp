@@ -86,6 +86,7 @@ static void start_rebind(int kind, int action);
 static const char *ctl_text(int kind, int action);
 
 /* ---------------------------------------------------------------------------------------------- opciones */
+int widegl_ovl_int;          /* opcion "score_integer_scale": texto de la puntuacion y del codigo de nivel a escala entera */
 static void load_options(void)
 {
     if (file_exists(options_path)) cfg_load(options_path);
@@ -131,6 +132,7 @@ static void apply_video_cfg(void)
     if (!strcmp(pn, "Custom")) snprintf(vcfg.preset, sizeof vcfg.preset, "Custom"); else video_set_preset(pn);
     vcfg.filter = (int)cfg_num("filter", vcfg.filter); if (getenv("GODS_FILTER")) vcfg.filter = atoi(getenv("GODS_FILTER"));          /* prueba: filtro de escalado */
     vcfg.src_mode = getenv("GODS_CRTAVG") ? atoi(getenv("GODS_CRTAVG")) : cfg_bool("crt_average", 1) ? 1 : 0;           /* 1 = los filtros CRT parten de la imagen promediada a 320x200 (aspecto original aunque el movimiento sea de subpixel) */
+    widegl_ovl_int = getenv("GODS_OVLINT") ? atoi(getenv("GODS_OVLINT")) : cfg_bool("score_integer_scale", 0);
     vcfg.aspect = (int)cfg_num("aspect", 0);
     if (vcfg.filter < 0 || vcfg.filter > 2) vcfg.filter = 1;
     if (vcfg.aspect < 0 || vcfg.aspect > 3) vcfg.aspect = 1;
@@ -185,6 +187,7 @@ static void save_options(void)
     cfg_set_str("preset", vcfg.preset);
     cfg_set_str("external", vcfg.external[0] ? vcfg.external : "");
     cfg_set_bool("crt_average", vcfg.src_mode == 1);
+    cfg_set_bool("score_integer_scale", widegl_ovl_int);
     cfg_set_num("filter", vcfg.filter);
     cfg_set_num("aspect", vcfg.aspect);
     cfg_set_num("params.p_scan", vcfg.p.p_scan);
@@ -379,6 +382,8 @@ static const char *a_hint(int i) { static const char *H[4] = { "valhint.aspect.0
 static int hg_get(void) { return opt_hero_grad; }
 static void hg_set(int v) { opt_hero_grad = v ? 1 : 0; }
 static int crt_get(void) { return vcfg.src_mode == 1; }
+static int ovi_get(void) { return widegl_ovl_int; }
+static void ovi_set(int v) { widegl_ovl_int = v ? 1 : 0; }
 static void crt_set(int v) { vcfg.src_mode = v ? 1 : 0; }
 static int ss_nch(void) { return 3; }
 static const char *ss_txt(int i) { static const char *V[3] = { "val.source.0", "val.source.1", "val.source.2" }; return V[i % 3]; }
@@ -779,6 +784,7 @@ static void menu_build(int have_gl)
         menu_last_valhint(menu_cur, a_hint);
         add_bool("menu.crt_average", "menu.crt_average.hint", crt_get, crt_set);
         add_bool("menu.hero_gradient", "menu.hero_gradient.hint", hg_get, hg_set);
+        add_bool("menu.score_int_scale", "menu.score_int_scale.hint", ovi_get, ovi_set);
         add_choice("menu.scaling_filter", "menu.scaling_filter.hint", f_nch, f_txt, f_get, f_set);
         menu_last_valhint(menu_cur, f_hint);
         add_choice("menu.shader_crt_effect", "menu.shader_crt_effect.hint", sh_count, sh_txt, sh_get, sh_set);

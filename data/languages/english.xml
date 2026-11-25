@@ -509,5 +509,7 @@
   <string id="val.sscale.3">3x (recommended)</string>
   <string id="val.sscale.4">4x</string>
   <string id="menu.crt_average">Original CRT look at high precision</string>
+  <string id="menu.score_int_scale">Integer-scaled score screens</string>
+  <string id="menu.score_int_scale.hint">Wide area: the score text (end of level and world) and the password text are enlarged by a whole factor (the next one down if the zoom is not whole) and aligned with the level pixels: all their pixels the same size. OFF: at the zoom size.</string>
   <string id="menu.crt_average.hint">ON: the CRT filters start from the image averaged down to 320x200, so scanlines, mask and blur look exactly as with 1x precision while the motion keeps its sub-pixel smoothness (the fractions of a pixel become soft edges). OFF: the filters work on the high-precision image: sharper pixels, thinner scanlines.</string>
 </language>
