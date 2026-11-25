@@ -348,6 +348,8 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
     tbind(0, tex_tick);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, pl->tickw * S, 8 * S, 0, GL_RED, GL_UNSIGNED_BYTE, pl->tick);
     quad(0, (float)(vh * S), (float)W, (float)H, 0, 0, 1, 1, 0);
+    { static int cnt; static const char *dp; static int dn = -1; if (dn < 0) { dn = 0; dp = getenv("GODS_WGDUMP"); if (dp && strchr(dp, '@')) dn = atoi(strchr(dp, '@') + 1); }          /* prueba: GODS_WGDUMP=ruta.png@N guarda la N-esima imagen compuesta (antes de los filtros) */
+      if (dp && ++cnt == dn) { uint8_t *px = (uint8_t *)malloc((size_t)W * H * 3); if (px) { glPixelStorei(GL_PACK_ALIGNMENT, 1); glReadPixels(0, 0, W, H, GL_RGB, GL_UNSIGNED_BYTE, px); char path[600]; snprintf(path, sizeof path, "%.*s", (int)(strchr(dp, '@') - dp), dp); extern int png_write(const char *, const uint8_t *, int, int, int); png_write(path, px, W, H, 3); free(px); } } }
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
     p_glUseProgram(0);
     return finish(W, H, S, outw, outh);

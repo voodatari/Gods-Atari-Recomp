@@ -759,6 +759,7 @@ static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *p
           else for (int j = 0; j < b->nspr; j++) if (g_mprev[bi][j] >= 0 && g_mprev[bi][j] < a->nspr) match[g_mprev[bi][j]] = j;
       } else build_matches(a, b, main, other, match, NULL);
     }
+    int mi_hw_used = 0;
     for (int i = 0; i < main->nspr; i++) {
         const SprRec *r = &main->spr[i];
         double ix = r->x, iy = r->y;
@@ -807,9 +808,12 @@ static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *p
             if (mi >= 0 && mi < NS && g_hw[mi][i] && g_hn[mi][i] >= g_hw[mi][i] - 1) {
                 int W = g_hw[mi][i]; double px = r->x + main->cx, py = r->y + main->cy, sx = 0, sy = 0;
                 for (int k = 0; k < W; k++) { sx += px; sy += py; if (k < W - 1) { px -= g_hx[mi][i][k]; py -= g_hy[mi][i][k]; } }
-                ix = sx / W - (a->cx + dx * f); iy = sy / W - (a->cy + dy * f);
+                ix = sx / W - (a->cx + dx * f); iy = sy / W - (a->cy + dy * f); mi_hw_used = 1;
             }
         }
+        if (match[i] < 0 && b != a && r->ret != 0x01303E && !(mi_hw_used) && !getenv("GODS_UNMATCHOLD")) { ix = r->x + main->cx - (a->cx + f * dx); iy = r->y + main->cy - (a->cy + f * dy); }          /* sin pareja en el otro paso (aparece, desaparece, cae deprisa): en su sitio del mundo con la camara interpolada.
+            Con su posicion de pantalla de ese paso iba con la camara (que sigue al heroe) medio paso y despues saltaba: objetos "enganchados" al heroe, la pieza del mosaico 1 px desplazada (GODS_UNMATCHOLD=1: como antes) */
+        mi_hw_used = 0;
         if (scene_smooth_vert) iy -= camoff;
         if (main->page != r->dest) continue;
         if (r->ret == 0x01303E && getenv("GODS_HEROLOG")) fprintf(stderr, "H f=%.3f ix=%.3f iy=%.3f cam=%.3f camy=%.3f a=%d,%d b=%d,%d S=%d rows=%d hs=%d,%d m=%d%c", f, ix, iy, a->cx + f * dx, a->cy + f * dy + camoff, a->cx, a->cy, b->cx, b->cy, S, r->rows, a->hstate, b->hstate, match[i], 10);
