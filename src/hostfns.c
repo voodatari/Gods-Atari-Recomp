@@ -436,6 +436,7 @@ static void host_wide_gate(void)
     { static int sc_was; int now = host_score_screen && rd16(0x3AE) != 0; if (now && !sc_was) { extern void scene_score_begin(void); scene_score_begin(); } sc_was = now; }          /* empieza la puntuacion: los cuadros de los iconos tal como estan (scene.c) */
     { static uint64_t sc_last; if (rd16(0x3AE)) sc_last = frame_count;          /* justo despues de la pantalla de puntuacion el juego borra y redibuja: sin zoom ni paso a 1x (salian imagenes encogidas y en 4:3) */
       if (mode && sc_last && frame_count < sc_last + 30 && rd16(0x508) == 0) mode = 0;
+      { static uint64_t ps_last; if (host_pass_screen) ps_last = frame_count; if (mode == 1 && ps_last && frame_count < ps_last + 150 && !getenv("GODS_PASSZOOM")) mode = 0; }          /* al salir de la pantalla del codigo de nivel el bucle tarda en volver y se tomaba por una pausa: zoom hacia 1x unos fotogramas y vuelta (GODS_PASSZOOM=1: como antes) */
       host_after_score = sc_last && !rd16(0x3AE) && !host_pass_screen && frame_count < sc_last + 60; }
     { extern int scene_score_text_alive(void); static uint64_t sc_seen;                          /* tras la puntuacion el juego carga la tienda: mientras la pagina aun lleva el texto de la puntuacion (sobre un fondo basura de 1x) se mantiene congelada la ultima imagen ampliada en vez de saltar al 1x */
       if (rd16(0x3AE)) sc_seen = frame_count;
