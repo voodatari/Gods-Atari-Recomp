@@ -253,7 +253,9 @@ vec2 Warp(vec2 pos)
 // the same at 1080p, 1440p or 4K. Each pixel averages 3x3 samples of the mask taken in mask space, so a non-integer scale gives no moire; at 1080 lines the result is the original mask.
 vec4 MaskAA(vec2 fc)
 {
-	float mk = max(1.0, OutputSize.y / 1080.0);
+	// (Gods port) the cell size is rounded to a sixth of a pixel: the picture height depends on the zoom (1798-1800 lines at 4K) and with 1.6648 or 1.6657 px cells the 3x3 sampling
+	// drifted slowly against the pixel grid and drew vertical bands of different brightness (~50 px apart); only 1.5x gave exactly 5/3 (a pattern that repeats every 5 px)
+	float mk = max(1.0, floor(OutputSize.y / 1080.0 * 6.0 + 0.5) / 6.0);
 	vec4 acc = vec4(0.0);
 	for (int j = 0; j < 3; j++)
 		for (int i = 0; i < 3; i++)
