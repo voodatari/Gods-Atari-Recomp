@@ -131,6 +131,10 @@ int bg_cell_src(int c, int r, int sk)
     const uint8_t *mk = bg_owner_mask(w, sk);
     if (!mk || !pc_ready(w)) return -1;
     int m = mk[r * 128 + c];
+    /* Zonas que cada parte usa para un sitio distinto (no son dos mitades del mismo mundo): ahi manda siempre la parte cargada. Mundo 3: la esquina de arriba a la izquierda es el
+     * principio del mundo en la parte A y la sala del guardian (y la de al lado) en la parte B; con la mascara salian el cielo y los balcones de la A alrededor de la sala y,
+     * durante el combate (copia del nivel, sin la regla de la ventana original), en toda la pantalla. */
+    if (w == 3 && c < 48 && r < 17) return p;
     if ((m != 0 && m != 1) || m == p) return p;
     if (!use_snap() && in_orig_window(c, r)) {                                    /* ventana original: manda la parte cargada si tiene ahi un tile de verdad */
         int id = bg_map_id_raw(c, r);
@@ -144,6 +148,7 @@ int bg_part_map_id(int part, int c, int r) { return part >= 0 && part < 2 && pc[
 /* guarda el nivel actual (se llama en cada paso del bucle de nivel, salvo si ya se esta usando la copia) */
 void bg_tiles_snapshot(void)
 {
+    { static int bl = -1; static char prev[200]; if (bl < 0) bl = getenv("GODS_BGLOG") != NULL; if (bl) { extern uint64_t frame_count; char b[200]; snprintf(b, sizeof b, "parte %d ram %d $3E4 %d snap %d viejo %d copia w%d p%d valida %d guardian %d", bg_part(), skin_ram_part(), rd16(0x3E4), use_snap(), view_old, lsn.world, lsn.part, lsn.valid, rd16(0x3B8)); if (strcmp(b, prev)) { fprintf(stderr, "[f%llu] BG %s heroe %d,%d%c", (unsigned long long)frame_count, b, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10); strcpy(prev, b); } } }          /* prueba */
     if (use_snap()) return;
     if (bg_ram_tiles_bad()) { pc_step(); return; }          /* partida cargada en el combate con el guardian: sin copia del nivel, pero el mapa del mundo (copias del disco de las dos partes) si */
     uint32_t base = rd32(0xF1A), end = rd32(0xF58), mb = rd32(0xE30);
