@@ -240,7 +240,7 @@ int scene_sprite_hook(int kind)
             sidx = 0x6B - sh_poof; kind = 0;
         }
     }
-    if (kind != 3 && spr_stale_out(x, y, (int16_t)sidx)) return 1;
+    if (kind != 3 && (rd32(a7) & 0xFFFFFF) != 0x39C0 && spr_stale_out(x, y, (int16_t)sidx)) return 1;          /* (el tendero no: sus graficos son los de la tienda, cargados encima de los del nivel; con la regla no salia fuera de la ventana original hasta casi un segundo despues de su animacion de aparicion) */
     uint32_t entry = rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)(sidx << 3);
     uint32_t rows = rd16(entry + 2) + 1, gptr = rd32(entry + 4), bpr = kind == 2 ? 8u : 16u;
     if (sh_hide) rows = 0;                                                               /* oculto: se anota con 0 filas (no se dibuja pero su posicion ya forma parte del historial para el emparejamiento)
