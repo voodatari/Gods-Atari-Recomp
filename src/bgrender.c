@@ -17,7 +17,8 @@ int bg_no_extra;                                                 /* 1: dibujar c
  * el guardian usa la zona de tiles de borrador, el mapa, los tiles, el mundo y la parte salen de esta copia. */
 typedef struct { uint8_t *tiles; uint32_t base, len; uint8_t map[8192]; int world, part, n, valid; } LevelSnap;
 static LevelSnap lsn; static int view_old;
-static int tiles_hold(void) { return rd16(0x3B8) != 0 && rd16(0x3D8) == 0; }
+static int tiles_hold(void) { { static long a = -2, b; extern uint64_t frame_count; if (a == -2) { a = -1; if (getenv("GODS_HOLDTEST")) sscanf(getenv("GODS_HOLDTEST"), "%ld:%ld", &a, &b); } if (a >= 0 && (long)frame_count >= a && (long)frame_count < b) return 1; }          /* prueba: GODS_HOLDTEST=f0:f1 como si el guardian se cargase entre esos fotogramas */
+    return rd16(0x3B8) != 0 && rd16(0x3D8) == 0; }
 int bg_tiles_hold(void) { return tiles_hold(); }
 static int use_snap(void) { return lsn.valid && (view_old || tiles_hold() || (rd16(0x3B8) != 0 && rd16(0x352) == lsn.world)); }          /* todo el combate con el guardian: el del mundo 2 carga sus graficos encima de la tabla de tiles ($44FF4...) y con los tiles del Atari el fondo salia corrupto */
 int bg_use_snap(void) { return use_snap(); }

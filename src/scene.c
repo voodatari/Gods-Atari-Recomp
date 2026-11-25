@@ -1223,9 +1223,12 @@ static int present_frozen(const Scene *a, double td, int Sc, WidePlan *pl, int p
 static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
 {
     { static int pl_ = -1; if (pl_ < 0) pl_ = getenv("GODS_PARTLOG") != NULL; if (pl_) { extern int bg_part(void), bg_use_snap(void), bg_view_old(void), bg_world(void), skin_ram_part(void); fprintf(stderr, "PART f%llu parte=%d copia=%d vista_vieja=%d mundo=%d ram_parte=%d 3E4=%d F1A=%06X%c", (unsigned long long)frame_count, bg_part(), bg_use_snap(), bg_view_old(), bg_world(), skin_ram_part(), rd16(0x3E4), rd32(0xF1A) & 0xFFFFFF, 10); } }
-    { static int nh; if (!bg_tiles_hold()) nh = 0; else if (++nh < 180) return -1; }          /* (como mucho 180 imagenes, ~3 s: por si el estado se quedase atascado)
+    double pal_t = td;
+    { static int nh; static double hold_t = -1; if (!bg_tiles_hold()) { nh = 0; hold_t = -1; } else if (getenv("GODS_HOLDOLD")) { if (++nh < 180) return -1; } else if (++nh < 180) { if (hold_t < 0) hold_t = td; pal_t = hold_t; } }
+          /* el juego carga al guardian (2 o 3 pasos con $3B8 = 1 y $3D8 = 0: tiles y paleta de borrador): las escenas siguen (el fondo sale de la copia del nivel) con la paleta de antes de la carga.
+             Antes se mantenia la ultima imagen y, como el juego seguia (la camara avanza hacia el guardian), al acabar la carga camara y heroe saltaban ~11 px (GODS_HOLDOLD=1: como antes) */
                                           /* el juego carga al guardian (usa los tiles y la paleta de borrador): se mantiene la ultima imagen */
-    pal_select(td);
+    pal_select(pal_t);
     static int plog = -1; if (plog < 0) plog = getenv("GODS_PRESLOG") != NULL;
     if (nclosed < 1) { if (plog) fprintf(stderr, "W td=%.3f sin escenas%c", td, 10); machine_pal_override = NULL; return wide_raw_level(td, Sc, pl, NULL); }
     int k = -1;
