@@ -684,13 +684,14 @@ static void build_matches(const Scene *a, const Scene *b, const Scene *main, con
             int ddx = rb->x - ra->x, ddy = rb->y - ra->y;
             int c1 = abs(ddx + dcx) + abs(ddy + dcy), c0 = abs(ddx) + abs(ddy), c = c1 < c0 ? c1 : c0;
             int ia = main == a ? i : j;                                                                           /* indice de ra en A */
-            int pen = rkm[i] != rko[j] ? RANK_PEN : 0;
+            int tb = getenv("GODS_RANKOLD") ? 0 : (rkm[i] != rko[j] ? 2 : 0) + (q->sid != r->sid ? 1 : 0);          /* desempate a igual coste: el mismo puesto y el mismo grafico (dos objetos en el mismo sitio no cambian cual va encima) */
+            int pen = rkm[i] != rko[j] && (c > 0 || getenv("GODS_RANKOLD")) ? RANK_PEN : 0;          /* el mismo sitio exacto (objeto quieto) no paga el puesto: dos objetos iguales juntos que el juego pinta un paso en un orden y otro en el otro se cruzaban y se movian sin sentido (GODS_RANKOLD=1: como antes) */
             if (vi && vi->has[ia]) {                                                                              /* se mueve rapido: lo esperado es que siga con su velocidad, no que se quede; esos emparejamientos van primero */
                 int cv = abs(ddx + dcx - vi->vx[ia]) + abs(ddy + dcy - vi->vy[ia]) + pen;
-                if (cv <= MATCH_COST && n < (int)(sizeof cand / sizeof *cand)) { cand[n].cost = cv; cand[n].i = i; cand[n].j = j; cand[n].pri = 1; n++; }
+                if (cv <= MATCH_COST && n < (int)(sizeof cand / sizeof *cand)) { cand[n].cost = cv * 4 + tb; cand[n].i = i; cand[n].j = j; cand[n].pri = 1; n++; }
             }
             c += pen;
-            if (c <= MATCH_COST && n < (int)(sizeof cand / sizeof *cand)) { cand[n].cost = c; cand[n].i = i; cand[n].j = j; cand[n].pri = 0; n++; }
+            if (c <= MATCH_COST && n < (int)(sizeof cand / sizeof *cand)) { cand[n].cost = c * 4 + tb; cand[n].i = i; cand[n].j = j; cand[n].pri = 0; n++; }
         }
     }
     /* ordena por coste (insercion: pocas candidatas) */
@@ -698,7 +699,7 @@ static void build_matches(const Scene *a, const Scene *b, const Scene *main, con
     unsigned char used[SC_MAXSPR]; memset(used, 0, sizeof used);
     for (int k = 0; k < n; k++) if (m[cand[k].i] < 0 && !used[cand[k].j]) {
         m[cand[k].i] = cand[k].j; used[cand[k].j] = 1;
-        if (getenv("GODS_MATCHCOST") && cand[k].cost > 6) fprintf(stderr, "matchcost ret=%06X cost=%d%c", main->spr[cand[k].i].ret, cand[k].cost, 10);
+        if (getenv("GODS_MATCHCOST") && cand[k].cost > 24) fprintf(stderr, "matchcost ret=%06X cost=%d%c", main->spr[cand[k].i].ret, cand[k].cost, 10);
     }
 }
 
