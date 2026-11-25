@@ -164,6 +164,7 @@ int host_spr_stale(void)
     static uint64_t lf = ~0ull; static int lr, cw = -1, na = -1, nb = -1; static uint16_t ea[2 * 128], eb[2 * 128];
     if (frame_count == lf) return lr; lf = frame_count; lr = 0;
     int w = rd16(0x352), p = rd16(0x3E4) ? 1 : 0; if (w < 1 || w > 4) return 0;
+    if (rd16(0x3B8)) return 0;          /* combate con el guardian: la tabla lleva sus graficos (no son de otra parte); si no, lo que de el quedaba fuera de la ventana original no se dibujaba (cortado por la mitad) */
     if (w != cw) { cw = w; na = spr_file(w, 0, ea, 128); nb = spr_file(w, 1, eb, 128); }
     int n = p ? nb : na; const uint16_t *e = p ? eb : ea; if (n <= 0 || (p && na <= 0)) return 0;
     uint32_t t = rd32(0x10E6) & 0xFFFFFF, base = 0x1C0u + (uint32_t)(p ? na : 0); if (!t || t + (base + (uint32_t)n) * 8u > 0x100000u) return 0;
