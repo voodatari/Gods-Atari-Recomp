@@ -92,7 +92,7 @@ static void load_options(void)
     if (file_exists(options_path)) cfg_load(options_path);
     lang_set(cfg_str("language", "en"));
     input_cfg_load();
-    sound_on = cfg_bool("sound", 1);
+    sound_on = cfg_bool("sound", 1); if (getenv("GODS_NOSOUND")) sound_on = 0;          /* pruebas en silencio */
     master_volume = cfg_num("volume", 1.0);
     cpu_original = cfg_bool("cpu_original", 0); if (getenv("GODS_CPUORIG")) cpu_original = atoi(getenv("GODS_CPUORIG")); machine_cpu_original = cpu_original;          /* prueba: GODS_CPUORIG=0/1 */
     smooth_audio = cfg_bool("smooth_audio", 1); audio_lowpass = smooth_audio;

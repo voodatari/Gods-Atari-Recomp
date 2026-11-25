@@ -517,8 +517,9 @@ static int open_gl(int w, int h, int sw, int sh, const char *shaders_dir) {
     RegisterClassA(&wc);
     RECT r = {0, 0, w, h};
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-    hwnd = CreateWindowExA(0, "DowPortWnd", "Dogs of War - port 60 fps", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
-                           CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, NULL, NULL, hi, NULL);
+    { int hid = getenv("GODS_HIDDEN") != NULL;          /* pruebas sin molestar: la ventana fuera de la pantalla, sin boton en la barra de tareas y sin quitar el foco */
+    hwnd = CreateWindowExA(hid ? WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE : 0, "DowPortWnd", "Dogs of War - port 60 fps", WS_OVERLAPPEDWINDOW, hid ? -32000 : CW_USEDEFAULT,
+                           hid ? -32000 : CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, NULL, NULL, hi, NULL); }
     if (!hwnd)
         return 0;
     hdc = GetDC(hwnd);
@@ -610,8 +611,7 @@ static int open_gl(int w, int h, int sw, int sh, const char *shaders_dir) {
     builtin(1); builtin(2);                                           /* los otros programas integrados (scanlines, CRT) se compilan ahora y no al primer dibujo / al cambiar de preajuste (65 ms de parada) */
     scan_external();
     { RECT r0; GetClientRect(hwnd, &r0); glViewport(0, 0, r0.right, r0.bottom); glClearColor(0, 0, 0, 1); for (int k = 0; k < 2; k++) { glClear(GL_COLOR_BUFFER_BIT); SwapBuffers(hdc); } }          /* los dos buffers en negro antes de mostrar la ventana */
-    ShowWindow(hwnd, SW_SHOW);
-    SetForegroundWindow(hwnd);
+    if (getenv("GODS_HIDDEN")) ShowWindow(hwnd, SW_SHOWNOACTIVATE); else { ShowWindow(hwnd, SW_SHOW); SetForegroundWindow(hwnd); }
     RECT cr;
     GetClientRect(hwnd, &cr);
     client_w = cr.right;
