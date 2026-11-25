@@ -68,7 +68,7 @@ static const char *VS =
 /* uMode: 0 indices (el 0 es transparente salvo vop > 0.5), 1 capa del marcador (0xFF transparente), 2 indice constante uConst, 3 color directo (imagen del propio juego) */
 static const char *FS =
     "#version 330 compatibility\n"
-    "uniform sampler2D uTex; uniform sampler2D uPal; uniform int uMode; uniform int uConst; uniform float uS; uniform float uVH; uniform float uOff;\n"
+    "uniform sampler2D uTex; uniform sampler2D uPal; uniform int uMode; uniform int uConst; uniform float uS; uniform float uVH; uniform float uOff; uniform float uL191;\n"
     "in vec2 vuv; in float vop; out vec4 fragColor;\n"
     "void main() {\n"
     "  if (uMode == 3) { fragColor = vec4(texture(uTex, vuv).rgb, 1.0); return; }\n"
@@ -78,7 +78,7 @@ static const char *FS =
     "    if (uMode == 0 && idx == 0 && vop < 0.5) discard;\n"
     "    if (uMode == 1 && idx >= 255) discard; }\n"
     "  float yg = gl_FragCoord.y / uS;\n"
-    "  float ly = uOff < 0.0 ? floor(yg * 192.0 / uVH) : floor(yg - uOff);\n  int line = yg >= uVH ? int(yg - uVH + 192.0) : (ly < 0.0 || ly > 191.0) ? 0 : int(ly);\n"   /* paleta por linea del juego: uOff < 0 = la linea es la de la pantalla de 1x a la misma altura relativa (el degradado del raster abarca toda la ventana); si no, la fila menos uOff (el marcador, el suyo propio); el rotulo inferior usa las lineas 192-199 */
+    "  float ly = uOff < 0.0 ? floor(yg * 192.0 / uVH) : floor(yg - uOff);\n  int line = yg >= uVH ? int(yg - uVH + 192.0) : (ly < 0.0 || ly > 191.0) ? 0 : int(min(ly, uL191));\n"   /* paleta por linea del juego: uOff < 0 = la linea es la de la pantalla de 1x a la misma altura relativa (el degradado del raster abarca toda la ventana); si no, la fila menos uOff (el marcador, el suyo propio); el rotulo inferior usa las lineas 192-199 */
     "  fragColor = vec4(texelFetch(uPal, ivec2(idx & 15, line), 0).rgb, 1.0);\n"
     "}\n";
 
@@ -92,7 +92,7 @@ static const char *FSA =
     "  fragColor = vec4(a / float(uS * uS), 1.0); }\n";
 
 extern int host_att_dy, host_wide_mode;                                                       /* camara original - camara actual (hostfns.c) */
-static GLuint prog, u_view, u_tex, u_pal, u_mode, u_const, u_s, u_vh, u_off;
+static GLuint prog, u_view, u_tex, u_pal, u_mode, u_const, u_s, u_vh, u_off, u_l191;
 static GLuint fbo, fbo_tex; static int fbo_w, fbo_h;
 static GLuint prog_avg, ua_view, ua_src, ua_s, ua_am, fbo_avg, avg_tex; static int avg_w, avg_h;
 static GLuint tex_tiles, tex_pal, tex_hud, tex_tick, tex_raw, tex_sk_idx, tex_sk_rgb; static unsigned sk_gen = 0xFFFFFFFFu;
@@ -133,7 +133,7 @@ int widegl_init(void)
     GLint ok = 0; p_glGetProgramiv(prog, GL_LINK_STATUS, &ok);
     if (!ok) { char log[1024]; p_glGetProgramInfoLog(prog, sizeof log, NULL, log); fprintf(stderr, "widegl: enlace: %s\n", log); return 0; }
     u_view = (GLuint)p_glGetUniformLocation(prog, "uView"); u_tex = (GLuint)p_glGetUniformLocation(prog, "uTex"); u_pal = (GLuint)p_glGetUniformLocation(prog, "uPal");
-    u_mode = (GLuint)p_glGetUniformLocation(prog, "uMode"); u_const = (GLuint)p_glGetUniformLocation(prog, "uConst"); u_s = (GLuint)p_glGetUniformLocation(prog, "uS"); u_vh = (GLuint)p_glGetUniformLocation(prog, "uVH"); u_off = (GLuint)p_glGetUniformLocation(prog, "uOff");
+    u_mode = (GLuint)p_glGetUniformLocation(prog, "uMode"); u_const = (GLuint)p_glGetUniformLocation(prog, "uConst"); u_s = (GLuint)p_glGetUniformLocation(prog, "uS"); u_vh = (GLuint)p_glGetUniformLocation(prog, "uVH"); u_l191 = (GLuint)p_glGetUniformLocation(prog, "uL191"); u_off = (GLuint)p_glGetUniformLocation(prog, "uOff");
     tex_tiles = tex_new(GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 32, 16 * 256, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
     tex_pal = tex_new(GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 16, 200, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
     tex_hud = tex_new(GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 320, 200, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
@@ -214,6 +214,7 @@ static void begin(int W, int H, int S, int vh)
     p_glBindVertexArray(0);
     p_glUseProgram(prog);
     p_glUniform2f((GLint)u_view, (float)W, (float)H); p_glUniform1i((GLint)u_tex, 0); p_glUniform1i((GLint)u_pal, 1); p_glUniform1f((GLint)u_s, (float)S); p_glUniform1f((GLint)u_vh, (float)vh); p_glUniform1f((GLint)u_off, 0.0f);
+    { static int o = -1; if (o < 0) o = getenv("GODS_L191OLD") != NULL; if (u_l191 != (GLuint)-1) p_glUniform1f((GLint)u_l191, o ? 191.0f : 190.0f); }          /* la linea 191 del juego ya lleva la paleta del rotulo (el color 4 pasa a su verde): con el area ampliada la ultima fila de la vista (las dos ultimas segun el zoom) caia en ella y salian pixeles verdes oscuros sobre el rotulo; se usa la 190 (GODS_L191OLD=1: como antes) */
     uint32_t pal[200 * 16]; scene_wide_palette(pal);
     { static int pl_ = -1, cnt; if (pl_ < 0) pl_ = getenv("GODS_PALLOG") != NULL; if (pl_ && (cnt++ % 120) == 0) fprintf(stderr, "paleta color 1 por linea: 0=%06X 60=%06X 90=%06X 120=%06X 150=%06X 191=%06X (att_dy %d vh %d)\n", pal[1] & 0xFFFFFF, pal[60 * 16 + 1] & 0xFFFFFF, pal[90 * 16 + 1] & 0xFFFFFF, pal[120 * 16 + 1] & 0xFFFFFF, pal[150 * 16 + 1] & 0xFFFFFF, pal[191 * 16 + 1] & 0xFFFFFF, host_att_dy, vh); }
     tbind(1, tex_pal); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 16, 200, GL_BGRA, GL_UNSIGNED_BYTE, pal);
