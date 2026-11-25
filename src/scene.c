@@ -748,6 +748,31 @@ static int burst_period(const int16_t *hx, const int16_t *hy, int n)
     return 0;
 }
 /* Los sprites de la imagen entre los pasos a y b (f de 0 a 1), en el orden del paso dominante: se dibujan en out (escala S) o, si wi != NULL, se anotan en wi (ruta de area ampliada, en GPU). */
+/* Opcion "fuego del dragon suave" (scene_fire_smooth): el chorro del guardian del mundo 2 son llamas quietas cada 7 px ($CFF4); en cada paso aparece una al final del chorro y,
+ * al apagarse, desaparece la de la boca. La llama nueva sale desde la anterior del chorro y se desliza hasta su sitio durante el paso, y la que se apaga se desliza hasta la siguiente
+ * y desaparece al final del paso: el chorro crece y mengua de forma continua en vez de a saltos de 7 px. */
+int scene_fire_smooth = 1;
+static void fire_pass(const Scene *a, const Scene *b, double f, const Scene *main, const int *match, int S, uint8_t *out, WideItems *wi)
+{
+    static unsigned char ma[SC_MAXSPR], mb[SC_MAXSPR];
+    memset(ma, 0, sizeof ma); memset(mb, 0, sizeof mb);
+    for (int i = 0; i < main->nspr; i++) if (match[i] >= 0) { if (main == a) { ma[i] = 1; mb[match[i]] = 1; } else { mb[i] = 1; ma[match[i]] = 1; } }
+    double ccx = a->cx + f * (b->cx - a->cx), ccy = a->cy + f * (b->cy - a->cy);
+    for (int side = 0; side < 2; side++) {
+        const Scene *own = side ? b : a, *oth = side ? a : b; const unsigned char *mk = side ? mb : ma;
+        for (int i = 0; i < own->nspr; i++) {
+            const SprRec *r = &own->spr[i];
+            if (r->ret != 0xCFF4 || mk[i] || r->kind == 3 || own->page != r->dest) continue;
+            double px = r->x + own->cx, py = r->y + own->cy, qx = px, qy = py, best = 1e9;
+            for (int j = 0; j < oth->nspr; j++) { const SprRec *q = &oth->spr[j]; if (q->ret != 0xCFF4) continue; double wx = q->x + oth->cx, wy = q->y + oth->cy, d = (wx - px) * (wx - px) + (wy - py) * (wy - py); if (d < best) { best = d; qx = wx; qy = wy; } }
+            if (best > 24.0 * 24.0) { qx = px; qy = py; }
+            double t = side ? f : 1.0 - f;                                  /* nueva (en b): desde la vecina de a (t = 0) hasta su sitio; la que se apaga (en a): de su sitio a la vecina de b */
+            double wx = qx + (px - qx) * t, wy = qy + (py - qy) * t, ix = wx - ccx, iy = wy - ccy;
+            if (wi) { if (wi->n < SC_MAXSPR) { wi->it[wi->n].spr = r; wi->it[wi->n].sc = own == main ? NULL : own; wi->it[wi->n].xs = rnd(ix * S) + r->ox * S; wi->it[wi->n].ys = rnd(iy * S) + r->oy * S; wi->n++; } }
+            else draw_spr(own, r, out, S, rnd(ix * S) + r->ox * S, rnd(iy * S) + r->oy * S);
+        }
+    }
+}
 static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *pa, double camoff, int S, uint8_t *out, WideItems *wi)
 {
     int dx = b->cx - a->cx, dy = b->cy - a->cy;
@@ -815,6 +840,7 @@ static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *p
         if (match[i] < 0 && b != a && r->ret != 0x01303E && !(mi_hw_used) && !getenv("GODS_UNMATCHOLD")) { ix = r->x + main->cx - (a->cx + f * dx); iy = r->y + main->cy - (a->cy + f * dy); }          /* sin pareja en el otro paso (aparece, desaparece, cae deprisa): en su sitio del mundo con la camara interpolada.
             Con su posicion de pantalla de ese paso iba con la camara (que sigue al heroe) medio paso y despues saltaba: objetos "enganchados" al heroe, la pieza del mosaico 1 px desplazada (GODS_UNMATCHOLD=1: como antes) */
         mi_hw_used = 0;
+        if (match[i] < 0 && b != a && r->ret == 0xCFF4 && scene_fire_smooth) continue;          /* llamas del dragon que aparecen o se apagan: las dibuja fire_pass */
         if (scene_smooth_vert) iy -= camoff;
         if (main->page != r->dest) continue;
         if (r->ret == 0x01303E && getenv("GODS_HEROLOG")) fprintf(stderr, "H f=%.3f ix=%.3f iy=%.3f cam=%.3f camy=%.3f a=%d,%d b=%d,%d S=%d rows=%d hs=%d,%d m=%d%c", f, ix, iy, a->cx + f * dx, a->cy + f * dy + camoff, a->cx, a->cy, b->cx, b->cy, S, r->rows, a->hstate, b->hstate, match[i], 10);
@@ -822,6 +848,7 @@ static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *p
         if (wi) { if (wi->n < SC_MAXSPR) { wi->it[wi->n].spr = gr; wi->it[wi->n].sc = gs == main ? NULL : gs; wi->it[wi->n].xs = rnd(ix * S) + gr->ox * S; wi->it[wi->n].ys = rnd(iy * S) + gr->oy * S; wi->n++; } }
         else draw_spr(gs, gr, out, S, rnd(ix * S) + gr->ox * S, rnd(iy * S) + gr->oy * S);
     }
+    if (scene_fire_smooth && b != a) fire_pass(a, b, f, main, match, S, out, wi);
 }
 static void scene_interp2(const Scene *a, const Scene *b, double f, int S, uint8_t *out, const Scene *pa);
 void scene_interp(const Scene *a, const Scene *b, double f, int S, uint8_t *out) { scene_interp2(a, b, f, S, out, NULL); }

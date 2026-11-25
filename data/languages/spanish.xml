@@ -147,6 +147,8 @@
   <string id="menu.smooth_vertical">Cámara vertical suave (experimental)</string>
   <string id="menu.smooth_vertical.hint">Suaviza el movimiento vertical al subir o bajar escaleras: el juego mueve la cámara 4, 2, 4, 2 píxeles y al héroe 6, 0, 6, 0; con esto se reparte por igual (3, 3, 3). Añade medio paso (30 ms) de retraso en lo vertical. Necesita el movimiento suave. Tecla F8 para alternarlo mientras juegas.</string>
   <string id="menu.smooth_turn">Giro suave de los enemigos (experimental)</string>
+  <string id="menu.fire_smooth">Fuego del dragón suave</string>
+  <string id="menu.fire_smooth.hint">El chorro de fuego del guardián del mundo 2 son llamas fijas que aparecen de 7 en 7 píxeles. Con esto la llama nueva sale de la anterior y se desliza hasta su sitio, y la que se apaga se funde con la siguiente: el chorro crece y mengua de forma continua. No es como el original.</string>
   <string id="menu.smooth_turn.hint">Los enemigos que andan (ladrones...) al chocar con una pared tardan un paso de lógica extra en volver a andar (9 fotogramas parados en vez de 6). Con esto andan en cuanto se dan la vuelta. No es como el original.</string>
   <string id="menu.shots_orig">Disparos como en la ventana original</string>
   <string id="menu.shots_orig.hint">Con el área ampliada, los disparos del héroe se borran donde lo harían en la ventana de 1x (80 px pasado su borde) y solo alcanzan lo que en 1x estaría a su alcance, en vez de cruzar toda la pantalla ancha. Verás disparos que desaparecen en mitad de la pantalla y no podrás acertar a lo que hay en los márgenes. Sin ella los disparos llegan más lejos: puedes acertar antes a enemigos y objetos, así que lo que sueltan (llaves, bonus) puede caer en otro momento o lugar que en 1x.</string>
