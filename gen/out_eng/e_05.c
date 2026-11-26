@@ -65303,6 +65303,7 @@ void e_01A3DA(void)
         case 0x1A3F6U: goto L_01A3F6;
         default: break; } }
 L_01A3DA: ;
+    { extern void host_gem_cond(void); host_gem_cond(); }
     ITR(0x1A3DAU, 12);
     { /* 01A3DA 01a3da cmp.w src=EA(absw r=0 d=0 v=48a) dst=EA(dn r=6 d=0 v=0) */
         { uint32_t t1 = rd16(0x48AU);

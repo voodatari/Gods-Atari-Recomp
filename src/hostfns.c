@@ -580,6 +580,23 @@ int host_att_poof_frame(uint32_t a5)
 static uint32_t cg_a0;
 static void call_game(uint32_t addr, uint32_t rd0, uint32_t rd1, uint32_t rd2);
 extern uint64_t host_hero_jump_frame;
+int host_gems_any = 1;
+static int gems_on(void) { static int env = -2; if (env == -2) { const char *e = getenv("GODS_GEMSANY"); env = e ? atoi(e) : -1; } return env >= 0 ? env : host_gems_any; }
+/* Acertijo de las gemas (ver host_gem_cond): si el heroe esta sobre una casilla de los huecos o de las luces (eventos 60..65, casillas $3F..$44) y lleva alguna gema, se lanzan los seis eventos en orden con la rutina
+ * del juego ($12EB4: a0 = una casilla con ese valor). Cada uno comprueba lo suyo y los ya hechos no hacen nada. Solo en el nivel que trae ese acertijo (el 48 es "tiene 126, no tiene 125, no tiene 124"). */
+static void host_gem_run(void)
+{
+    if (!gems_on() || !host_in_engine() || rd16(0x352) != 2 || rd16(0x508) || frame_count >= last_loop_frame + 3) return;
+    int held = 0; for (int k = 0; k < 4; k++) { int it = rd16(0x48Au + 2u * (unsigned)k); if (it >= 124 && it <= 126) held = 1; }
+    if (!held) return;
+    uint32_t pz = (rd32(0xF60) & 0xFFFFFF) + 48u * 24u, map = rd32(0xE30) & 0xFFFFFF;
+    if (!pz || !map || pz + 24 > RAMSZ || map + 8192 + 40000 > RAMSZ || rd16(pz) != 1 || rd16(pz + 2) != 126 || rd16(pz + 4) != 2 || rd16(pz + 6) != 125 || rd16(pz + 8) != 2 || rd16(pz + 10) != 124) return;
+    int hx = (int16_t)rd16(0x35E), hy = (int16_t)rd16(0x360); if (hx < 0 || hy < 0) return;
+    uint32_t c0 = map + 8192 + (uint32_t)((hx + 16) >> 5) + (uint32_t)(hy >> 4) * 128u; int on = 0;          /* las mismas casillas que mira el juego bajo el heroe ($12E2E) */
+    for (int k = 0; k < 3; k++) { uint8_t a = rd8(c0 + 128u * (unsigned)k), b = (hx & 31) >= 16 ? rd8(c0 + 128u * (unsigned)k - 1) : 0; if ((a >= 0x3F && a <= 0x44) || (b >= 0x3F && b <= 0x44)) on = 1; }
+    if (!on) return;
+    for (int ev = 60; ev <= 65; ev++) { wr8(0x3FFF30, (uint8_t)(ev + 3)); cg_a0 = 0x3FFF30; call_game(0x12EB4, 0, 0, 0); cg_a0 = 0; }
+}
 void host_apply_wide(void)
 {
     { static int ev = -2; if (ev == -2) { const char *e = getenv("GODS_WIDE"); ev = 0; if (e) { host_wide_req = 1; if (atoi(e) >= 320) host_vw = atoi(e); const char *c = strchr(e, ':'); if (c && atoi(c + 1) >= 192) host_vh = atoi(c + 1); } } }
@@ -617,6 +634,7 @@ void host_apply_wide(void)
         fprintf(stderr, "[f%llu] objetos: camara %d,%d heroe %d,%d total %d activos %d a la vista sin activar %d:%s%c", (unsigned long long)frame_count, cx, cy, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), tot, act, miss, lst, 10); } }
     host_apply_grid();
     host_apply_att(dx, dy);
+    host_gem_run();
     { static long fw_f = -2, fw_i; if (fw_f == -2) { const char *e = getenv("GODS_FORCEWAVE"); fw_f = e ? atol(e) : -1; fw_i = e && strchr(e, ':') ? atol(strchr(e, ':') + 1) : 0; }                 /* prueba: GODS_FORCEWAVE=fotograma:indice lanza una oleada de voladores como si el heroe pisara su casilla ($19D68) */
       if (fw_f >= 0 && (long)frame_count == fw_f && host_in_engine()) { wr16(0x3FFF00, 0); wr16(0x3FFF02, (uint16_t)fw_i); cg_a0 = 0x3FFF00; call_game(0x19D68, 0, 0, 0); cg_a0 = 0; } }
     (void)host_wide_raster;                                           /* el raster lo conectan y desconectan los eventos del propio juego, como a 1x */
@@ -904,6 +922,17 @@ static int sfx_lookup(uint32_t id, uint32_t prio)
  * suena y no se esperaba nada: en la pantalla de puntuacion los iconos y su efecto salian mientras sonaba la musica y el efecto quedaba tapado. El Amiga espera en los mismos 9 sitios
  * con su $134E6: para los efectos en bucle (19, 23, 52, 58, 60, 66) y espera a que sus 4 voces esten libres (tst.l $207A0). Ganchos en $13B7A y $13B8A (gen/wide_patch.py). */
 int amsnd_busy(void);
+/* Opcion "gemas en cualquier momento" (activada). Acertijo de las tres gemas del mundo 2 (objetos 124, 125, 126; $F60 acertijos 48, 50, 52): cada hueco exige "tiene su gema" y "no tiene" las de los huecos siguientes,
+ * asi que llevando las tres no pasaba nada y habia que soltarlas y recogerlas una a una. Con la opcion esas condiciones "no tiene gema" se dan por cumplidas; el orden de los huecos no cambia (lo marca la condicion "el
+ * anterior ya esta puesto"). Gancho al entrar en la condicion "no tiene" ($1A3DA; a1 = el acertijo, d6 = el objeto). Ademas, al pasar bajo cualquiera de las tres luces se lanzan de una vez los seis eventos
+ * de los huecos (60..65, host_gem_run): asi no hay que volver atras para encender las que se pasaron antes de tiempo (GODS_GEMSANY=0: como el original) */
+void host_gem_cond(void)
+{
+    if (!gems_on() || rd16(0x352) != 2) return;
+    int it = (int)(d6 & 0xFFFF); if (it < 124 || it > 126) return;
+    uint32_t p = a1 & 0xFFFFFF;
+    for (int k = 0; k < 3; k++) { int has = rd16(p + 4u * (unsigned)k + 2); if (rd16(p + 4u * (unsigned)k) == 1 && has >= 124 && has <= 126) { d6 = (d6 & 0xFFFF0000u) | 0x7FFFu; return; } }          /* d6 = un objeto que no existe: "no lo tiene" */
+}
 /* Boton de salto del mando: arriba viene solo de el (host_jump_only, host/gods_host.c). Ganchos de gen/wide_patch.py en el camino de "arriba" del heroe: no se ve la escalera
  * (casilla 2 del mapa) y en la escalera arriba no cuenta: el boton solo salta, no sube. GODS_JUMPLADDER=1: como antes */
 int host_jump_only;

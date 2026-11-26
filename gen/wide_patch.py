@@ -556,3 +556,14 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
         t = t[:k + len(key)] + '    { extern void host_blk_ff(void); host_blk_ff(); }' + LF + t[k + len(key):]; nblk += 1
     if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(nblk, 'ganchos de bloques moviles activados fuera de la ventana original ($1922C)')
+
+# Acertijo de las tres gemas (mundo 2): opcion para que la condicion "no tiene otra gema" no impida colocarlas (host_gem_cond, hostfns.c). Gancho al entrar en $1A3DA.
+ngem = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    key = 'L_01A3DA: ;' + LF
+    k = t.find(key)
+    if k >= 0 and 'host_gem_cond' not in t[k:k + 200]:
+        t = t[:k + len(key)] + '    { extern void host_gem_cond(void); host_gem_cond(); }' + LF + t[k + len(key):]; ngem += 1
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(ngem, 'ganchos del acertijo de las gemas ($1A3DA)')

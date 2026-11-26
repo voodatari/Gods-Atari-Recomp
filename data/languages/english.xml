@@ -147,6 +147,8 @@
   <string id="menu.smooth_vertical">Smooth vertical camera (experimental)</string>
   <string id="menu.smooth_vertical.hint">Smooths vertical movement on ladders: the game moves the camera 4, 2, 4, 2 pixels and the hero 6, 0, 6, 0; this spreads it evenly (3, 3, 3). Adds half a logic step (30 ms) of delay vertically. Needs smooth motion. Press F8 to toggle it while playing.</string>
   <string id="menu.smooth_turn">Smooth enemy turns (experimental)</string>
+  <string id="menu.gems_any">Carry all the gems at once (world 2)</string>
+  <string id="menu.gems_any.hint">In the original, each of the three gem slots only works if you are not carrying the gems for the later slots, and you have to visit them in order. With this you can carry all three: walking under any of the lights places them all at once.</string>
   <string id="menu.fire_smooth">Smooth dragon fire</string>
   <string id="menu.fire_smooth.hint">The world 2 guardian's fire jet is made of fixed flames that appear 7 pixels apart. With this the new flame comes out of the previous one and slides into place, and the one going out merges into the next: the jet grows and shrinks continuously. Not as in the original.</string>
   <string id="menu.smooth_turn.hint">Walking enemies (thieves...) take an extra logic step to start walking again after hitting a wall (9 frames standing instead of 6). With this they walk as soon as they turn. Not as in the original.</string>
