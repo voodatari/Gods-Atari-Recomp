@@ -589,6 +589,16 @@ static int gems_level(void)          /* el nivel que trae el acertijo: mundo 2 y
     uint32_t pz = (rd32(0xF60) & 0xFFFFFF) + 48u * 24u;
     return rd16(0x352) == 2 && pz + 24 <= RAMSZ && rd16(pz) == 1 && rd16(pz + 2) == 126 && rd16(pz + 4) == 2 && rd16(pz + 6) == 125 && rd16(pz + 8) == 2 && rd16(pz + 10) == 124;
 }
+/* La llave sobre la repisa del acertijo: el juego la hace caer detras con su fisica (el suelo del bloque va de 16 en 16 px: caia a saltos, rebotaba y llegaba tarde). Solo para el dibujo (scene.c): mientras esta en la
+ * columna de la repisa se dibuja encima de ella (y de la repisa - 16, como en reposo). La posicion del juego no se toca (GODS_KEYFOLLOWOLD=1: como antes) */
+int host_gem_key_y(int wx, int wy)
+{
+    static int off = -1; if (off < 0) off = getenv("GODS_KEYFOLLOWOLD") != NULL;
+    if (off || wx < 3180 || wx > 3184 || !gems_level()) return wy;
+    uint32_t e = rd32(0xF48) & 0xFFFFFF; if (e + 24 > RAMSZ) return wy;
+    int bx = (int16_t)rd16(e), by = (int16_t)rd16(e + 2);
+    return bx >= 3162 && bx <= 3170 && wy >= by - 64 && wy <= by + 8 ? by - 16 : wy;
+}
 static void host_gem_run(void)
 {
     if (!gems_on() || !host_in_engine() || rd16(0x352) != 2 || rd16(0x508) || frame_count >= last_loop_frame + 3) return;

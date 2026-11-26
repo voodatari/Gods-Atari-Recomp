@@ -221,6 +221,7 @@ int scene_sprite_hook(int kind)
         c->nspr++;
         return 1;
     }
+    if ((rd32(a7) & 0xFFFFFF) == 0x0048AE) { extern int host_gem_key_y(int, int); int wy = y + (int16_t)rd16(0x4D8); y = (int16_t)(y + host_gem_key_y(x + (int16_t)rd16(0x4D6), wy) - wy); }          /* la llave baja pegada a su repisa */
     int sidx = d2 & 0xFFFF;
     if (host_wide) { int pf = host_att_poof_frame(a5); if (pf >= 0) { sidx = 0x6B - pf; kind = 0; if (getenv("GODS_ATTLOG")) fprintf(stderr, "   animacion de aparicion: fotograma %d en pantalla %d,%d (paso %u)%c", pf, (int16_t)d0, (int16_t)d1, tick_no, 10); } }                 /* enemigo volador que sale a la vista: animacion de aparicion en vez de su dibujo */
     int poof_ox = 0, poof_oy = 0, sh_hide = 0;
