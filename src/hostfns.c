@@ -696,6 +696,7 @@ void host_blk_ff(void)
     while (n < 400 && !(rd8(e + 5) & 0x80) && !(rd8(e + 4) & 0x80)) { a1 = e; a2 = dsc; call_game(0x193F2, 0, 0, 0); n++; }
     int x1 = (int16_t)rd16(e), y1 = (int16_t)rd16(e + 2), done = (rd8(e + 5) & 0x80) && !(rd8(e + 4) & 0x80);
     if (!done || ((BLK_SEEN(x1, y1) || !host_wide) && !arrive)) { memcpy(ram + e, sv, 24); wr16(0x74A, s74a); wr16(0x19A24, s19a24); }
+    else if (arrive && !getenv("GODS_BLKDRAWOLD")) { a1 = e; a2 = dsc; call_game(0x1931A, (uint32_t)(uint16_t)x1, (uint32_t)(uint16_t)y1, 0); }          /* recien llegado: el juego no lo dibuja hasta el primer paso tras el fundido de entrada (aparecia de golpe al acabar): se dibuja ya en este paso, en su sitio, con su rutina ($1931A), y sale en la imagen del fundido */
     if (getenv("GODS_BLKLOG2")) fprintf(stderr, "[f%llu] bloque movil activado fuera de la ventana original: %d,%d -> %d,%d en %d pasos (%s) camara original %d,%d%c", (unsigned long long)frame_count, x0, y0, x1, y1, n, done && (arrive || !BLK_SEEN(x1, y1)) ? (arrive ? "colocado (recien llegado)" : "colocado") : "se deja", ocx, ocy, 10);
     #undef BLK_SEEN
     a1 = sa1; a2 = sa2;
