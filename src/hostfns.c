@@ -579,6 +579,7 @@ int host_att_poof_frame(uint32_t a5)
 }
 static uint32_t cg_a0;
 static void call_game(uint32_t addr, uint32_t rd0, uint32_t rd1, uint32_t rd2);
+extern uint64_t host_hero_jump_frame;
 void host_apply_wide(void)
 {
     { static int ev = -2; if (ev == -2) { const char *e = getenv("GODS_WIDE"); ev = 0; if (e) { host_wide_req = 1; if (atoi(e) >= 320) host_vw = atoi(e); const char *c = strchr(e, ':'); if (c && atoi(c + 1) >= 192) host_vh = atoi(c + 1); } } }
@@ -678,22 +679,24 @@ static void call_game(uint32_t addr, uint32_t rd0, uint32_t rd1, uint32_t rd2)
  * hasta su destino con $193F2): en el original nadie lo ve moverse y cuando la camara llega ya esta en su sitio; con el area ampliada se veia deslizarse en diagonal. Si al activarse
  * esta fuera de la ventana original y su recorrido acaba (byte 5 = $FF, como los que se quedan quietos), se le hace llegar ya en este paso con la propia rutina del juego; si no acaba
  * en 400 pasos (bloques que van y vienen) o el destino se veria en la ventana original, se deja como estaba (GODS_BLKFFOLD=1: como antes). Gancho en $1922C (gen/wide_patch.py). */
+uint64_t host_hero_jump_frame;
 void host_blk_ff(void)
 {
     static int off = -1; if (off < 0) off = getenv("GODS_BLKFFOLD") != NULL;
-    if (off || !host_wide) return;
+    if (off) return;
     uint32_t e = a6 & 0xFFFFFF, dsc = a0 & 0xFFFFFF;
     if (e + 24 > RAMSZ || dsc + 28 > RAMSZ || (rd8(e + 4) & 0x80) || (rd8(e + 5) & 0x80)) return;
     int ocx = (int16_t)rd16(0x3FFF20), ocy = (int16_t)rd16(0x3FFF22), bw = ((rd8(dsc + 26) & 7) + 1) * 32, bh = (rd8(dsc + 27) + 1) * 16;
     #define BLK_SEEN(x, y) ((x) + bw > ocx - 16 && (x) < ocx + 320 + 16 && (y) + bh > ocy - 16 && (y) < ocy + 192 + 16)
     int x0 = (int16_t)rd16(e), y0 = (int16_t)rd16(e + 2);
-    if (BLK_SEEN(x0, y0)) { if (getenv("GODS_BLKLOG2")) fprintf(stderr, "[f%llu] bloque movil activado a la vista de la ventana original: %d,%d camara original %d,%d bucle %d%c", (unsigned long long)frame_count, x0, y0, ocx, ocy, (int)(frame_count - last_loop_frame), 10); return; }
+    int arrive = host_hero_jump_frame && frame_count < host_hero_jump_frame + 40 && !getenv("GODS_BLKARRIVEOLD");          /* recien llegado (teletransporte, puerta): en la pantalla aun no se ve el sitio nuevo; los bloques que el heroe activa al aparecer se colocan ya (en el original se veian llegar tras el fundido; el usuario los prefiere en su sitio) */
+    if ((BLK_SEEN(x0, y0) || !host_wide) && !arrive) { if (getenv("GODS_BLKLOG2")) fprintf(stderr, "[f%llu] bloque movil activado a la vista de la ventana original: %d,%d camara original %d,%d bucle %d%c", (unsigned long long)frame_count, x0, y0, ocx, ocy, (int)(frame_count - last_loop_frame), 10); return; }
     uint8_t sv[24]; memcpy(sv, ram + e, 24); uint16_t s74a = rd16(0x74A), s19a24 = rd16(0x19A24);
     uint32_t sa1 = a1, sa2 = a2; int n = 0;
     while (n < 400 && !(rd8(e + 5) & 0x80) && !(rd8(e + 4) & 0x80)) { a1 = e; a2 = dsc; call_game(0x193F2, 0, 0, 0); n++; }
     int x1 = (int16_t)rd16(e), y1 = (int16_t)rd16(e + 2), done = (rd8(e + 5) & 0x80) && !(rd8(e + 4) & 0x80);
-    if (!done || BLK_SEEN(x1, y1)) { memcpy(ram + e, sv, 24); wr16(0x74A, s74a); wr16(0x19A24, s19a24); }
-    if (getenv("GODS_BLKLOG2")) fprintf(stderr, "[f%llu] bloque movil activado fuera de la ventana original: %d,%d -> %d,%d en %d pasos (%s) camara original %d,%d%c", (unsigned long long)frame_count, x0, y0, x1, y1, n, done && !BLK_SEEN(x1, y1) ? "colocado" : "se deja", ocx, ocy, 10);
+    if (!done || ((BLK_SEEN(x1, y1) || !host_wide) && !arrive)) { memcpy(ram + e, sv, 24); wr16(0x74A, s74a); wr16(0x19A24, s19a24); }
+    if (getenv("GODS_BLKLOG2")) fprintf(stderr, "[f%llu] bloque movil activado fuera de la ventana original: %d,%d -> %d,%d en %d pasos (%s) camara original %d,%d%c", (unsigned long long)frame_count, x0, y0, x1, y1, n, done && (arrive || !BLK_SEEN(x1, y1)) ? (arrive ? "colocado (recien llegado)" : "colocado") : "se deja", ocx, ocy, 10);
     #undef BLK_SEEN
     a1 = sa1; a2 = sa2;
 }
@@ -1258,6 +1261,7 @@ uint32_t host_loop_tick(void)
         { uint32_t h = 0; for (int i = 0; i < 200; i++) for (int k = 0; k < 6; k += 2) h = h * 31 + rd16(0x1AF62U + (uint32_t)i * 8 + (uint32_t)k); fprintf(stderr, "[LH f%llu] %08X%c", (unsigned long long)frame_count, h, 10);
           if (getenv("GODS_LACTTAB")) { fprintf(stderr, "[LT f%llu]", (unsigned long long)frame_count); for (int i = 0; i < 200; i++) fprintf(stderr, " %d,%d,%d", (int16_t)rd16(0x1AF62U + (uint32_t)i * 8), (int16_t)rd16(0x1AF62U + (uint32_t)i * 8 + 2), (int16_t)rd16(0x1AF62U + (uint32_t)i * 8 + 4)); fprintf(stderr, "%c", 10); } }
         { const char *eo = getenv("GODS_LACTOBJ"); if (eo) { uint32_t a = 0x1AF62U + (uint32_t)atoi(eo) * 8; fprintf(stderr, "[LO f%llu] obj x=%d y=%d tipo=%d marca=%d vis=%d,%d%c", (unsigned long long)frame_count, (int16_t)rd16(a), (int16_t)rd16(a + 2), (int16_t)rd16(a + 4), (int16_t)rd16(a + 6), (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), 10); } } } }
+    { static int phx = -99999, phy; int hx = (int16_t)rd16(0x35E), hy = (int16_t)rd16(0x360); if (phx != -99999 && (abs(hx - phx) > 64 || abs(hy - phy) > 64)) host_hero_jump_frame = frame_count; phx = hx; phy = hy; }          /* teletransporte, puerta, reaparicion: el heroe salta de sitio (host_blk_ff) */
     last_loop_frame = frame_count; scene_loop_tick(); return shop_tick();
 }
 /* marcas de orden en el registro de sprites (rutinas del marcador y del fondo) */
