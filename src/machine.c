@@ -329,6 +329,11 @@ static void fade_update(void)                                                 /*
         if (fd_find(fd_S, P)) { fd_act = 1; fd_fin = 0; fd_K = fd_model(fd_S, P, fd_T); fd_dK = fd_K; fd_per = 4; fd_tK = frame_count; fd_a = 0; fo_on = fd_allzero(fd_T); if (fo_on) memcpy(fo_idx, line_idx, sizeof fo_idx); }
     }
     memcpy(fd_prev, P, sizeof fd_prev);
+    { static int ro = -1; if (ro < 0) ro = getenv("GODS_RASTBLACKOLD") != NULL;          /* pantalla en negro (el resto de colores a 0): el juego ya pone entero el raster del sitio al que se va (teletransporte, puerta); se guarda como el estable para que el fundido de entrada lo use. Con el del sitio anterior el cielo entraba con otros colores y saltaba al acabar (GODS_RASTBLACKOLD=1: como antes) */
+      static long best[16]; static int brun; if (!fd_allzero(P)) brun = 0; else if (!brun) { brun = 1; for (int c = 0; c < 16; c++) best[c] = -1; }          /* por color, el mas brillante de la racha en negro: al final de la racha el juego ya empieza a oscurecerlo para el fundido de entrada */
+      if (!ro && st_ok && st_lvl() && fd_allzero(P)) for (int c = 1; c < 2; c++) { if (!(st_mask >> c & 1)) continue;          /* solo el color 1 (el degradado del cielo): el raster de las ventanas (4, 6...) tiene otros valores con la pantalla en negro y la pared salia gris */ int var = 0; long sum = 0;
+        for (int y = 0; y < SCR_H; y++) { if (line_pal[y][c] != line_pal[100][c]) var = 1; uint32_t v = pal_rgb(line_pal[y][c]); sum += (long)((v >> 16) & 255) + ((v >> 8) & 255) + (v & 255); }
+        if (var && sum > best[c]) { best[c] = sum; for (int y = 0; y < SCR_H; y++) st_pal[y][c] = line_pal[y][c]; } } }
     if (!fd_act && !changed && !fd_allzero(P) && st_lvl()) { memcpy(st_pal, line_pal, sizeof st_pal); st_ok = 1; st_world = st_key();
         st_mask = 0; for (int y = 0; y < SCR_H; y++) for (int c = 0; c < 16; c++) if (st_pal[y][c] != st_pal[100][c]) st_mask |= 1u << c; }
     if (fd_act) {
@@ -336,7 +341,7 @@ static void fade_update(void)                                                 /*
         for (int c = 0; c < 16; c++) for (int sh = 0; sh <= 8; sh += 4) { int d = fd_l(fd_T[c], sh) - fd_l(fd_S[c], sh); if (d < 0) d = -d; if (d > fd_Kmax) fd_Kmax = d; }
         double fr = (double)(frame_count - fd_tK + 1) / fd_per; if (fr > 1) fr = 1;
         double Kd = fd_K - fd_dK + fd_dK * fr; if (Kd > fd_Kmax) Kd = fd_Kmax; if (Kd < 0) Kd = 0;          /* un paso por detras del juego: empieza en S y llega a T sin saltos */
-        fd_g = fd_fin ? 1.0 : Kd / fd_Kmax;
+        { static int fo = -1; if (fo < 0) fo = getenv("GODS_FADEFINOLD") != NULL; fd_g = fd_fin && fo ? 1.0 : Kd / fd_Kmax; }          /* el ultimo tramo tambien se reparte entre sus fotogramas (con 1.0 de golpe el fundido saltaba del 86 % al 100 % al acabar; GODS_FADEFINOLD=1: como antes) */
         fd_dur = fd_slow() ? (fd_allzero(fd_T) ? 0.5 : fd_allzero(fd_S) ? 1.0 : 0.16) : 0.04;          /* a negro 0,5 s, desde negro 1 s; el resto al menos 160 ms */
         if (!fd_tick_seen) { double g = fd_g, mx = fd_a + 0.02 / fd_dur; if (g > mx) g = mx; if (g > fd_a) fd_a = g; }          /* sin anfitrion (pruebas sin ventana): por fotogramas */
         fd_colors();
@@ -376,13 +381,16 @@ static void resolve(const uint8_t *src_idx, int S, uint32_t *dst)
         double num = 0, den = 0;
         for (int c = 0; c < 16; c++) { if (rmask >> c & 1) continue; uint32_t a = col[100][c], s = machine_palette_mode == 1 ? pal_rgb_st(st_pal[100][c]) : pal_rgb(st_pal[100][c]); num += ((a >> 16) & 255) + ((a >> 8) & 255) + (a & 255); den += ((s >> 16) & 255) + ((s >> 8) & 255) + (s & 255); }
         double b = den > 0 ? num / den : 1;
-        if (b < 0.97) for (int y = 0; y < SCR_H; y++) for (int c = 0; c < 16; c++) if (rmask >> c & 1) { uint32_t v = machine_palette_mode == 1 ? pal_rgb_st(st_pal[y][c]) : pal_rgb(st_pal[y][c]); col[y][c] = 0xFF000000u | ((uint32_t)(((v >> 16) & 255) * b + 0.5) << 16) | ((uint32_t)(((v >> 8) & 255) * b + 0.5) << 8) | (uint32_t)((v & 255) * b + 0.5); }
+        { static int bo = -1; if (bo < 0) bo = getenv("GODS_RASTFADEOLD") != NULL;          /* fundido lineal (modo B) desde negro o a negro: el raster va con el mismo progreso que el resto; con la comparacion contra la paleta estable (la de antes del teletransporte) se quedaba en el 77 % y saltaba al acabar (GODS_RASTFADEOLD=1: como antes) */
+          if (!bo && fd_act && machine_fade_mode == 2 && (fd_allzero(fd_T) || fd_allzero(fd_S))) { double a = fd_a < 0 ? 0 : fd_a > 1 ? 1 : fd_a; b = fd_allzero(fd_T) ? 1 - a : a; if (b > 0.9999) b = 0.9999; } }
+        if (b < 0.97 || (fd_act && machine_fade_mode == 2 && b < 1)) for (int y = 0; y < SCR_H; y++) for (int c = 0; c < 16; c++) if (rmask >> c & 1) { uint32_t v = machine_palette_mode == 1 ? pal_rgb_st(st_pal[y][c]) : pal_rgb(st_pal[y][c]); col[y][c] = 0xFF000000u | ((uint32_t)(((v >> 16) & 255) * b + 0.5) << 16) | ((uint32_t)(((v >> 8) & 255) * b + 0.5) << 8) | (uint32_t)((v & 255) * b + 0.5); }
     }
     if (machine_palette_mode == 2) {
         /* degradados: un color que cambia varias veces en el fotograma con saltos pequenos se interpola linealmente entre cada cambio (24 bits) */
+        static int rawchg = -1; if (rawchg < 0) rawchg = getenv("GODS_RASTSMOOTHOLD") != NULL;
         for (int c = 0; c < 16; c++) {
             int ys[SCR_H + 1], n = 0, big = 0;
-            for (int y = 0; y < SCR_H; y++) if (y == 0 || line_pal_[y][c] != line_pal_[y - 1][c]) ys[n++] = y;
+            for (int y = 0; y < SCR_H; y++) if (y == 0 || (rawchg ? line_pal_[y][c] != line_pal_[y - 1][c] : col[y][c] != col[y - 1][c])) ys[n++] = y;          /* los cambios de los colores que se pintan: en los fundidos el raster va con la paleta estable por el brillo (no con la del juego) y con la del juego se saltaba el suavizado (bandas un fotograma de cada dos) */
             if (n < 4) continue;
             for (int k = 1; k < n; k++) {
                 uint32_t a = col[ys[k - 1]][c], b = col[ys[k]][c];
