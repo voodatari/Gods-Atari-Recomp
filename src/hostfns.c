@@ -584,13 +584,18 @@ int host_gems_any = 1;
 static int gems_on(void) { static int env = -2; if (env == -2) { const char *e = getenv("GODS_GEMSANY"); env = e ? atoi(e) : -1; } return env >= 0 ? env : host_gems_any; }
 /* Acertijo de las gemas (ver host_gem_cond): si el heroe esta sobre una casilla de los huecos o de las luces (eventos 60..65, casillas $3F..$44) y lleva alguna gema, se lanzan los seis eventos en orden con la rutina
  * del juego ($12EB4: a0 = una casilla con ese valor). Cada uno comprueba lo suyo y los ya hechos no hacen nada. Solo en el nivel que trae ese acertijo (el 48 es "tiene 126, no tiene 125, no tiene 124"). */
+static int gems_level(void)          /* el nivel que trae el acertijo: mundo 2 y el acertijo 48 es "tiene 126, no tiene 125, no tiene 124" */
+{
+    uint32_t pz = (rd32(0xF60) & 0xFFFFFF) + 48u * 24u;
+    return rd16(0x352) == 2 && pz + 24 <= RAMSZ && rd16(pz) == 1 && rd16(pz + 2) == 126 && rd16(pz + 4) == 2 && rd16(pz + 6) == 125 && rd16(pz + 8) == 2 && rd16(pz + 10) == 124;
+}
 static void host_gem_run(void)
 {
     if (!gems_on() || !host_in_engine() || rd16(0x352) != 2 || rd16(0x508) || frame_count >= last_loop_frame + 3) return;
     int held = 0; for (int k = 0; k < 4; k++) { int it = rd16(0x48Au + 2u * (unsigned)k); if (it >= 124 && it <= 126) held = 1; }
     if (!held) return;
-    uint32_t pz = (rd32(0xF60) & 0xFFFFFF) + 48u * 24u, map = rd32(0xE30) & 0xFFFFFF;
-    if (!pz || !map || pz + 24 > RAMSZ || map + 8192 + 40000 > RAMSZ || rd16(pz) != 1 || rd16(pz + 2) != 126 || rd16(pz + 4) != 2 || rd16(pz + 6) != 125 || rd16(pz + 8) != 2 || rd16(pz + 10) != 124) return;
+    uint32_t map = rd32(0xE30) & 0xFFFFFF;
+    if (!gems_level() || !map || map + 8192 + 40000 > RAMSZ) return;
     int hx = (int16_t)rd16(0x35E), hy = (int16_t)rd16(0x360); if (hx < 0 || hy < 0) return;
     uint32_t c0 = map + 8192 + (uint32_t)((hx + 16) >> 5) + (uint32_t)(hy >> 4) * 128u; int on = 0;          /* las mismas casillas que mira el juego bajo el heroe ($12E2E) */
     for (int k = 0; k < 3; k++) { uint8_t a = rd8(c0 + 128u * (unsigned)k), b = (hx & 31) >= 16 ? rd8(c0 + 128u * (unsigned)k - 1) : 0; if ((a >= 0x3F && a <= 0x44) || (b >= 0x3F && b <= 0x44)) on = 1; }
@@ -704,6 +709,7 @@ void host_blk_ff(void)
     if (off) return;
     uint32_t e = a6 & 0xFFFFFF, dsc = a0 & 0xFFFFFF;
     if (e + 24 > RAMSZ || dsc + 28 > RAMSZ || (rd8(e + 4) & 0x80) || (rd8(e + 5) & 0x80)) return;
+    if (gems_level() && e == (rd32(0xF48) & 0xFFFFFF)) return;          /* la repisa de la llave del acertijo de las gemas (bloque 0): su bajada es parte del juego y se ve (con la opcion de las gemas se activa lejos de ella) */
     int ocx = (int16_t)rd16(0x3FFF20), ocy = (int16_t)rd16(0x3FFF22), bw = ((rd8(dsc + 26) & 7) + 1) * 32, bh = (rd8(dsc + 27) + 1) * 16;
     #define BLK_SEEN(x, y) ((x) + bw > ocx - 16 && (x) < ocx + 320 + 16 && (y) + bh > ocy - 16 && (y) < ocy + 192 + 16)
     int x0 = (int16_t)rd16(e), y0 = (int16_t)rd16(e + 2);
