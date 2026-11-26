@@ -249,6 +249,7 @@ int scene_sprite_hook(int kind)
     if (rows > 256 || gptr + rows * bpr > RAMSZ || c->pool_used + rows * bpr > c->pool_cap) return 1;
     SprRec *r = &c->spr[c->nspr];
     r->sid = (int16_t)sidx; r->x = x; r->y = y; r->kind = (uint8_t)kind; r->rows = (uint16_t)rows; r->dest = rd32(0x110A); r->ret = rd32(a7) & 0xFFFFFF; r->gptr = gptr;
+    r->id = r->ret == 0x00C91A ? (int16_t)(a6 & 0xFFFF) : 0;          /* bolas del guardian ($C91A): su casilla de la tabla (a1 = a6 - 6, 10 bytes por bola), ver build_matches */
     r->goff = c->pool_used; memcpy(c->pool + c->pool_used, ram + gptr, rows * bpr); c->pool_used += rows * bpr;
     uint16_t ord = 0; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == r->ret) ord++;
     r->ord = ord; r->ox = (int8_t)poof_ox; r->oy = (int8_t)poof_oy;
@@ -674,6 +675,7 @@ static void build_matches(const Scene *a, const Scene *b, const Scene *main, con
     /* orden entre los sprites del mismo llamador: el juego pinta los objetos en el orden de su lista, asi que dos enemigos iguales que se cruzan siguen en el mismo orden relativo. Sin esto, al pasar
      * uno junto al otro (se mueven 4 px por paso) el emparejamiento mas barato era intercambiarlos y los dos se quedaban parados un paso */
     static int rkm[SC_MAXSPR], rko[SC_MAXSPR];
+    static int slotold = -1; if (slotold < 0) slotold = getenv("GODS_FBSLOTOLD") != NULL;
     for (int i = 0; i < main->nspr; i++) { int k = 0; for (int h = 0; h < i; h++) k += main->spr[h].ret == main->spr[i].ret; rkm[i] = k; }
     for (int j = 0; j < other->nspr; j++) { int k = 0; for (int h = 0; h < j; h++) k += other->spr[h].ret == other->spr[j].ret; rko[j] = k; }
     for (int i = 0; i < main->nspr; i++) {
@@ -684,6 +686,11 @@ static void build_matches(const Scene *a, const Scene *b, const Scene *main, con
             if (r->kind == 3 && q->id != r->id) continue;                                                        /* los puntos tienen identidad propia */
             const SprRec *ra = main == a ? r : q, *rb = main == a ? q : r;
             int ddx = rb->x - ra->x, ddy = rb->y - ra->y;
+            if (r->ret == 0x00C91A && !slotold) {          /* bolas del guardian: van en fila, separadas justo lo que avanzan en un paso, y la de atras cae donde estaba la de delante: por cercania se daba por quieta y salia a tirones (se quedaba 3 fotogramas). Cada una con la de su casilla (GODS_FBSLOTOLD=1: como antes) */
+                int cw = abs(ddx + dcx) + abs(ddy + dcy);
+                if (q->id == r->id && cw <= 2 * MATCH_COST && n < (int)(sizeof cand / sizeof *cand)) { cand[n].cost = cw * 4; cand[n].i = i; cand[n].j = j; cand[n].pri = 0; n++; }
+                continue;
+            }
             int c1 = abs(ddx + dcx) + abs(ddy + dcy), c0 = abs(ddx) + abs(ddy), c = c1 < c0 ? c1 : c0;
             int ia = main == a ? i : j;                                                                           /* indice de ra en A */
             int tb = getenv("GODS_RANKOLD") ? 0 : (rkm[i] != rko[j] ? 2 : 0) + (q->sid != r->sid ? 1 : 0);          /* desempate a igual coste: el mismo puesto y el mismo grafico (dos objetos en el mismo sitio no cambian cual va encima) */
