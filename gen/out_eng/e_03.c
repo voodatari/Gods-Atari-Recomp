@@ -46574,7 +46574,7 @@ L_010C0A: ;
     { /* 010C0A 010c0a cmpi.b src=EA(imm r=0 d=0 v=2) dst=EA(d16 r=0 d=1 v=0) */
         { uint32_t t1 = 0x2U;
         uint32_t t4 = (a0 + 0x1U);
-        uint32_t t2 = rd8(t4);
+        extern uint32_t host_ladder_rd(uint32_t, uint32_t); uint32_t t2 = host_ladder_rd(0x010C0AU, rd8(t4));
         uint32_t t3 = (t2 - t1) & 0xFFU;
         FLAGS_SUB(t1, t2, t3, 0xFFU, 0x80U, 0);
         }
@@ -46589,7 +46589,7 @@ L_010C14: ;
     { /* 010C14 010c14 cmpi.b src=EA(imm r=0 d=0 v=2) dst=EA(d16 r=0 d=129 v=0) */
         { uint32_t t1 = 0x2U;
         uint32_t t4 = (a0 + 0x81U);
-        uint32_t t2 = rd8(t4);
+        extern uint32_t host_ladder_rd(uint32_t, uint32_t); uint32_t t2 = host_ladder_rd(0x010C14U, rd8(t4));
         uint32_t t3 = (t2 - t1) & 0xFFU;
         FLAGS_SUB(t1, t2, t3, 0xFFU, 0x80U, 0);
         }
@@ -46663,7 +46663,7 @@ L_010C68: ;
     { /* 010C68 010c68 cmpi.b src=EA(imm r=0 d=0 v=2) dst=EA(ind r=0 d=0 v=0) */
         { uint32_t t1 = 0x2U;
         uint32_t t4 = a0;
-        uint32_t t2 = rd8(t4);
+        extern uint32_t host_ladder_rd(uint32_t, uint32_t); uint32_t t2 = host_ladder_rd(0x010C68U, rd8(t4));
         uint32_t t3 = (t2 - t1) & 0xFFU;
         FLAGS_SUB(t1, t2, t3, 0xFFU, 0x80U, 0);
         }
@@ -46678,7 +46678,7 @@ L_010C6E: ;
     { /* 010C6E 010c6e cmpi.b src=EA(imm r=0 d=0 v=2) dst=EA(d16 r=0 d=128 v=0) */
         { uint32_t t1 = 0x2U;
         uint32_t t4 = (a0 + 0x80U);
-        uint32_t t2 = rd8(t4);
+        extern uint32_t host_ladder_rd(uint32_t, uint32_t); uint32_t t2 = host_ladder_rd(0x010C6EU, rd8(t4));
         uint32_t t3 = (t2 - t1) & 0xFFU;
         FLAGS_SUB(t1, t2, t3, 0xFFU, 0x80U, 0);
         }
@@ -49490,7 +49490,7 @@ L_0122E0: ;
     { /* 0122E0 0122e0 btst.b src=EA(imm r=0 d=0 v=0) dst=EA(absw r=0 d=0 v=3a4) */
         { uint32_t t1 = (0x0U) & 7;
         uint32_t t3 = 0x3A4U;
-        uint32_t t2 = rd8(t3);
+        extern uint32_t host_ladder_up(uint32_t, uint32_t); uint32_t t2 = host_ladder_up(0x0122E0U, rd8(t3));
         fz = !((t2 >> t1) & 1);
         }
     }

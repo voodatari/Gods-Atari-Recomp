@@ -48991,7 +48991,7 @@ L_011B80: ;
     { /* 011B80 011b80 cmpi.b src=EA(imm r=0 d=0 v=2) dst=EA(ind r=0 d=0 v=0) */
         { uint32_t t1 = 0x2U;
         uint32_t t4 = a0;
-        uint32_t t2 = rd8(t4);
+        extern uint32_t host_ladder_rd(uint32_t, uint32_t); uint32_t t2 = host_ladder_rd(0x011B80U, rd8(t4));
         uint32_t t3 = (t2 - t1) & 0xFFU;
         FLAGS_SUB(t1, t2, t3, 0xFFU, 0x80U, 0);
         }
@@ -49753,7 +49753,7 @@ L_012566: ;
     { /* 012566 012566 btst.b src=EA(imm r=0 d=0 v=0) dst=EA(absw r=0 d=0 v=3a4) */
         { uint32_t t1 = (0x0U) & 7;
         uint32_t t3 = 0x3A4U;
-        uint32_t t2 = rd8(t3);
+        extern uint32_t host_ladder_up(uint32_t, uint32_t); uint32_t t2 = host_ladder_up(0x012566U, rd8(t3));
         fz = !((t2 >> t1) & 1);
         }
     }

@@ -48,6 +48,7 @@ int kbd_joy_keys(int *vks);
 #define PB_RT    0x20000
 enum { PBA_FIRE, PBA_FIRE2, PBA_HOLD, PBA_WNEXT, PBA_WPREV, PBA_ROCKET, PBA_GRENADE, PBA_MENU, PBA_EXIT, PBA_WIDE, PBA_ZOOMIN, PBA_ZOOMOUT, PBA_MARK, PBA_COUNT };
 extern int pad_bind[PBA_COUNT];
+extern int pad_jump_only[2];
 const char *pad_act_label_id(int a);
 const char *pad_act_label(int a);
 const char *pad_act_hint(int a);

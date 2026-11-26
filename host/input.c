@@ -277,6 +277,7 @@ int kbd_scancode(int vk) {
 
 /* ---- redefinable gamepad buttons ---- */
 int pad_bind[PBA_COUNT];
+int pad_jump_only[2];                                 /* arriba de ese mando viene solo del boton de salto */
 #define XB_UP    0x0001
 #define XB_DOWN  0x0002
 #define XB_LEFT  0x0004
@@ -481,6 +482,7 @@ int pads_read(PadRead out[2]) {
         if ((st & J_LEFT) && (st & J_RIGHT))
             st &= ~(J_LEFT | J_RIGHT);
         out[idx].aim = 0;
+        pad_jump_only[idx] = pad_bind[PBA_ROCKET] && (raw & pad_bind[PBA_ROCKET]) && !(st & J_UP);          /* arriba solo del boton de salto: el heroe salta pero no sube escaleras (host_ladder_rd) */
         if (pad_bind[PBA_ROCKET] && (raw & pad_bind[PBA_ROCKET])) st |= J_UP;
         if ((st & J_UP) && (st & J_DOWN)) st &= ~(J_UP | J_DOWN);
         out[idx].st = st;
@@ -507,6 +509,7 @@ int pads_read(PadRead out[2]) {
 #else
 int key_bind[KA_COUNT];
 int pad_bind[PBA_COUNT];
+int pad_jump_only[2];
 /* ---- redefinable keys ---- */
 /* The translated name of a key action ("Move up", "Fire"...). */
 const char *key_act_label(int a) {

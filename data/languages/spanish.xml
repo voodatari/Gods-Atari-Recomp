@@ -314,7 +314,7 @@
   <string id="ctl.pad.previous_weapon">Arma anterior</string>
   <string id="ctl.pad.previous_weapon.hint">Selecciona el arma anterior.</string>
   <string id="ctl.pad.quick_rocket_launcher">Saltar</string>
-  <string id="ctl.pad.quick_rocket_launcher.hint">Saltar: igual que empujar el stick hacia arriba.</string>
+  <string id="ctl.pad.quick_rocket_launcher.hint">Saltar: como empujar el stick hacia arriba (con una dirección, salta hacia ese lado), pero nunca sube ni se agarra a las escaleras.</string>
   <string id="ctl.pad.quick_grenade">Granada rápida</string>
   <string id="ctl.pad.quick_grenade.hint">Cambia a las granadas y vuelve.</string>
   <string id="ctl.pad.options_menu">Menú de opciones</string>

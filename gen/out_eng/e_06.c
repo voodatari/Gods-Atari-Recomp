@@ -49722,7 +49722,7 @@ L_012566: ;
     { /* 012566 012566 btst.b src=EA(imm r=0 d=0 v=0) dst=EA(absw r=0 d=0 v=3a4) */
         { uint32_t t1 = (0x0U) & 7;
         uint32_t t3 = 0x3A4U;
-        uint32_t t2 = rd8(t3);
+        extern uint32_t host_ladder_up(uint32_t, uint32_t); uint32_t t2 = host_ladder_up(0x012566U, rd8(t3));
         fz = !((t2 >> t1) & 1);
         }
     }

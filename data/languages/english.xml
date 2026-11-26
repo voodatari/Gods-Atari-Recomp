@@ -314,7 +314,7 @@
   <string id="ctl.pad.previous_weapon">Previous weapon</string>
   <string id="ctl.pad.previous_weapon.hint">Selects the previous weapon.</string>
   <string id="ctl.pad.quick_rocket_launcher">Jump</string>
-  <string id="ctl.pad.quick_rocket_launcher.hint">Jump: the same as pushing the stick up.</string>
+  <string id="ctl.pad.quick_rocket_launcher.hint">Jump: like pushing the stick up (with a direction, the hero jumps that way), but it never climbs or grabs ladders.</string>
   <string id="ctl.pad.quick_grenade">Quick grenade</string>
   <string id="ctl.pad.quick_grenade.hint">Switches to the grenades and back.</string>
   <string id="ctl.pad.options_menu">Options menu</string>

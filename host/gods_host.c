@@ -1584,6 +1584,7 @@ static void pad_menu_navigation(const PadRead *pr, int npads, double now)
 /* Los eventos de la ventana y los mandos de este fotograma; devuelve 1 si el menu esta abierto y deja en *joy el joystick del puerto 1 */
 static int input_frame(double now, int *joy)
 {
+    { extern int host_jump_only; host_jump_only = 0; }
     window_events();
     PadRead pr[2];
     int npads = pads_read(pr);
@@ -1622,6 +1623,7 @@ static int input_frame(double now, int *joy)
         if (pad_fire_blocked[i] && (pr[i].st & J_FIRE)) pr[i].st &= ~J_FIRE; else pad_fire_blocked[i] = 0;
     }
     *joy = kbd_state | (npads > 0 ? pr[0].st : 0);
+    { extern int host_jump_only; host_jump_only = npads > 0 && pad_jump_only[0] && !(kbd_state & J_UP) && (*joy & J_UP); }          /* arriba solo del boton de salto: no sube escaleras */
     return 0;
 }
 

@@ -877,9 +877,18 @@ static int sfx_lookup(uint32_t id, uint32_t prio)
  * suena y no se esperaba nada: en la pantalla de puntuacion los iconos y su efecto salian mientras sonaba la musica y el efecto quedaba tapado. El Amiga espera en los mismos 9 sitios
  * con su $134E6: para los efectos en bucle (19, 23, 52, 58, 60, 66) y espera a que sus 4 voces esten libres (tst.l $207A0). Ganchos en $13B7A y $13B8A (gen/wide_patch.py). */
 int amsnd_busy(void);
+/* Boton de salto del mando: arriba viene solo de el (host_jump_only, host/gods_host.c). Ganchos de gen/wide_patch.py en el camino de "arriba" del heroe: no se ve la escalera
+ * (casilla 2 del mapa) y en la escalera arriba no cuenta: el boton solo salta, no sube. GODS_JUMPLADDER=1: como antes */
+int host_jump_only;
+static int jump_ok(void) { static int o = -1, f; if (o < 0) { o = getenv("GODS_JUMPLADDER") != NULL; f = getenv("GODS_JUMPONLY") != NULL; } return f || (host_jump_only && !o); }          /* GODS_JUMPONLY=1: prueba, arriba siempre como del boton de salto */
+uint32_t host_ladder_rd(uint32_t at, uint32_t v) { static int lg = -1; if (lg < 0) lg = getenv("GODS_JUMPLOG") != NULL; if (lg) fprintf(stderr, "[f%llu] escalera? (%X) casilla %u heroe %d,%d estado %d solo salto %d a0 %X base %X%c", (unsigned long long)frame_count, at, v, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), rd16(0x31A), jump_ok(), a0, rd32(0xE30), 10); return v == 2 && jump_ok() ? 0 : v; }
+uint32_t host_ladder_up(uint32_t at, uint32_t v) { (void)at; return jump_ok() ? (v & ~1u) : v; }
 static int snd_wait_skip;          /* la espera en curso es una de las que no se hacen (ver abajo) */
+static int bgm_wait;               /* espera de la pantalla de puntuacion: tambien al fundido de la musica de fondo (host/bgmusic.c) */
+void bgm_quick_out(void); int bgm_fading_out(void);
 void host_snd_wait_begin(void)
 {
+    { uint32_t r = rd32(a7) & 0xFFFFFF; bgm_wait = r >= 0x13510u && r < 0x137A0u && !getenv("GODS_BGMNOWAIT"); if (bgm_wait) bgm_quick_out(); }          /* antes del jingle de la puntuacion ($13546): la musica mp3 se apaga del todo (0,4 s) y el jingle suena despues */
     if (atari_bypass || sound_set != 1 || !amsnd_ready()) return;
     { uint32_t r = rd32(a7) & 0xFFFFFF; snd_wait_skip = !(r >= 0x13510u && r < 0x137A0u); }          /* solo en la pantalla de puntuacion ($13510-$137A0: la musica antes de los iconos). En el resto (comienzo de nivel, muerte, mensajes de ayuda $1348C...) el juego se quedaba parado esperando al sonido de Amiga y el presentador ampliado lo tomaba por una pausa: zoom hacia 1x y franjas negras en los lados */          /* comienzo del nivel ($3096) y muerte ($3EE2): con el motor de Amiga se esperaban ~0,6 s y ~0,5 s mas que antes (el sonido del menu, el de la muerte); el usuario prefiere el ritmo de antes: ahi no se espera ni se para nada */
     if (snd_wait_skip) { if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] espera a que acabe el sonido omitida (desde %X)%c", (unsigned long long)frame_count, rd32(a7), 10); return; }
@@ -888,6 +897,7 @@ void host_snd_wait_begin(void)
 }
 uint32_t host_snd_busy(uint32_t v)
 {
+    if (bgm_wait && bgm_fading_out()) return 1u;
     if (atari_bypass || sound_set != 1 || !amsnd_ready()) return v;
     { static int off = -1; if (off < 0) off = getenv("GODS_NOSNDWAIT") != NULL; if (off) return v; }          /* prueba: como antes (sin esperar al motor de Amiga) */
     if (snd_wait_skip) return v;

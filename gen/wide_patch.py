@@ -526,3 +526,22 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
     if q >= 0:
         t = t[:q] + '{ uint32_t t1 = host_scan_camx();' + t[q + len(old):]
         open(fn, 'w', encoding='utf-8', newline='').write(t); print('activacion de objetos: alineacion con la camara oculta en', fn)
+
+# Boton de salto del mando (opcion "Saltar", pone arriba): solo salta, nunca sube por una escalera. Cuando arriba viene solo de ese boton (host_jump_only), las comprobaciones
+# de escalera del camino de "arriba" del heroe no ven la escalera (casilla 2 del mapa: de pie $10C0A-$10C6E, en el aire $11B80 y $11DB4, andando $12824/$12830 y $12ACE/$12ADA)
+# y, ya en la escalera, arriba no cuenta ($1225E, $122E0, $124E0, $12566: subir).
+njmp = 0
+JTILE = [0x10C0A, 0x10C14, 0x10C68, 0x10C6E, 0x11B80, 0x11DB4, 0x12824, 0x12830, 0x12ACE, 0x12ADA]
+JUP = [0x1225E, 0x122E0, 0x124E0, 0x12566]
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    for lst, call in ((JTILE, 'host_ladder_rd'), (JUP, 'host_ladder_up')):
+        for a in lst:
+            k = t.find('/* %06X %06x ' % (a, a))
+            if k < 0: continue
+            q = t.find('uint32_t t2 = rd8(', k, k + 300)
+            if q < 0 or t.find(call, k, k + 300) >= 0: continue
+            e = t.find(';', q)
+            t = t[:q] + 'extern uint32_t ' + call + '(uint32_t, uint32_t); uint32_t t2 = ' + call + '(0x%06XU, ' % a + t[q + len('uint32_t t2 = '):e] + ')' + t[e:]; njmp += 1
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(njmp, 'ganchos del boton de salto (sin escaleras)')

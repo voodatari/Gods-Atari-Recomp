@@ -207,6 +207,12 @@ static void load_vols(void)
 static int cur = -1, world_loaded = -1;
 static float gain;                                               /* fundido de la pista que suena (0..1) */
 static long off_samples;                                         /* muestras seguidas fuera del nivel */
+static int quick;                                                /* pantalla de puntuacion: fundido rapido y completo antes del jingle (bgm_quick_out) */
+static uint64_t mix_frame;                                       /* ultimo fotograma con bgm_mix (sin salida de audio no se espera) */
+extern uint64_t frame_count;
+/* La pantalla de puntuacion va a tocar su jingle (el juego espera antes a que acabe el sonido, $13540): la musica se apaga del todo en 0,4 s y el juego espera a que acabe */
+void bgm_quick_out(void) { if (cur >= 0 && gain > 0) quick = 1; if (getenv("GODS_BGMLOG")) fprintf(stderr, "[f%llu] musica de fondo: fundido rapido pedido (sonando %d, %.2f)%c", (unsigned long long)frame_count, cur, gain, 10); }
+int bgm_fading_out(void) { return quick && cur >= 0 && gain > 0 && frame_count < mix_frame + 3; }
 /* Pista que corresponde ahora (-1 = ninguna) */
 static int wanted(void)
 {
@@ -214,7 +220,6 @@ static int wanted(void)
     int w = rw(0x352); if (w < 1 || w > 4) return -1;
     int b = 4 + w - 1, l = w - 1;
     static long bossf = -2; if (bossf == -2) bossf = getenv("GODS_BGMBOSS") ? atol(getenv("GODS_BGMBOSS")) : -1;          /* prueba: como si saliera el guardian en ese fotograma */
-    extern uint64_t frame_count;
     if (rw(0x3B8) || (bossf >= 0 && (long)frame_count >= bossf)) { request(b); if (tr[b].state != 3) return b; }          /* guardian: su pista (si no hay, sigue la del mundo) */
     return l;
 }
@@ -229,8 +234,10 @@ int bgm_mix(float *out, int n)
         for (int t = 0; t < NT; t++) if (t != cur && t != w - 1 && t != w + 3 && tr[t].state != 1) release(t);
         request(w - 1); request(w + 3); world_loaded = w - 1;
     }
+    mix_frame = frame_count;
     int want = wanted();
-    if (want < 0 && cur >= 0) { off_samples += n; if (off_samples < FS * 3 / 2 && bgm_on) want = cur; }   /* una parada corta del bucle (mensajes, muerte): sigue */
+    if (quick) { if (want >= 0 && cur < 0) quick = 0; else want = -1; }          /* hasta que vuelva a sonar otra pista */
+    if (want < 0 && cur >= 0) { off_samples += n; if (off_samples < FS * 3 / 2 && bgm_on && !quick) want = cur; }   /* una parada corta del bucle (mensajes, muerte): sigue */
     else off_samples = 0;
     if (cur < 0 && !bgm_on) return 0;
     if (want != cur) {                                           /* cambio: la que suena se apaga (1,5 s) y despues entra la nueva */
@@ -239,7 +246,7 @@ int bgm_mix(float *out, int n)
     }
     if (cur < 0 || tr[cur].state != 2) return 0;
     Track *t = &tr[cur]; float vol = (bgm_volume < 0 ? 0 : bgm_volume > 1 ? 1 : bgm_volume) * tgain[cur];
-    float dn = 1.0f / (1.5f * FS), up = 1.0f / (0.5f * FS); int fading = want != cur;
+    float dn = 1.0f / ((quick ? 0.4f : 1.5f) * FS), up = 1.0f / (0.5f * FS); int fading = want != cur;
     for (int i = 0; i < n; i++) {
         if (fading) { gain -= dn; if (gain <= 0) { gain = 0; break; } } else if (gain < 1) { gain += up; if (gain > 1) gain = 1; }
         if (t->pos >= t->frames) t->pos = XF;                    /* repeticion: la cola ya lleva fundido el principio */
@@ -247,7 +254,7 @@ int bgm_mix(float *out, int n)
         out[2 * i] += t->pcm[(size_t)t->pos * 2] * g; out[2 * i + 1] += t->pcm[(size_t)t->pos * 2 + 1] * g;
         t->pos++;
     }
-    if (fading && gain <= 0) { cur = want; gain = 0; }
+    if (fading && gain <= 0) { if (getenv("GODS_BGMLOG")) fprintf(stderr, "[f%llu] musica de fondo: apagada (rapido %d)%c", (unsigned long long)frame_count, quick, 10); cur = want; gain = 0; }
     return 1;
 }
 /* Abre la carpeta de la musica en el explorador (la crea si no existe) */
