@@ -330,7 +330,7 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
     }
     /* marcador: dos mitades (izquierda y derecha) */
     tbind(0, tex_hud);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 320, 200, GL_RED, GL_UNSIGNED_BYTE, m->hud);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 320, 200, GL_RED, GL_UNSIGNED_BYTE, pl->hudpx ? pl->hudpx : m->hud);          /* hudpx: el marcador con lo que hay ahora en la pagina (pantallas de texto) */
     p_glUniform1i((GLint)u_mode, 1);
     for (int n = 0; n < (pl->nohud ? 0 : m->hudn); n++) {                                                               /* cada parte del marcador, pegada a la izquierda, al centro o a la derecha y arriba o abajo segun donde estaba: zonas x < 96, 96..224 (los 4 huecos del inventario) y >= 224 (la puntuacion) */
         int x0 = m->hudc[n].x0, y0 = m->hudc[n].y0, x1 = m->hudc[n].x1, y1 = m->hudc[n].y1, cxm = (x0 + x1) / 2;

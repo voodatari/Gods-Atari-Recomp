@@ -1502,6 +1502,7 @@ static void wide_action(int what)
     char t[160];
     if (what == 0) { opt_wide = !opt_wide; snprintf(t, sizeof t, "%s: %s", tr("menu.wide"), opt_wide ? "ON" : "OFF"); }
     else {
+        if (!host_in_engine() || !host_level_running() || ((ram[0x3AE] << 8) | ram[0x3AF])) { toast(tr("msg.zoom_locked")); return; }          /* el zoom solo cambia jugando un nivel: no en el menu principal, la intro, las pantallas de texto entre niveles (puntuacion, codigo) ni la tienda */
         double z = opt_zoom + (what == 2 ? 0.25 : -0.25); if (z < 1.0) z = 1.0; if (z > 3.0) z = 3.0; opt_zoom = z;
         snprintf(t, sizeof t, "%s: %.2f", tr("menu.zoom"), opt_zoom);
     }
@@ -1894,10 +1895,14 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
             int Sx = render_S; { int mt = widegl_max_tex(); if (mt > 4096) mt = 4096; while (Sx > 1 && host_vw * Sx > mt - 64) Sx--; }                        /* la textura de la GPU no pasa de ~2700 px de ancho: al alejar se baja la escala */
             static int nzero; double tpw = now_s(); int wr = scene_present_wide(vtime + acc - scene_present_delay(1.0 / rate), Sx, &wplan); if (wr) nzero = 0; if (perf_on) { double t = now_s(); pf_sub[0] = t - tpw; pf_sub[1] = 0; }
             { static int pl_ = -1; if (pl_ < 0) pl_ = getenv("GODS_PRESWR") != NULL; if (pl_) fprintf(stderr, "[f%ld] presentador: wr=%d modo=%d lgc=%d vw=%d%c", game_frames, wr, host_wide_mode, host_wide, host_vw, 10); }
-            wplan.ovpx = NULL;
+            wplan.ovpx = NULL; wplan.hudpx = NULL;
             if (wr > 0 && wplan.ov) {                                             /* capa de texto (puntuacion, codigo de nivel): indices a 1x con transparencia -> ARGB con la paleta de la imagen, a escala Sx */
                 static uint8_t ix[320 * 192], oix[SCR_W * SCR_H * MAXS * MAXS]; static uint32_t ovb[SCR_W * SCR_H * MAXS * MAXS];
                 if (scene_text_overlay(ix)) {
+                    { static int ho = -1; if (ho < 0) ho = getenv("GODS_HUDOLD") != NULL; const Scene *hm = wplan.main;          /* marcador (vidas, inventario, energia, puntos): en las pantallas de texto la pagina lo trae en su sitio de 4:3 y la capa de texto se amplia y centra: salia desplazado y mas grande. Sus partes (las del ultimo paso) se quitan de la capa y van al marcador, con su posicion y tamano de juego y lo que hay ahora en la pagina (GODS_HUDOLD=1: como antes) */
+                      if (!ho && hm && hm->hudn) { static uint8_t hcp[SC_W * SC_H]; memcpy(hcp, hm->hud, sizeof hcp);
+                        for (int n = 0; n < hm->hudn; n++) for (int y = hm->hudc[n].y0; y < hm->hudc[n].y1 && y < 192; y++) for (int x = hm->hudc[n].x0; x < hm->hudc[n].x1 && x < 320; x++) { uint8_t v = ix[y * 320 + x]; if (v != 0xFF) { hcp[y * SC_W + x] = (uint8_t)(v & 15); ix[y * 320 + x] = 0xFF; } }
+                        wplan.hudpx = hcp; wplan.nohud = 0; } }
                     for (int y = 0; y < SCR_H * Sx; y++) { uint8_t *o = &oix[(size_t)y * SCR_W * Sx]; int sy = y / Sx; for (int x = 0; x < SCR_W * Sx; x++) { uint8_t v = sy < 192 ? ix[sy * 320 + x / Sx] : 0xFF; o[x] = v == 0xFF ? 0 : (uint8_t)(v & 15); } }
                     const uint32_t *rp = machine_rgb_plane; machine_rgb_plane = NULL; machine_resolve_indexed(oix, Sx, ovb); machine_rgb_plane = rp;
                     for (int y = 0; y < 192 * Sx; y++) { uint32_t *o = &ovb[(size_t)y * SCR_W * Sx]; int sy = y / Sx; for (int x = 0; x < SCR_W * Sx; x++) o[x] = ix[sy * 320 + x / Sx] == 0xFF ? 0u : (o[x] | 0xFF000000u); }

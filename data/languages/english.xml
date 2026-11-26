@@ -277,6 +277,7 @@
   <string id="mark.help">Click / Space / Fire: mark | Arrows / D-pad: scroll the map | Esc / F4: exit</string>
   <string id="mark.title">Mark tiles</string>
   <string id="mark.marked">marked</string>
+  <string id="msg.zoom_locked">Zoom: it can only be changed during a level</string>
   <string id="mark.unavailable">Mark tiles: only during a level</string>
   <string id="mark.saved">%d tiles recorded in tiles_marcados.txt</string>
   <string id="side.title">Sides</string>

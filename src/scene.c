@@ -1242,7 +1242,7 @@ static const Scene *last_live(int k)
 static int present_frozen(const Scene *a, double td, int Sc, WidePlan *pl, int plog)
 {
     if (plog) fprintf(stderr, "W td=%.3f fin de la parte: escena quieta t=%.3f cam=%d%c", td, a->t, a->cx, 10);
-    pl->raw = 0; pl->rawpx = NULL; pl->fg = NULL; pl->score = 0; pl->ov = host_score_screen; pl->nohud = host_score_screen; ov_scene = a;
+    pl->raw = 0; pl->rawpx = NULL; pl->fg = NULL; pl->score = 0; pl->ov = host_score_screen; pl->nohud = host_score_screen && (!a->hudn || getenv("GODS_HUDOLD")); ov_scene = a;          /* en la puntuacion el marcador sigue donde estaba jugando y a su tamano (gods_host.c lo saca de la capa de texto) */
     pl->S = Sc; pl->bg = a; pl->bgx = (a->ids_c0 * 32 - a->cx) * Sc; pl->bgy = (a->ids_r0 * 16 - a->cy) * Sc; pl->main = a;
     pl->items.n = 0; sprite_pass(a, a, 0, NULL, 0, Sc, NULL, &pl->items);
     { int n = 0; for (int q = 0; q < pl->items.n; q++) if (pl->items.it[q].spr->ret != 0x01303E) pl->items.it[n++] = pl->items.it[q]; pl->items.n = n; }

@@ -277,6 +277,7 @@
   <string id="mark.help">Clic / Espacio / Disparo: marcar | Flechas / cruceta: recorrer el mapa | Esc / F4: salir</string>
   <string id="mark.title">Marcar tiles</string>
   <string id="mark.marked">marcados</string>
+  <string id="msg.zoom_locked">Zoom: solo se cambia durante un nivel</string>
   <string id="mark.unavailable">Marcar tiles: solo durante un nivel</string>
   <string id="mark.saved">%d tiles apuntados en tiles_marcados.txt</string>
   <string id="side.title">Laterales</string>
