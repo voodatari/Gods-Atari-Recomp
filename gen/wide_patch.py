@@ -545,3 +545,14 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
             t = t[:q] + 'extern uint32_t ' + call + '(uint32_t, uint32_t); uint32_t t2 = ' + call + '(0x%06XU, ' % a + t[q + len('uint32_t t2 = '):e] + ')' + t[e:]; njmp += 1
     if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(njmp, 'ganchos del boton de salto (sin escaleras)')
+
+# Bloque movil activado fuera de la ventana original: se coloca ya en su destino (host_blk_ff, hostfns.c). Gancho al final de la activacion ($1922C, rts).
+nblk = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    key = 'L_01922C: ;' + LF
+    k = t.find(key)
+    if k >= 0 and 'host_blk_ff' not in t[k:k + 200]:
+        t = t[:k + len(key)] + '    { extern void host_blk_ff(void); host_blk_ff(); }' + LF + t[k + len(key):]; nblk += 1
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(nblk, 'ganchos de bloques moviles activados fuera de la ventana original ($1922C)')

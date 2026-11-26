@@ -63399,6 +63399,7 @@ L_019228: ;
         }
     }
 L_01922C: ;
+    { extern void host_blk_ff(void); host_blk_ff(); }
     ITR(0x1922CU, 16);
     { /* 01922C 01922c rts src=None dst=None */
         RTS();
