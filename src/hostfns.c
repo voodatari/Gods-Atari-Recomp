@@ -687,7 +687,7 @@ void host_blk_ff(void)
     int ocx = (int16_t)rd16(0x3FFF20), ocy = (int16_t)rd16(0x3FFF22), bw = ((rd8(dsc + 26) & 7) + 1) * 32, bh = (rd8(dsc + 27) + 1) * 16;
     #define BLK_SEEN(x, y) ((x) + bw > ocx - 16 && (x) < ocx + 320 + 16 && (y) + bh > ocy - 16 && (y) < ocy + 192 + 16)
     int x0 = (int16_t)rd16(e), y0 = (int16_t)rd16(e + 2);
-    if (BLK_SEEN(x0, y0)) return;
+    if (BLK_SEEN(x0, y0)) { if (getenv("GODS_BLKLOG2")) fprintf(stderr, "[f%llu] bloque movil activado a la vista de la ventana original: %d,%d camara original %d,%d bucle %d%c", (unsigned long long)frame_count, x0, y0, ocx, ocy, (int)(frame_count - last_loop_frame), 10); return; }
     uint8_t sv[24]; memcpy(sv, ram + e, 24); uint16_t s74a = rd16(0x74A), s19a24 = rd16(0x19A24);
     uint32_t sa1 = a1, sa2 = a2; int n = 0;
     while (n < 400 && !(rd8(e + 5) & 0x80) && !(rd8(e + 4) & 0x80)) { a1 = e; a2 = dsc; call_game(0x193F2, 0, 0, 0); n++; }
