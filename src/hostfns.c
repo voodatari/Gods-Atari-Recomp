@@ -882,7 +882,7 @@ int amsnd_busy(void);
 int host_jump_only;
 static int jump_ok(void) { static int o = -1, f; if (o < 0) { o = getenv("GODS_JUMPLADDER") != NULL; f = getenv("GODS_JUMPONLY") != NULL; } return f || (host_jump_only && !o); }          /* GODS_JUMPONLY=1: prueba, arriba siempre como del boton de salto */
 uint32_t host_ladder_rd(uint32_t at, uint32_t v) { static int lg = -1; if (lg < 0) lg = getenv("GODS_JUMPLOG") != NULL; if (lg) fprintf(stderr, "[f%llu] escalera? (%X) casilla %u heroe %d,%d estado %d solo salto %d a0 %X base %X%c", (unsigned long long)frame_count, at, v, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), rd16(0x31A), jump_ok(), a0, rd32(0xE30), 10); return v == 2 && jump_ok() ? 0 : v; }
-uint32_t host_ladder_up(uint32_t at, uint32_t v) { (void)at; return jump_ok() ? (v & ~1u) : v; }
+uint32_t host_ladder_up(uint32_t at, uint32_t v) { (void)at; return jump_ok() && !(v & 0x0Cu) ? (v & ~1u) : v; }          /* con un lado pulsado arriba cuenta: desde la escalera salta hacia ese lado (como arriba + lado con el stick) */
 static int snd_wait_skip;          /* la espera en curso es una de las que no se hacen (ver abajo) */
 static int bgm_wait;               /* espera de la pantalla de puntuacion: tambien al fundido de la musica de fondo (host/bgmusic.c) */
 void bgm_quick_out(void); int bgm_fading_out(void);

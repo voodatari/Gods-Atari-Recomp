@@ -1624,7 +1624,10 @@ static int input_frame(double now, int *joy)
         if (pad_fire_blocked[i] && (pr[i].st & J_FIRE)) pr[i].st &= ~J_FIRE; else pad_fire_blocked[i] = 0;
     }
     *joy = kbd_state | (npads > 0 ? pr[0].st : 0);
-    { extern int host_jump_only; host_jump_only = npads > 0 && pad_jump_only[0] && !(kbd_state & J_UP) && (*joy & J_UP); }          /* arriba solo del boton de salto: no sube escaleras */
+    { extern int host_jump_only; host_jump_only = npads > 0 && pad_jump_only[0] && !(kbd_state & J_UP) && (*joy & J_UP);          /* arriba solo del boton de salto: no sube escaleras */
+      static int face = 1; int st31a = host_in_engine() ? ((ram[0x31A] << 8) | ram[0x31B]) : -1;          /* hacia donde mira el heroe: el ultimo lado empujado; parado, su estado ($31A: 0 = izquierda, 1 = derecha) */
+      if (*joy & J_RIGHT) face = 1; else if (*joy & J_LEFT) face = -1; else if (st31a == 0) face = -1; else if (st31a == 1) face = 1;
+      if (host_jump_only && !(*joy & (J_LEFT | J_RIGHT)) && st31a != 0x0E && st31a != 0x18 && st31a != 0x19 && !getenv("GODS_JUMPUPONLY")) *joy |= face > 0 ? J_RIGHT : J_LEFT; }          /* en Gods se salta con arriba y un lado (arriba solo es mirar o subir): el boton salta hacia donde mira; en la escalera no hace nada */
     return 0;
 }
 

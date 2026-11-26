@@ -523,7 +523,9 @@ static void scene_flip_body(void)
     if (getenv("GODS_HUDLOG") && (tick_no % 15) == 0) { fprintf(stderr, "hud t%u:", tick_no); for (int q = 0; q < c->hudn; q++) fprintf(stderr, " [%d,%d-%d,%d]", c->hudc[q].x0, c->hudc[q].y0, c->hudc[q].x1, c->hudc[q].y1); fprintf(stderr, "%c", 10); }
     { extern void bg_view_set(int); if (!getenv("GODS_NOVIEWFIX")) bg_view_set(0); }          /* un paso del bucle de nivel dibuja con el nivel de la RAM: fuera la vista del nivel anterior (puesta mientras se veia la puntuacion); con ella la primera escena tras la puntuacion salia con los tiles de la otra parte */
     if (host_wide_req) capture_ids(c);
-    c->nospr = rd16(0x3AE) != 0 || host_pass_screen;          /* desde la puerta del final de la parte hasta que acaban la puntuacion y el codigo de nivel no se ensena ningun sprite (el juego da algun paso de bucle con $3AE = 1 y el heroe salia un par de fotogramas) */
+    c->nospr = host_pass_screen ? 1 : rd16(0x3AE) != 0 ? 2 : 0;          /* 2 = por $3AE (fin de la parte, puntuacion... o un mensaje de ayuda vacio, ver abajo) */
+    { int pj = nclosed ? closed[nclosed - 1] : -1; static int mo = -1; if (mo < 0) mo = getenv("GODS_MSGOLD") != NULL;          /* el heroe pasa por un punto de mensaje de ayuda ($1342A): el juego pone $3AE = 1 un paso y, si el mensaje esta vacio, lo quita sin pantalla ($13510 -> $1391A). Ese paso salia sin sprites: bloques moviles, palancas... desaparecian dos fotogramas (save 6 / save 1 del usuario, saltar a la derecha desde lo alto de la escalera). Si el paso siguiente llega enseguida y ya sin $3AE, aquel paso era de nivel (GODS_MSGOLD=1: como antes) */
+      if (!mo && pj >= 0 && !c->nospr && S_(pj)->nospr == 2 && c->t - S_(pj)->t <= 0.15) S_(pj)->nospr = 0; }
     c->has_rgb = 0;
     if (skin_mode || skin_map) { memset(c->bgrgb, 0, (size_t)SC_W * 192 * 4); c->has_rgb = skin_bg(c->bg, c->bgrgb, c->cx, c->cy); }                            /* piel de tiles (despues de separar el marcador, que se calculo con la pagina del juego) */
     c->valid = 1;
