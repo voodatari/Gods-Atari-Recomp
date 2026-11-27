@@ -147,6 +147,14 @@
   <string id="menu.smooth_vertical">Cámara vertical suave (experimental)</string>
   <string id="menu.smooth_vertical.hint">Suaviza el movimiento vertical al subir o bajar escaleras: el juego mueve la cámara 4, 2, 4, 2 píxeles y al héroe 6, 0, 6, 0; con esto se reparte por igual (3, 3, 3). Añade medio paso (30 ms) de retraso en lo vertical. Necesita el movimiento suave. Tecla F8 para alternarlo mientras juegas.</string>
   <string id="menu.smooth_turn">Giro suave de los enemigos (experimental)</string>
+  <string id="menu.shadows">Sombras de héroe y enemigos</string>
+  <string id="menu.shadows.hint">Sombra semitransparente en tiempo real del héroe y los enemigos (solo con el área ampliada 16:9). No es como el original.</string>
+  <string id="menu.shadow_x">  Sombra: posición horizontal</string>
+  <string id="menu.shadow_x.hint">Desplazamiento en píxeles del juego. Negativo: a la izquierda; positivo: a la derecha.</string>
+  <string id="menu.shadow_y">  Sombra: posición vertical</string>
+  <string id="menu.shadow_y.hint">Desplazamiento en píxeles del juego. Negativo: arriba; positivo: abajo.</string>
+  <string id="menu.shadow_alpha">  Sombra: opacidad</string>
+  <string id="menu.shadow_alpha.hint">0 no se ve; 1 negro del todo.</string>
   <string id="menu.gems_any">Gemas sin llevarlas una a una (mundo 2)</string>
   <string id="menu.gems_any.hint">En el original, cada hueco pide su gema concreta, no puedes llevar las de los huecos siguientes y hay que recorrerlos en orden. Con esto vale cualquier gema: al pasar bajo cualquiera de las luces se colocan todas las que lleves y la repisa baja un nivel por cada una.</string>
   <string id="menu.fire_smooth">Fuego del dragón suave</string>

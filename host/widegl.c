@@ -68,9 +68,11 @@ static const char *VS =
 /* uMode: 0 indices (el 0 es transparente salvo vop > 0.5), 1 capa del marcador (0xFF transparente), 2 indice constante uConst, 3 color directo (imagen del propio juego) */
 static const char *FS =
     "#version 330 compatibility\n"
-    "uniform sampler2D uTex; uniform sampler2D uPal; uniform int uMode; uniform int uConst; uniform float uS; uniform float uVH; uniform float uOff; uniform float uL191;\n"
+    "uniform sampler2D uTex; uniform sampler2D uPal; uniform int uMode; uniform int uConst; uniform float uS; uniform float uVH; uniform float uOff; uniform float uL191; uniform float uShA;\n"
     "in vec2 vuv; in float vop; out vec4 fragColor;\n"
     "void main() {\n"
+    "  if (uMode == 5) { if (int(texture(uTex, vuv).r * 255.0 + 0.5) == 0) discard; fragColor = vec4(0.0, 0.0, 0.0, 1.0 - uShA); return; }\n"
+    "  if (uMode == 6) { fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
     "  if (uMode == 3) { fragColor = vec4(texture(uTex, vuv).rgb, 1.0); return; }\n"
     "  if (uMode == 4) { vec4 c = texture(uTex, vuv); if (c.a < 0.5) discard; fragColor = vec4(c.rgb, 1.0); return; }\n"
     "  int idx = uConst;\n"
@@ -92,7 +94,9 @@ static const char *FSA =
     "  fragColor = vec4(a / float(uS * uS), 1.0); }\n";
 
 extern int host_att_dy, host_wide_mode;                                                       /* camara original - camara actual (hostfns.c) */
-static GLuint prog, u_view, u_tex, u_pal, u_mode, u_const, u_s, u_vh, u_off, u_l191;
+static GLuint prog, u_view, u_tex, u_pal, u_mode, u_const, u_s, u_vh, u_off, u_l191, u_sha;
+/* Sombras en tiempo real (opcion): silueta negra de los sprites con shadow, desplazada, sobre el fondo y debajo de los sprites */
+int widegl_shadow_on = 1, widegl_shadow_x = 4, widegl_shadow_y = 4; float widegl_shadow_alpha = 0.6f;
 static GLuint fbo, fbo_tex; static int fbo_w, fbo_h;
 static GLuint prog_avg, ua_view, ua_src, ua_s, ua_am, fbo_avg, avg_tex; static int avg_w, avg_h;
 static GLuint tex_tiles, tex_pal, tex_hud, tex_tick, tex_raw, tex_sk_idx, tex_sk_rgb; static unsigned sk_gen = 0xFFFFFFFFu;
@@ -133,7 +137,7 @@ int widegl_init(void)
     GLint ok = 0; p_glGetProgramiv(prog, GL_LINK_STATUS, &ok);
     if (!ok) { char log[1024]; p_glGetProgramInfoLog(prog, sizeof log, NULL, log); fprintf(stderr, "widegl: enlace: %s\n", log); return 0; }
     u_view = (GLuint)p_glGetUniformLocation(prog, "uView"); u_tex = (GLuint)p_glGetUniformLocation(prog, "uTex"); u_pal = (GLuint)p_glGetUniformLocation(prog, "uPal");
-    u_mode = (GLuint)p_glGetUniformLocation(prog, "uMode"); u_const = (GLuint)p_glGetUniformLocation(prog, "uConst"); u_s = (GLuint)p_glGetUniformLocation(prog, "uS"); u_vh = (GLuint)p_glGetUniformLocation(prog, "uVH"); u_l191 = (GLuint)p_glGetUniformLocation(prog, "uL191"); u_off = (GLuint)p_glGetUniformLocation(prog, "uOff");
+    u_mode = (GLuint)p_glGetUniformLocation(prog, "uMode"); u_const = (GLuint)p_glGetUniformLocation(prog, "uConst"); u_s = (GLuint)p_glGetUniformLocation(prog, "uS"); u_vh = (GLuint)p_glGetUniformLocation(prog, "uVH"); u_l191 = (GLuint)p_glGetUniformLocation(prog, "uL191"); u_sha = (GLuint)p_glGetUniformLocation(prog, "uShA"); u_off = (GLuint)p_glGetUniformLocation(prog, "uOff");
     tex_tiles = tex_new(GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 32, 16 * 256, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
     tex_pal = tex_new(GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 16, 200, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
     tex_hud = tex_new(GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 320, 200, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
@@ -308,6 +312,31 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
     p_glUniform1i((GLint)u_mode, 0);
     /* sprites */
     const Scene *m = pl->main; int s0 = sprite_slot(m);
+    if (widegl_shadow_on && widegl_shadow_alpha > 0.0f) {          /* las siluetas se apuntan en el canal alfa (todas escriben el mismo valor: donde se solapan no se oscurece el doble) y despues el color se multiplica por el */
+        int any = 0; glScissor(0, 0, W, vh * S);
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
+        p_glUniform1i((GLint)u_mode, 5); p_glUniform1f((GLint)u_sha, widegl_shadow_alpha > 1.0f ? 1.0f : widegl_shadow_alpha);
+        for (int n = 0; n < pl->items.n; n++) {
+            const SprRec *r = pl->items.it[n].spr; const Scene *ms = pl->items.it[n].sc ? pl->items.it[n].sc : m; int s = ms == m ? s0 : sprite_slot(ms), idx = (int)(r - ms->spr);
+            if (!r->shadow || r->kind == 3 || r->kind == 1 || idx < 0 || idx >= ms->nspr || slot[s].y0[idx] < 0) continue;
+            int w = r->kind == 2 ? 16 : 32; float x = (float)(pl->items.it[n].xs + widegl_shadow_x * S), y = (float)(pl->items.it[n].ys + widegl_shadow_y * S);
+            if (x >= W || y >= vh * S || x + w * S <= 0 || y + r->rows * S <= 0) continue;
+            tbind(0, slot[s].tex);
+            quad(x, y, x + w * S, y + r->rows * S, 0, (float)slot[s].y0[idx] / 8192.0f, (float)w / 32.0f, (float)(slot[s].y0[idx] + r->rows) / 8192.0f, 0); any = 1;
+        }
+        if (any && !getenv("GODS_SHADOWTILES")) {          /* fuera las sombras de las casillas macizas (suelo, cornisas, muros): se vuelve a poner el alfa a 1 en ellas (GODS_SHADOWTILES=1: tambien encima) */
+            int scene_cell_solid(int, int); const Scene *bs = pl->bg; p_glUniform1i((GLint)u_mode, 6);
+            for (int r = 0; r < bs->ids_rows; r++) for (int c = 0; c < bs->ids_cols; c++) {
+                float x = (float)(pl->bgx + c * 32 * S), y = (float)(pl->bgy + r * 16 * S);
+                if (x >= W || y >= vh * S || x + 32 * S <= 0 || y + 16 * S <= 0 || !scene_cell_solid(bs->ids_c0 + c, bs->ids_r0 + r)) continue;
+                quad(x, y, x + 32 * S, y + 16 * S, 0, 0, 1, 1, 0);
+            }
+        }
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+        if (any) { p_glUniform1i((GLint)u_mode, 6); glEnable(GL_BLEND); glBlendFunc(GL_ZERO, GL_DST_ALPHA); quad(0, 0, (float)W, (float)(vh * S), 0, 0, 1, 1, 0); glDisable(GL_BLEND); }
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE); glClear(GL_COLOR_BUFFER_BIT); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        p_glUniform1i((GLint)u_mode, 0);
+    }
     for (int n = 0; n < pl->items.n; n++) {
         const SprRec *r = pl->items.it[n].spr; const Scene *ms = pl->items.it[n].sc ? pl->items.it[n].sc : m; int s = ms == m ? s0 : sprite_slot(ms), idx = (int)(r - ms->spr);      /* el grafico puede ser de otra escena (el paso anterior: ver sprite_pass) */
         float x = (float)pl->items.it[n].xs, y = (float)pl->items.it[n].ys;

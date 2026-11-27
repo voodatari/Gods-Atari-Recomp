@@ -37,6 +37,7 @@ static char menu_drawn_sig[600] = "";
 #define MAXS 4
 static int sound_on = 1, cpu_original = 0, smooth_audio = 1, smooth_video = 1, smooth_S = 3;
 extern int host_smooth_turn, host_shots_orig, scene_fire_smooth, host_gems_any;
+extern int widegl_shadow_on, widegl_shadow_x, widegl_shadow_y; extern float widegl_shadow_alpha;
 static int opt_wide, opt_hero_grad; static double opt_zoom = 1.0;       /* zoom: 1 = el area ampliada normal; hasta 3 se aleja la camara (la ventana logica del juego crece) */                                      /* opcion "area de juego ampliada (16:9)"; host_wide (hostfns.c) es la efectiva: necesita el movimiento suave y OpenGL */
 int widegl_init(void);
 int widegl_max_tex(void);
@@ -97,7 +98,7 @@ static void load_options(void)
     cpu_original = cfg_bool("cpu_original", 0); if (getenv("GODS_CPUORIG")) cpu_original = atoi(getenv("GODS_CPUORIG")); machine_cpu_original = cpu_original;          /* prueba: GODS_CPUORIG=0/1 */
     smooth_audio = cfg_bool("smooth_audio", 1); audio_lowpass = smooth_audio;
     opt_zoom = cfg_num("wide_zoom", 1.0); if (opt_zoom < 1.0) opt_zoom = 1.0; if (opt_zoom > 3.0) opt_zoom = 3.0; if (getenv("GODS_ZOOMOPT")) opt_zoom = atof(getenv("GODS_ZOOMOPT"));
-    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 0); host_gems_any = cfg_bool("gems_any_time", 1); host_smooth_turn = cfg_bool("smooth_turn", 0); scene_fire_smooth = getenv("GODS_FIRESMOOTH") ? atoi(getenv("GODS_FIRESMOOTH")) : cfg_bool("dragon_fire_smooth", 1); opt_hero_grad = cfg_bool("hero_gradient", 0); if (getenv("GODS_HEROGRAD")) opt_hero_grad = atoi(getenv("GODS_HEROGRAD")); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = atoi(getenv("GODS_SMOOTHTURN")); host_shots_orig = cfg_bool("shots_original", 0); scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
+    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 0); host_gems_any = cfg_bool("gems_any_time", 1); widegl_shadow_on = getenv("GODS_SHADOWS") ? atoi(getenv("GODS_SHADOWS")) : cfg_bool("sprite_shadows", 1); widegl_shadow_x = (int)cfg_num("shadow_x", 4); widegl_shadow_y = (int)cfg_num("shadow_y", 4); widegl_shadow_alpha = (float)cfg_num("shadow_alpha", 0.6); host_smooth_turn = cfg_bool("smooth_turn", 0); scene_fire_smooth = getenv("GODS_FIRESMOOTH") ? atoi(getenv("GODS_FIRESMOOTH")) : cfg_bool("dragon_fire_smooth", 1); opt_hero_grad = cfg_bool("hero_gradient", 0); if (getenv("GODS_HEROGRAD")) opt_hero_grad = atoi(getenv("GODS_HEROGRAD")); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = atoi(getenv("GODS_SMOOTHTURN")); host_shots_orig = cfg_bool("shots_original", 0); scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
     if (!sound_set) sound_set = (int)cfg_num("sound_set", 0);
     amiga_filter = (int)cfg_num("amiga_filter", 0);
     amsnd_poly = cfg_bool("amiga_16_channels", 1);
@@ -160,7 +161,7 @@ static void save_options(void)
     cfg_set_num("volume", master_volume);
     cfg_set_bool("cpu_original", cpu_original);
     cfg_set_bool("smooth_audio", smooth_audio);
-    cfg_set_bool("wide_16_9", opt_wide); cfg_set_num("wide_zoom", opt_zoom); cfg_set_bool("smooth_vertical", scene_smooth_vert); cfg_set_bool("smooth_turn", host_smooth_turn); cfg_set_bool("dragon_fire_smooth", scene_fire_smooth); cfg_set_bool("gems_any_time", host_gems_any); cfg_set_bool("hero_gradient", opt_hero_grad); cfg_set_bool("shots_original", host_shots_orig); cfg_set_bool("fixed_delay", scene_fixed_delay); cfg_set_bool("smooth_video", smooth_video); cfg_set_num("smooth_scale", smooth_S);
+    cfg_set_bool("wide_16_9", opt_wide); cfg_set_num("wide_zoom", opt_zoom); cfg_set_bool("smooth_vertical", scene_smooth_vert); cfg_set_bool("smooth_turn", host_smooth_turn); cfg_set_bool("dragon_fire_smooth", scene_fire_smooth); cfg_set_bool("gems_any_time", host_gems_any); cfg_set_bool("sprite_shadows", widegl_shadow_on); cfg_set_num("shadow_x", widegl_shadow_x); cfg_set_num("shadow_y", widegl_shadow_y); cfg_set_num("shadow_alpha", widegl_shadow_alpha); cfg_set_bool("hero_gradient", opt_hero_grad); cfg_set_bool("shots_original", host_shots_orig); cfg_set_bool("fixed_delay", scene_fixed_delay); cfg_set_bool("smooth_video", smooth_video); cfg_set_num("smooth_scale", smooth_S);
     cfg_set_num("sound_set", sound_set);
     cfg_set_num("amiga_filter", amiga_filter);
     cfg_set_bool("amiga_16_channels", amsnd_poly);
@@ -232,6 +233,14 @@ static int g_fire(void) { return scene_fire_smooth; }
 static void s_fire(int v) { scene_fire_smooth = v; }
 static int g_gems(void) { return host_gems_any; }
 static void s_gems(int v) { host_gems_any = v; }
+static int g_shad(void) { return widegl_shadow_on; }
+static void s_shad(int v) { widegl_shadow_on = v; }
+static double g_shx(void) { return widegl_shadow_x; }
+static void s_shx(double v) { widegl_shadow_x = v < -16 ? -16 : v > 16 ? 16 : (int)(v < 0 ? v - 0.5 : v + 0.5); }
+static double g_shy(void) { return widegl_shadow_y; }
+static void s_shy(double v) { widegl_shadow_y = v < -16 ? -16 : v > 16 ? 16 : (int)(v < 0 ? v - 0.5 : v + 0.5); }
+static double g_sha(void) { return widegl_shadow_alpha; }
+static void s_sha(double v) { widegl_shadow_alpha = v < 0 ? 0.0f : v > 1 ? 1.0f : (float)v; }
 static int g_sho(void) { return host_shots_orig; }
 static void s_sho(int v) { host_shots_orig = v; }
 static int g_svv(void) { return scene_smooth_vert; }
@@ -775,6 +784,10 @@ static void menu_build(int have_gl)
     add_bool("menu.smooth_turn", "menu.smooth_turn.hint", g_stn, s_stn);
     add_bool("menu.fire_smooth", "menu.fire_smooth.hint", g_fire, s_fire);
     add_bool("menu.gems_any", "menu.gems_any.hint", g_gems, s_gems);
+    add_bool("menu.shadows", "menu.shadows.hint", g_shad, s_shad);
+    add_slider("menu.shadow_x", "menu.shadow_x.hint", -16.0, 16.0, 1.0, "%.0f", g_shx, s_shx);
+    add_slider("menu.shadow_y", "menu.shadow_y.hint", -16.0, 16.0, 1.0, "%.0f", g_shy, s_shy);
+    add_slider("menu.shadow_alpha", "menu.shadow_alpha.hint", 0.0, 1.0, 0.05, "%.2f", g_sha, s_sha);
     add_bool("menu.shots_orig", "menu.shots_orig.hint", g_sho, s_sho);
     add_bool("menu.fixed_delay", "menu.fixed_delay.hint", g_fxd, s_fxd);
     add_choice("menu.skin_tiles", "menu.skin_tiles.hint", sk_nch, sk_txt, sk_get, sk_set);

@@ -138,7 +138,7 @@ int scene_sprite_strip(int x, int y, int groups, int rows, uint32_t gptr, int si
     }
     for (int g = 0; g < groups; g++) {
         SprRec *r = &c->spr[c->nspr];
-        r->sid = (int16_t)(sid * 8 + g); r->x = (int16_t)(x + shift + 16 * g); r->y = (int16_t)y; r->kind = 2; r->rows = (uint16_t)rows; r->dest = rd32(0x110A); r->ret = ret; r->gptr = 0;
+        r->shadow = ret != 0x00CFF4; r->sid = (int16_t)(sid * 8 + g); r->x = (int16_t)(x + shift + 16 * g); r->y = (int16_t)y; r->kind = 2; r->rows = (uint16_t)rows; r->dest = rd32(0x110A); r->ret = ret; r->gptr = 0;
         r->goff = base_off + (uint32_t)g * rows * 8;
         uint16_t ord = 0; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == r->ret) ord++;
         r->ord = ord; r->ox = r->oy = 0;
@@ -214,7 +214,7 @@ int scene_sprite_hook(int kind)
     if (kind == 3) {                                                    /* punto de 2x2 ($C9F0): sin graficos; a0 = su ficha (10 bytes) en la tabla de particulas de $10EE */
         if (x < 0 || x >= (host_wide ? host_vw : 320) || y < 0 || y >= (host_wide ? host_vh : 192)) return 1;
         SprRec *r = &c->spr[c->nspr];
-        r->x = x & ~1; r->y = y; r->kind = 3; r->rows = 2; r->dest = rd32(0x110A); r->ret = rd32(a7) & 0xFFFFFF; r->gptr = 0; r->goff = 0;
+        r->shadow = 0; r->x = x & ~1; r->y = y; r->kind = 3; r->rows = 2; r->dest = rd32(0x110A); r->ret = rd32(a7) & 0xFFFFFF; r->gptr = 0; r->goff = 0;
         r->id = (int16_t)(((int32_t)a0 - (int32_t)rd32(0x10EE)) / 10);
         uint16_t ord = 0; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == r->ret) ord++;
         r->ord = ord; r->ox = r->oy = 0;
@@ -249,6 +249,8 @@ int scene_sprite_hook(int kind)
     if (kind == 1 && (x < 0 || x > (host_wide ? host_vw : 320) - 32)) kind = 0;                 /* $19634 pasa a $176D0 si se sale por los lados */
     if (rows > 256 || gptr + rows * bpr > RAMSZ || c->pool_used + rows * bpr > c->pool_cap) return 1;
     SprRec *r = &c->spr[c->nspr];
+    { uint32_t rt = rd32(a7) & 0xFFFFFF, e = a5 & 0xFFFFFF, wb = rd32(0xF94) & 0xFFFFFF, fb = rd32(0xFA4) & 0xFFFFFF;          /* sombra: el heroe, el guardian del mundo 1 y los enemigos (a5 = su ficha: tablas de $F94 y $FA4) */
+      r->shadow = rt == 0x01303E || rt == 0x00C6DA || rt == 0x00C6EA || (wb && e >= wb && e < wb + 10u * 0xF0u && (e - wb) % 24u == 0) || (fb && e >= fb && e < fb + 0x14u * 48u && (e - fb) % 0x14u == 0); }
     r->sid = (int16_t)sidx; r->x = x; r->y = y; r->kind = (uint8_t)kind; r->rows = (uint16_t)rows; r->dest = rd32(0x110A); r->ret = rd32(a7) & 0xFFFFFF; r->gptr = gptr;
     r->id = r->ret == 0x00C91A ? (int16_t)(a6 & 0xFFFF) : 0;          /* bolas del guardian ($C91A): su casilla de la tabla (a1 = a6 - 6, 10 bytes por bola), ver build_matches */
     r->goff = c->pool_used; memcpy(c->pool + c->pool_used, ram + gptr, rows * bpr); c->pool_used += rows * bpr;
@@ -393,7 +395,7 @@ static void fixed_step(Scene *c)
         }
         if (dup || c->nspr >= SC_MAXSPR || c->pool_used + n > c->pool_cap) continue;
         SprRec *r = &c->spr[c->nspr]; r->x = (int16_t)x; r->y = (int16_t)y; r->kind = (uint8_t)g->kind; r->rows = (uint16_t)g->rows; r->dest = rd32(0x110A); r->ret = g->ret; r->gptr = 0; r->sid = g->sid;
-        r->goff = c->pool_used; memcpy(c->pool + c->pool_used, g->gfx, n); c->pool_used += n;
+        r->goff = c->pool_used; memcpy(c->pool + c->pool_used, g->gfx, n); c->pool_used += n; r->shadow = 0;
         r->ord = (uint16_t)g->ord; r->id = 0; r->ox = r->oy = 0; c->nspr++;
     }
 }
@@ -1159,6 +1161,14 @@ int scene_score_text_alive(void)                                                
 }
 /* Lo que se pega encima del mapa ampliado en la pantalla de puntuacion y en la del codigo de nivel (indices 320 x 192, 0xFF = transparente): la capa de texto, los tres cuadros de
  * iconos de la puntuacion (el juego los dibuja con rutinas propias; cuadro opaco entero en cuanto cambia respecto a como estaba al empezar) y, en la puntuacion, las zonas del marcador. */
+/* casilla maciza (suelo, cornisa, muro) en el mapa de colisiones del juego ($E30 + 8192: casillas de 32 x 16, 128 por fila; 1 = maciza): las sombras no caen sobre ellas */
+int scene_cell_solid(int col, int row)
+{
+    uint32_t base = rd32(0xE30) & 0xFFFFFF;
+    if (!base || col < 0 || col >= 128 || row < 0 || row >= 512) return 0;
+    uint32_t a = base + 8192u + (uint32_t)col + (uint32_t)row * 128u;
+    return a < RAMSZ && ram[a] == 1;
+}
 static const Scene *ov_scene;
 int scene_overlay_score;          /* la ultima capa devuelta es la de la puntuacion (1) o la del codigo de nivel (0) */
 int scene_text_overlay(uint8_t *ix)

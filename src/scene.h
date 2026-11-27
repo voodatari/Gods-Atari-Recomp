@@ -23,6 +23,7 @@ typedef struct {
     uint32_t gptr;                /* direccion de los graficos en la RAM del juego */
     uint32_t goff;                /* desplazamiento de los graficos copiados en la reserva de la escena */
     int16_t sid;                  /* indice del sprite en la tabla $10E6 (d2) */
+    uint8_t shadow;               /* proyecta sombra en tiempo real (heroe y enemigos) */
     int8_t ox, oy;                /* desplazamiento solo de dibujo (px de juego; p. ej. centrar la animacion de aparicion del tendero sobre el sprite): no cuenta para emparejar ni interpolar */
 } SprRec;
 

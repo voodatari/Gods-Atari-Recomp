@@ -147,6 +147,14 @@
   <string id="menu.smooth_vertical">Smooth vertical camera (experimental)</string>
   <string id="menu.smooth_vertical.hint">Smooths vertical movement on ladders: the game moves the camera 4, 2, 4, 2 pixels and the hero 6, 0, 6, 0; this spreads it evenly (3, 3, 3). Adds half a logic step (30 ms) of delay vertically. Needs smooth motion. Press F8 to toggle it while playing.</string>
   <string id="menu.smooth_turn">Smooth enemy turns (experimental)</string>
+  <string id="menu.shadows">Hero and enemy shadows</string>
+  <string id="menu.shadows.hint">Semi-transparent real-time shadow of the hero and the enemies (16:9 wide area only). Not as in the original.</string>
+  <string id="menu.shadow_x">  Shadow: horizontal offset</string>
+  <string id="menu.shadow_x.hint">Offset in game pixels. Negative: left; positive: right.</string>
+  <string id="menu.shadow_y">  Shadow: vertical offset</string>
+  <string id="menu.shadow_y.hint">Offset in game pixels. Negative: up; positive: down.</string>
+  <string id="menu.shadow_alpha">  Shadow: opacity</string>
+  <string id="menu.shadow_alpha.hint">0 is invisible; 1 is solid black.</string>
   <string id="menu.gems_any">Carry all the gems at once (world 2)</string>
   <string id="menu.gems_any.hint">In the original, each slot asks for its own gem, you must not carry the gems for the later slots and you have to visit them in order. With this any gem will do: walking under any of the lights places every gem you carry and the ledge goes down one level for each.</string>
   <string id="menu.fire_smooth">Smooth dragon fire</string>
