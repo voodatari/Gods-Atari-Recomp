@@ -567,3 +567,29 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
         t = t[:k + len(key)] + '    { extern void host_gem_cond(void); host_gem_cond(); }' + LF + t[k + len(key):]; ngem += 1
     if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(ngem, 'ganchos del acertijo de las gemas ($1A3DA)')
+
+# Gemas: de las activaciones de la repisa que se lanzan juntas solo se hace la ultima (host_gem_blk, hostfns.c). Gancho al entrar en la activacion de un bloque ($191AA).
+ngb = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    key = 'L_0191AA: ;' + LF
+    k = t.find(key)
+    while k >= 0:
+        if 'host_gem_blk' not in t[k:k + 200]:
+            t = t[:k + len(key)] + '    { extern int host_gem_blk(void); if (host_gem_blk()) { RTS(); } }' + LF + t[k + len(key):]; ngb += 1
+        k = t.find(key, k + len(key))
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(ngb, 'ganchos de la activacion de bloques ($191AA)')
+
+# Gemas: el paso siguiente a la activacion de la repisa no la mueve otra vez (host_gem_move, hostfns.c). Gancho al entrar en el movimiento de un bloque ($193F2).
+ngm = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    key = 'L_0193F2: ;' + LF
+    k = t.find(key)
+    while k >= 0:
+        if 'host_gem_move' not in t[k:k + 200]:
+            t = t[:k + len(key)] + '    { extern int host_gem_move(void); if (host_gem_move()) { RTS(); } }' + LF + t[k + len(key):]; ngm += 1
+        k = t.find(key, k + len(key))
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(ngm, 'ganchos del movimiento de bloques ($193F2)')

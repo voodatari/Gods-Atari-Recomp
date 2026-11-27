@@ -63306,6 +63306,7 @@ L_0191A2: ;
         goto L_0191AA;
     }
 L_0191AA: ;
+    { extern int host_gem_blk(void); if (host_gem_blk()) { RTS(); } }
     ITR(0x191AAU, 12);
     { /* 0191AA 0191aa move.w src=EA(d16 r=0 d=2 v=0) dst=EA(dn r=0 d=0 v=0) */
         { uint32_t t1 = rd16((a0 + 0x2U));

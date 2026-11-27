@@ -599,6 +599,22 @@ int host_gem_key_y(int wx, int wy)
     int bx = (int16_t)rd16(e), by = (int16_t)rd16(e + 2);
     return bx >= 3162 && bx <= 3170 && wy >= by - 64 && wy <= by + 8 ? by - 16 : wy;
 }
+/* Al lanzar los seis eventos de golpe, la repisa se activaba hasta tres veces en el mismo paso y cada activacion avanza 1 px: saltaba 4 px al empezar. Se apuntan y solo se hace la ultima (la que fija el destino);
+ * las otras quedan como hechas (como en $191D0) para que ninguna casilla las repita. Devuelve 1 = no ejecutar (GODS_GEMBLKOLD=1: como antes) */
+static int gem_collect; static uint32_t gem_ev, gem_mode;
+int host_gem_blk(void)
+{
+    if (!gem_collect) return 0;
+    if (gem_ev) wr16(gem_ev, 0xFFFF);
+    gem_ev = a0 & 0xFFFFFF; gem_mode = d7 & 3;
+    return 1;
+}
+static int gem_skip_move;          /* la activacion ya avanza 1 px: el primer paso siguiente no mueve la repisa (si no, empezaba con 2 px) */
+int host_gem_move(void)
+{
+    if (!gem_skip_move || (a1 & 0xFFFFFF) != (rd32(0xF48) & 0xFFFFFF)) return 0;
+    gem_skip_move = 0; return 1;
+}
 static void host_gem_run(void)
 {
     if (!gems_on() || !host_in_engine() || rd16(0x352) != 2 || rd16(0x508) || frame_count >= last_loop_frame + 3) return;
@@ -610,7 +626,10 @@ static void host_gem_run(void)
     uint32_t c0 = map + 8192 + (uint32_t)((hx + 16) >> 5) + (uint32_t)(hy >> 4) * 128u; int on = 0;          /* las mismas casillas que mira el juego bajo el heroe ($12E2E) */
     for (int k = 0; k < 3; k++) { uint8_t a = rd8(c0 + 128u * (unsigned)k), b = (hx & 31) >= 16 ? rd8(c0 + 128u * (unsigned)k - 1) : 0; if ((a >= 0x3F && a <= 0x44) || (b >= 0x3F && b <= 0x44)) on = 1; }
     if (!on) return;
+    gem_collect = !getenv("GODS_GEMBLKOLD"); gem_ev = 0;
     for (int ev = 60; ev <= 65; ev++) { wr8(0x3FFF30, (uint8_t)(ev + 3)); cg_a0 = 0x3FFF30; call_game(0x12EB4, 0, 0, 0); cg_a0 = 0; }
+    gem_collect = 0;
+    if (gem_ev) { cg_a0 = gem_ev; call_game(0x1919C + 4u * gem_mode, 0, 0, 0); cg_a0 = 0; gem_ev = 0; gem_skip_move = !getenv("GODS_GEMBLKOLD"); }          /* la activacion apuntada, con la rutina del juego de su modo ($1919C..$191A8) */
 }
 void host_apply_wide(void)
 {

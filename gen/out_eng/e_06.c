@@ -63504,6 +63504,7 @@ void e_0193F2(void)
         case 0x193FEU: goto L_0193FE;
         default: break; } }
 L_0193F2: ;
+    { extern int host_gem_move(void); if (host_gem_move()) { RTS(); } }
     ITR(0x193F2U, 56);
     { /* 0193F2 0193f2 movem_to_mem.l src=None dst=EA(pre r=7 d=0 v=0) */
         {
