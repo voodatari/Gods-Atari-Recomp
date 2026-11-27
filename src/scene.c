@@ -254,7 +254,7 @@ int scene_sprite_hook(int kind)
          
           || (rt == 0x007470 && g + 34 <= RAMSZ && (rd32(g + 30) & 0xFFFFFF) == 0x75E6)          /* enemigos a pie: grupos de $1ADFA (a3 = cabecera) con el manejador $75E6; los otros manejadores son las caras de la pared que disparan */
           || rt == 0x007DC6                                                          /* serpientes pequenas */
-          || rt == 0x00E65E || rt == 0x00E7B4 || rt == 0x00E7CE                      /* cobras de los jarrones */
+          || rt == 0x00E65E || rt == 0x00E7B4 || rt == 0x00E7CE || rt == 0x00E714      /* cobras de los jarrones y el jarron ($E714, que no la trae pintada) */
           || (wb && e >= wb && e < wb + 10u * 0xF0u && (e - wb) % 24u == 0) || (fb && e >= fb && e < fb + 0x14u * 48u && (e - fb) % 0x14u == 0); }          /* a5 = su ficha: tablas de $F94 y $FA4 (voladores) */
     r->sid = (int16_t)sidx; r->x = x; r->y = y; r->kind = (uint8_t)kind; r->rows = (uint16_t)rows; r->dest = rd32(0x110A); r->ret = rd32(a7) & 0xFFFFFF; r->gptr = gptr;
     r->id = r->ret == 0x00C91A ? (int16_t)(a6 & 0xFFFF) : 0;          /* bolas del guardian ($C91A): su casilla de la tabla (a1 = a6 - 6, 10 bytes por bola), ver build_matches */
