@@ -341,7 +341,7 @@ static void fade_update(void)                                                 /*
         for (int c = 0; c < 16; c++) for (int sh = 0; sh <= 8; sh += 4) { int d = fd_l(fd_T[c], sh) - fd_l(fd_S[c], sh); if (d < 0) d = -d; if (d > fd_Kmax) fd_Kmax = d; }
         double fr = (double)(frame_count - fd_tK + 1) / fd_per; if (fr > 1) fr = 1;
         double Kd = fd_K - fd_dK + fd_dK * fr; if (Kd > fd_Kmax) Kd = fd_Kmax; if (Kd < 0) Kd = 0;          /* un paso por detras del juego: empieza en S y llega a T sin saltos */
-        { static int fo = -1; if (fo < 0) fo = getenv("GODS_FADEFINOLD") != NULL; fd_g = fd_fin && fo ? 1.0 : Kd / fd_Kmax; }          /* el ultimo tramo tambien se reparte entre sus fotogramas (con 1.0 de golpe el fundido saltaba del 86 % al 100 % al acabar; GODS_FADEFINOLD=1: como antes) */
+        { static int fo = -1; if (fo < 0) fo = getenv("GODS_FADEFINOLD") != NULL; fd_g = fd_fin && (fo || fd_slow()) ? 1.0 : Kd / fd_Kmax; }          /* el ultimo tramo tambien se reparte entre sus fotogramas (con 1.0 de golpe el fundido saltaba del 86 % al 100 % al acabar; GODS_FADEFINOLD=1: como antes). NO fuera del nivel (fd_slow): alli el juego se para hasta que el fundido llegue al 100 % (machine_fade_block) y, repartido por fotogramas emulados, no llegaba nunca: se congelaba en el menu del titulo */
         fd_dur = fd_slow() ? (fd_allzero(fd_T) ? 0.5 : fd_allzero(fd_S) ? 1.0 : 0.16) : 0.04;          /* a negro 0,5 s, desde negro 1 s; el resto al menos 160 ms */
         if (!fd_tick_seen) { double g = fd_g, mx = fd_a + 0.02 / fd_dur; if (g > mx) g = mx; if (g > fd_a) fd_a = g; }          /* sin anfitrion (pruebas sin ventana): por fotogramas */
         fd_colors();
