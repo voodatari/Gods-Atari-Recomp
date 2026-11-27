@@ -1172,7 +1172,9 @@ int scene_cell_solid(int col, int row)
     uint32_t base = rd32(0xE30) & 0xFFFFFF;
     if (!base || col < 0 || col >= 128 || row < 0 || row >= 512) return 0;
     uint32_t a = base + 8192u + (uint32_t)col + (uint32_t)row * 128u;
-    return a < RAMSZ && ram[a] == 1;
+    if (a >= RAMSZ) return 0;
+    if (ram[a] == 0 && ram[a - 8192u] == 60 && rd16(0x352) == 2 && !rd16(0x3E4)) return 1;          /* mundo 2, primera parte: hoja de una trampilla abierta (tile 60 en casilla ya no maciza): la sombra tampoco cae sobre su madera */
+    return ram[a] == 1;
 }
 static const Scene *ov_scene;
 int scene_overlay_score;          /* la ultima capa devuelta es la de la puntuacion (1) o la del codigo de nivel (0) */
