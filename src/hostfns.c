@@ -618,7 +618,7 @@ int host_gem_move(void)
 static void host_gem_run(void)
 {
     if (!gems_on() || !host_in_engine() || rd16(0x352) != 2 || rd16(0x508) || frame_count >= last_loop_frame + 3) return;
-    int held = 0; for (int k = 0; k < 4; k++) { int it = rd16(0x48Au + 2u * (unsigned)k); if (it >= 124 && it <= 126) held = 1; }
+    int held = 0; for (int k = 0; k < 3; k++) { int it = rd16(0x48Au + 2u * (unsigned)k); if (it >= 124 && it <= 126) held = 1; }          /* las 3 casillas del inventario ($490 es el objeto del suelo) */
     if (!held) return;
     uint32_t map = rd32(0xE30) & 0xFFFFFF;
     if (!gems_level() || !map || map + 8192 + 40000 > RAMSZ) return;
@@ -626,6 +626,12 @@ static void host_gem_run(void)
     uint32_t c0 = map + 8192 + (uint32_t)((hx + 16) >> 5) + (uint32_t)(hy >> 4) * 128u; int on = 0;          /* las mismas casillas que mira el juego bajo el heroe ($12E2E) */
     for (int k = 0; k < 3; k++) { uint8_t a = rd8(c0 + 128u * (unsigned)k), b = (hx & 31) >= 16 ? rd8(c0 + 128u * (unsigned)k - 1) : 0; if ((a >= 0x3F && a <= 0x44) || (b >= 0x3F && b <= 0x44)) on = 1; }
     if (!on) return;
+    /* cualquier gema vale para cualquier hueco: cada una que se lleve toma el numero de la que pide el siguiente hueco libre (126, 125, 124: eventos 60, 62, 64 sin hacer). Se consumen en esta misma llamada, asi que el cambio no se ve (GODS_GEMORDER=1: cada hueco la suya) */
+    if (!getenv("GODS_GEMORDER")) {
+        uint32_t f68 = rd32(0xF68) & 0xFFFFFF; int need[3], nn = 0, used = 0;
+        for (int s = 0; s < 3; s++) if (f68 + 4u * (60 + 2 * s) + 2 <= RAMSZ && (int16_t)rd16(f68 + 4u * (unsigned)(60 + 2 * s)) >= 0) need[nn++] = 126 - s;
+        for (int k = 0; k < 3 && used < nn; k++) { int it = rd16(0x48Au + 2u * (unsigned)k); if (it >= 124 && it <= 126) wr16(0x48Au + 2u * (unsigned)k, (uint16_t)need[used++]); }
+    }
     gem_collect = !getenv("GODS_GEMBLKOLD"); gem_ev = 0;
     for (int ev = 60; ev <= 65; ev++) { wr8(0x3FFF30, (uint8_t)(ev + 3)); cg_a0 = 0x3FFF30; call_game(0x12EB4, 0, 0, 0); cg_a0 = 0; }
     gem_collect = 0;

@@ -148,7 +148,7 @@
   <string id="menu.smooth_vertical.hint">Suaviza el movimiento vertical al subir o bajar escaleras: el juego mueve la cámara 4, 2, 4, 2 píxeles y al héroe 6, 0, 6, 0; con esto se reparte por igual (3, 3, 3). Añade medio paso (30 ms) de retraso en lo vertical. Necesita el movimiento suave. Tecla F8 para alternarlo mientras juegas.</string>
   <string id="menu.smooth_turn">Giro suave de los enemigos (experimental)</string>
   <string id="menu.gems_any">Gemas sin llevarlas una a una (mundo 2)</string>
-  <string id="menu.gems_any.hint">En el original, cada hueco de las tres gemas solo funciona si no llevas encima las gemas de los huecos siguientes, y hay que recorrerlos en orden. Con esto puedes llevar las tres: al pasar bajo cualquiera de las luces se colocan de una vez.</string>
+  <string id="menu.gems_any.hint">En el original, cada hueco pide su gema concreta, no puedes llevar las de los huecos siguientes y hay que recorrerlos en orden. Con esto vale cualquier gema: al pasar bajo cualquiera de las luces se colocan todas las que lleves y la repisa baja un nivel por cada una.</string>
   <string id="menu.fire_smooth">Fuego del dragón suave</string>
   <string id="menu.fire_smooth.hint">El chorro de fuego del guardián del mundo 2 son llamas fijas que aparecen de 7 en 7 píxeles. Con esto la llama nueva sale de la anterior y se desliza hasta su sitio, y la que se apaga se funde con la siguiente: el chorro crece y mengua de forma continua. No es como el original.</string>
   <string id="menu.smooth_turn.hint">Los enemigos que andan (ladrones...) al chocar con una pared tardan un paso de lógica extra en volver a andar (9 fotogramas parados en vez de 6). Con esto andan en cuanto se dan la vuelta. No es como el original.</string>
