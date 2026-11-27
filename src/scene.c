@@ -253,7 +253,7 @@ int scene_sprite_hook(int kind)
       r->shadow = rt == 0x01303E || rt == 0x00C6DA || rt == 0x00C6EA || rt == 0x00906E || rt == 0x00A064          /* $906E / $A064: los cuerpos de las dos clases de oleadas ($9068 y $A05E, los unicos que usan el destello de golpe $B314) */
          
           || (rt == 0x007470 && g + 34 <= RAMSZ && (rd32(g + 30) & 0xFFFFFF) == 0x75E6)          /* enemigos a pie: grupos de $1ADFA (a3 = cabecera) con el manejador $75E6; los otros manejadores son las caras de la pared que disparan */
-          || rt == 0x007DC6                                                          /* serpientes pequenas */
+          || rt == 0x007DC6 || rt == 0x00E8EC || rt == 0x00E998 || rt == 0x004368   /* serpientes pequenas ($E8EC), su explosion ($E998) y las explosiones ($4368) */
           || rt == 0x00E65E || rt == 0x00E7B4 || rt == 0x00E7CE || rt == 0x00E714      /* cobras de los jarrones y el jarron ($E714, que no la trae pintada) */
           || (wb && e >= wb && e < wb + 10u * 0xF0u && (e - wb) % 24u == 0) || (fb && e >= fb && e < fb + 0x14u * 48u && (e - fb) % 0x14u == 0); }          /* a5 = su ficha: tablas de $F94 y $FA4 (voladores) */
     r->sid = (int16_t)sidx; r->x = x; r->y = y; r->kind = (uint8_t)kind; r->rows = (uint16_t)rows; r->dest = rd32(0x110A); r->ret = rd32(a7) & 0xFFFFFF; r->gptr = gptr;
