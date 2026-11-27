@@ -525,7 +525,9 @@ static void scene_flip_body(void)
     if (getenv("GODS_HUDLOG") && (tick_no % 15) == 0) { fprintf(stderr, "hud t%u:", tick_no); for (int q = 0; q < c->hudn; q++) fprintf(stderr, " [%d,%d-%d,%d]", c->hudc[q].x0, c->hudc[q].y0, c->hudc[q].x1, c->hudc[q].y1); fprintf(stderr, "%c", 10); }
     { extern void bg_view_set(int); if (!getenv("GODS_NOVIEWFIX")) bg_view_set(0); }          /* un paso del bucle de nivel dibuja con el nivel de la RAM: fuera la vista del nivel anterior (puesta mientras se veia la puntuacion); con ella la primera escena tras la puntuacion salia con los tiles de la otra parte */
     if (host_wide_req) capture_ids(c);
-    c->nospr = host_pass_screen ? 1 : rd16(0x3AE) != 0 ? 2 : 0;          /* 2 = por $3AE (fin de la parte, puntuacion... o un mensaje de ayuda vacio, ver abajo) */
+    c->nospr = host_pass_screen ? 1 : rd16(0x3AE) != 0 ? 2 : 0; c->arrived = 0;
+    if (c->nospr == 2) { extern uint64_t host_hero_jump_frame; static int ao = -1; if (ao < 0) ao = getenv("GODS_ARRIVEOLD") != NULL;          /* puerta que lleva a otro sitio (el heroe salta de sitio) y la puntuacion sale alli: como el original, fundido de entrada del sitio nuevo con el heroe de cara y, encima, la puntuacion. Antes se quedaba la imagen del sitio de antes, sin el (GODS_ARRIVEOLD=1: como antes) */
+        if (!ao && host_hero_jump_frame && frame_count < host_hero_jump_frame + 150) { c->nospr = 0; c->arrived = 1; } }          /* 2 = por $3AE (fin de la parte, puntuacion... o un mensaje de ayuda vacio, ver abajo) */
     { int pj = nclosed ? closed[nclosed - 1] : -1; static int mo = -1; if (mo < 0) mo = getenv("GODS_MSGOLD") != NULL;          /* el heroe pasa por un punto de mensaje de ayuda ($1342A): el juego pone $3AE = 1 un paso y, si el mensaje esta vacio, lo quita sin pantalla ($13510 -> $1391A). Ese paso salia sin sprites: bloques moviles, palancas... desaparecian dos fotogramas (save 6 / save 1 del usuario, saltar a la derecha desde lo alto de la escalera). Si el paso siguiente llega enseguida y ya sin $3AE, aquel paso era de nivel (GODS_MSGOLD=1: como antes) */
       if (!mo && pj >= 0 && !c->nospr && S_(pj)->nospr == 2 && c->t - S_(pj)->t <= 0.15) S_(pj)->nospr = 0; }
     c->has_rgb = 0;
@@ -1256,7 +1258,7 @@ static int present_frozen(const Scene *a, double td, int Sc, WidePlan *pl, int p
     pl->raw = 0; pl->rawpx = NULL; pl->fg = NULL; pl->score = 0; pl->ov = host_score_screen; pl->nohud = host_score_screen && (!a->hudn || getenv("GODS_HUDOLD")); ov_scene = a;          /* en la puntuacion el marcador sigue donde estaba jugando y a su tamano (gods_host.c lo saca de la capa de texto) */
     pl->S = Sc; pl->bg = a; pl->bgx = (a->ids_c0 * 32 - a->cx) * Sc; pl->bgy = (a->ids_r0 * 16 - a->cy) * Sc; pl->main = a;
     pl->items.n = 0; sprite_pass(a, a, 0, NULL, 0, Sc, NULL, &pl->items);
-    { int n = 0; for (int q = 0; q < pl->items.n; q++) if (pl->items.it[q].spr->ret != 0x01303E) pl->items.it[n++] = pl->items.it[q]; pl->items.n = n; }
+    if (!a->arrived) { int n = 0; for (int q = 0; q < pl->items.n; q++) if (pl->items.it[q].spr->ret != 0x01303E) pl->items.it[n++] = pl->items.it[q]; pl->items.n = n; }          /* recien llegado por una puerta: el heroe se ve */
     pan_note(a->cx, a->cy); if (host_score_screen) { pan_lock = 1; pan_lkx = a->cx; pan_lky = a->cy; pan_hx = (int16_t)rd16(0x35E); pan_hy = (int16_t)rd16(0x360); pan_rel = 0; }
     static uint8_t *tk; static int tk_cap; int vw = host_vw;
     if (tk_cap < vw * Sc * 8 * Sc) { free(tk); tk_cap = vw * Sc * 8 * Sc; tk = (uint8_t *)malloc(tk_cap); }
