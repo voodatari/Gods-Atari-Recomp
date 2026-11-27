@@ -330,6 +330,11 @@ int host_wide_req, host_wide_mode = 2, host_wide_zoomed, host_score_screen;
 /* Pantalla del codigo de nivel entre mundos ($1396C: LEVEL n PASSWORD, el codigo y FIRE TO CONTINUE sobre el nivel, con el bucle parado y $3AE = 0; ganchos en $1398A y $13AC4, gen/wide_patch.py).
  * Con el area ampliada se presenta como la de puntuacion: el mapa ampliado y, encima, solo el texto del juego a tamano 1x (x zoom) y centrado; sin zoom a 1x, sin congelar la imagen. */
 int host_pass_screen;
+/* Pantallas de texto entre niveles (puntuacion / mensaje a pantalla completa y codigo de nivel): no se graba ni se carga (do_save / do_load, host/gods_host.c). text_on: desde la espera previa al jingle de una pantalla
+ * con texto ($13540, host_snd_wait_begin) hasta el siguiente paso de nivel, la tienda o el titulo. */
+static int text_on;
+void host_title_enter(void) { text_on = 0; }
+int host_text_screen(void) { return host_pass_screen || (text_on && !rd16(0x508)); }
 void host_pass_begin(void) { extern uint64_t scene_pass_frame; scene_pass_frame = frame_count; host_pass_screen = 1; if (getenv("GODS_PASSLOG")) fprintf(stderr, "[f%llu] pantalla del codigo de nivel%c", (unsigned long long)frame_count, 10); }
 void host_pass_end(void) { if (host_pass_screen && getenv("GODS_PASSLOG")) fprintf(stderr, "[f%llu] fin de la pantalla del codigo de nivel%c", (unsigned long long)frame_count, 10); host_pass_screen = 0; }
 int host_hit_ox, host_hit_oy;                          /* desplazamiento de las coordenadas de la rejilla de impactos (ver gen/wide_patch.py) */
@@ -985,7 +990,7 @@ static int bgm_wait;               /* espera de la pantalla de puntuacion: tambi
 void bgm_quick_out(void); int bgm_fading_out(void);
 void host_snd_wait_begin(void)
 {
-    { uint32_t r = rd32(a7) & 0xFFFFFF; bgm_wait = r >= 0x13510u && r < 0x137A0u && !getenv("GODS_BGMNOWAIT"); if (bgm_wait) bgm_quick_out(); }          /* antes del jingle de la puntuacion ($13546): la musica mp3 se apaga del todo (0,4 s) y el jingle suena despues */
+    { uint32_t r = rd32(a7) & 0xFFFFFF; if (r >= 0x13510u && r < 0x137A0u) text_on = 1; bgm_wait = r >= 0x13510u && r < 0x137A0u && !getenv("GODS_BGMNOWAIT"); if (bgm_wait) bgm_quick_out(); }          /* antes del jingle de la puntuacion ($13546): la musica mp3 se apaga del todo (0,4 s) y el jingle suena despues */
     if (atari_bypass || sound_set != 1 || !amsnd_ready()) return;
     { uint32_t r = rd32(a7) & 0xFFFFFF; snd_wait_skip = !(r >= 0x13510u && r < 0x137A0u); }          /* solo en la pantalla de puntuacion ($13510-$137A0: la musica antes de los iconos). En el resto (comienzo de nivel, muerte, mensajes de ayuda $1348C...) el juego se quedaba parado esperando al sonido de Amiga y el presentador ampliado lo tomaba por una pausa: zoom hacia 1x y franjas negras en los lados */          /* comienzo del nivel ($3096) y muerte ($3EE2): con el motor de Amiga se esperaban ~0,6 s y ~0,5 s mas que antes (el sonido del menu, el de la muerte); el usuario prefiere el ritmo de antes: ahi no se espera ni se para nada */
     if (snd_wait_skip) { if (getenv("GODS_SFXLOG")) fprintf(stderr, "[f%llu] espera a que acabe el sonido omitida (desde %X)%c", (unsigned long long)frame_count, rd32(a7), 10); return; }
@@ -1333,7 +1338,7 @@ uint32_t host_loop_tick(void)
           if (getenv("GODS_LACTTAB")) { fprintf(stderr, "[LT f%llu]", (unsigned long long)frame_count); for (int i = 0; i < 200; i++) fprintf(stderr, " %d,%d,%d", (int16_t)rd16(0x1AF62U + (uint32_t)i * 8), (int16_t)rd16(0x1AF62U + (uint32_t)i * 8 + 2), (int16_t)rd16(0x1AF62U + (uint32_t)i * 8 + 4)); fprintf(stderr, "%c", 10); } }
         { const char *eo = getenv("GODS_LACTOBJ"); if (eo) { uint32_t a = 0x1AF62U + (uint32_t)atoi(eo) * 8; fprintf(stderr, "[LO f%llu] obj x=%d y=%d tipo=%d marca=%d vis=%d,%d%c", (unsigned long long)frame_count, (int16_t)rd16(a), (int16_t)rd16(a + 2), (int16_t)rd16(a + 4), (int16_t)rd16(a + 6), (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), 10); } } } }
     { static int phx = -99999, phy; int hx = (int16_t)rd16(0x35E), hy = (int16_t)rd16(0x360); if (phx != -99999 && (abs(hx - phx) > 64 || abs(hy - phy) > 64)) host_hero_jump_frame = frame_count; phx = hx; phy = hy; }          /* teletransporte, puerta, reaparicion: el heroe salta de sitio (host_blk_ff) */
-    last_loop_frame = frame_count; scene_loop_tick(); return shop_tick();
+    text_on = 0; last_loop_frame = frame_count; scene_loop_tick(); return shop_tick();
 }
 /* marcas de orden en el registro de sprites (rutinas del marcador y del fondo) */
 void scene_mark(uint32_t addr);

@@ -593,3 +593,14 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
         k = t.find(key, k + len(key))
     if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(ngm, 'ganchos del movimiento de bloques ($193F2)')
+
+# Titulo ($6368): se olvida la marca de pantalla de texto (host_title_enter, hostfns.c).
+ntt = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    key = 'L_006368: ;' + LF
+    k = t.find(key)
+    if k >= 0 and 'host_title_enter' not in t[k:k + 200]:
+        t = t[:k + len(key)] + '    { extern void host_title_enter(void); host_title_enter(); }' + LF + t[k + len(key):]; ntt += 1
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(ntt, 'ganchos de la llegada al titulo ($6368)')

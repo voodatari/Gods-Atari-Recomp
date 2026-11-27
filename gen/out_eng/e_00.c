@@ -19791,6 +19791,7 @@ void e_006368(void)
 {
     FN_ENTER(0x6368U);
 L_006368: ;
+    { extern void host_title_enter(void); host_title_enter(); }
     { uint32_t h_ = host_menu_enter(); if (h_ == 1u) { RTS(); } if (h_) { call_dynamic(h_); return; } }
     ITR(0x6368U, 32);
     { /* 006368 006368 move.l src=EA(absw r=0 d=0 v=e00) dst=EA(absw r=0 d=0 v=300) */

@@ -556,22 +556,24 @@ static void s_chm(int v) { host_cheat_money = v; }
 static int do_save(void)
 {
     if (!host_in_engine()) return -1;
+    { extern int host_text_screen(void); if (host_text_screen()) return -4; }          /* pantallas de texto entre niveles: la partida no queda bien */
     if (host_state_save(slot_path(state_slot))) return -1;
     for (int i = 0; i < 12 && host_state_save_pending(); i++) { machine_set_joy(0); machine_run_frame(); audio_frame_ex(master_volume, 1); }
     return host_state_save_result() == 0 ? 0 : -2;
 }
 static int do_load(void)
 {
+    { extern int host_text_screen(void); if (host_in_engine() && host_text_screen()) return -4; }
     if (!file_exists(slot_path(state_slot))) return -3;
     if (machine_load_snapshot(slot_path(state_slot)) != 0) return -2;
     amsnd_reset(); amsnd_trigger(0, 0);                                    /* el motor de sonido de Amiga no forma parte de la instantanea: los bucles (inmunidad...) quedaban sonando */
     return 0;
 }
-static void act_state_save(void) { int r = do_save(); say(tr(r == 0 ? "msg.state_saved" : r == -1 ? "msg.state_notengine" : "msg.state_error")); }
+static void act_state_save(void) { int r = do_save(); say(tr(r == 0 ? "msg.state_saved" : r == -1 ? "msg.state_notengine" : r == -4 ? "msg.state_textscreen" : "msg.state_error")); }
 static void act_state_load(void)
 {
     int r = do_load(); if (getenv("GODS_HOSTKEYS")) fprintf(stderr, "cargar desde el menu: ranura %d -> %d%c", state_slot + 1, r, 10);
-    if (r == 0) { say(tr("msg.state_loaded")); close_menu(); } else say(tr(r == -3 ? "msg.state_none" : "msg.state_error"));
+    if (r == 0) { say(tr("msg.state_loaded")); close_menu(); } else say(tr(r == -3 ? "msg.state_none" : r == -4 ? "msg.state_textscreen" : "msg.state_error"));
 }
 
 static void toast(const char *t);
@@ -1483,7 +1485,7 @@ static void key_in_game(const VEvent *ev)
     if (down && !ev->rep && vk == VK_F2) { sd_enter(); if (sd_mode) sd_rgn_toggle(); return; }          /* el editor de laterales directamente en regiones */
     if (down && !ev->rep) { int ka = kbd_action(vk); if (ka == KA_WIDE || ka == KA_ZOOMIN || ka == KA_ZOOMOUT) { wide_action(ka == KA_WIDE ? 0 : ka == KA_ZOOMIN ? 1 : 2); return; } }
     if (down && !ev->rep && vk == VK_F8) { scene_smooth_vert = !scene_smooth_vert; char t[160]; snprintf(t, sizeof t, "%s: %s", tr("menu.smooth_vertical"), scene_smooth_vert ? "ON" : "OFF"); toast(t); save_options(); }
-    if (down && !ev->rep && vk == VK_F5) { int r = do_save(); char t[96]; snprintf(t, sizeof t, "%s %d", tr(r == 0 ? "msg.state_saved" : r == -1 ? "msg.state_notengine" : "msg.state_error"), state_slot + 1); toast(t); }
+    if (down && !ev->rep && vk == VK_F5) { int r = do_save(); char t[96]; if (r == -4) toast(tr("msg.state_textscreen")); else { snprintf(t, sizeof t, "%s %d", tr(r == 0 ? "msg.state_saved" : r == -1 ? "msg.state_notengine" : "msg.state_error"), state_slot + 1); toast(t); } }
     if (down && !ev->rep && vk == VK_F9) {                                /* diagnostico: partida guardada + ultimos pasos del movimiento suave, en la carpeta saves */
         char pth[900]; snprintf(pth, sizeof pth, "%s/saves", app_dir()); CreateDirectoryA(pth, NULL);
         snprintf(pth, sizeof pth, "%s/saves/diag.sav", app_dir()); int r = host_state_save(pth) == 0 ? 0 : -1;
@@ -1491,7 +1493,7 @@ static void key_in_game(const VEvent *ev)
         snprintf(pth, sizeof pth, "%s/saves/diag_scene.txt", app_dir()); scene_dump_ring(pth);
         toast(r == 0 ? "Diagnostico guardado (saves/diag.sav)" : "Diagnostico: solo durante un nivel");
     }
-    if (down && !ev->rep && vk == VK_F7) { int r = do_load(); toast(tr(r == 0 ? "msg.state_loaded" : r == -3 ? "msg.state_none" : "msg.state_error")); }
+    if (down && !ev->rep && vk == VK_F7) { int r = do_load(); toast(tr(r == 0 ? "msg.state_loaded" : r == -3 ? "msg.state_none" : r == -4 ? "msg.state_textscreen" : "msg.state_error")); }
     int joy_bit = kbd_joy_bit(vk);
     if (joy_bit) kbd_state = down ? (kbd_state | joy_bit) : (kbd_state & ~joy_bit);
     int sc = kbd_scancode(vk);

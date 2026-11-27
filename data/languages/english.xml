@@ -488,6 +488,7 @@
   <string id="msg.state_loaded">Game loaded</string>
   <string id="msg.state_none">There is no saved game in that slot</string>
   <string id="msg.state_error">The saved game could not be written or read</string>
+  <string id="msg.state_textscreen">You cannot save or load during the text screens</string>
   <string id="msg.state_notengine">A game can only be saved while playing a level (not on the intro or the menus)</string>
   <string id="menu.rapid_fire">Rapid fire (no waits)</string>
   <string id="menu.rapid_fire.hint">The weapon allows at most 3 volleys in flight and each one keeps its slot until it leaves the screen or hits something, so shooting towards the side with more screen gives pauses between bursts. When on, if you keep shooting and every slot is taken, the oldest volley vanishes so the next one can be fired. Off: same as the original.</string>
