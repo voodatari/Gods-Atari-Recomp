@@ -250,7 +250,8 @@ int scene_sprite_hook(int kind)
     if (rows > 256 || gptr + rows * bpr > RAMSZ || c->pool_used + rows * bpr > c->pool_cap) return 1;
     SprRec *r = &c->spr[c->nspr];
     { uint32_t rt = rd32(a7) & 0xFFFFFF, e = a5 & 0xFFFFFF, wb = rd32(0xF94) & 0xFFFFFF, fb = rd32(0xFA4) & 0xFFFFFF, g = a3 & 0xFFFFFF;          /* sombra: el heroe, el guardian del mundo 1 y los enemigos */
-      r->shadow = rt == 0x01303E || rt == 0x00C6DA || rt == 0x00C6EA
+      r->shadow = rt == 0x01303E || rt == 0x00C6DA || rt == 0x00C6EA || rt == 0x00906E || rt == 0x00A064          /* $906E / $A064: los cuerpos de las dos clases de oleadas ($9068 y $A05E, los unicos que usan el destello de golpe $B314) */
+         
           || (rt == 0x007470 && g + 34 <= RAMSZ && (rd32(g + 30) & 0xFFFFFF) == 0x75E6)          /* enemigos a pie: grupos de $1ADFA (a3 = cabecera) con el manejador $75E6; los otros manejadores son las caras de la pared que disparan */
           || rt == 0x007DC6                                                          /* serpientes pequenas */
           || rt == 0x00E65E || rt == 0x00E7B4 || rt == 0x00E7CE                      /* cobras de los jarrones */
