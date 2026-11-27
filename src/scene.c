@@ -1158,13 +1158,14 @@ int scene_score_text_alive(void)                                                
 /* Lo que se pega encima del mapa ampliado en la pantalla de puntuacion y en la del codigo de nivel (indices 320 x 192, 0xFF = transparente): la capa de texto, los tres cuadros de
  * iconos de la puntuacion (el juego los dibuja con rutinas propias; cuadro opaco entero en cuanto cambia respecto a como estaba al empezar) y, en la puntuacion, las zonas del marcador. */
 static const Scene *ov_scene;
+int scene_overlay_score;          /* la ultima capa devuelta es la de la puntuacion (1) o la del codigo de nivel (0) */
 int scene_text_overlay(uint8_t *ix)
 {
     if (!(host_score_screen || host_pass_screen)) return 0;
     int prev = sc_prev_on && machine_display_base() != sc_lay_pg;          /* se sigue viendo la pagina de antes (la puntuacion fundiendose mientras el juego escribe el codigo de nivel en la otra) */
     if (prev) { memcpy(ix, sc_prev, sizeof sc_prev); if (getenv("GODS_SCLOG")) fprintf(stderr, "SC f%llu se ensena la capa anterior%c", (unsigned long long)frame_count, 10); }
     else { sc_prev_on = 0; if (sc_ov_clear) return 0; memcpy(ix, sc_lay, sizeof sc_lay); }
-    int score = prev ? sc_prev_score : sc_lay_score;          /* con la capa anterior, si era la de la puntuacion: sus iconos siguen en la pagina que se ve (faltaba el del medio, el escudo, mientras se fundia) */          /* (no $3AE: en el ultimo fotograma de la puntuacion ya vale 0 y esa imagen se mantiene unos fotogramas; salia sin el icono del medio) */
+    int score = prev ? sc_prev_score : sc_lay_score; scene_overlay_score = score;          /* con la capa anterior, si era la de la puntuacion: sus iconos siguen en la pagina que se ve (faltaba el del medio, el escudo, mientras se fundia) */          /* (no $3AE: en el ultimo fotograma de la puntuacion ya vale 0 y esa imagen se mantiene unos fotogramas; salia sin el icono del medio) */
     if (score && icon_snap_ok)
         for (int k = 0; k < 3; k++) {
             int dn = 0; for (int y = 60 + 24 * k; y < 84 + 24 * k; y++) for (int x = 48; x < 72; x++) { uint8_t v = machine_line_indices(y)[x]; dn += v != icon_snap[0][y - 60][x - 48] && v != icon_snap[1][y - 60][x - 48]; }

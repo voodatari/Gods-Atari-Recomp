@@ -1908,7 +1908,8 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
                 static uint8_t ix[320 * 192], oix[SCR_W * SCR_H * MAXS * MAXS]; static uint32_t ovb[SCR_W * SCR_H * MAXS * MAXS];
                 if (scene_text_overlay(ix)) {
                     { static int ho = -1; if (ho < 0) ho = getenv("GODS_HUDOLD") != NULL; const Scene *hm = wplan.main;          /* marcador (vidas, inventario, energia, puntos): en las pantallas de texto la pagina lo trae en su sitio de 4:3 y la capa de texto se amplia y centra: salia desplazado y mas grande. Sus partes (las del ultimo paso) se quitan de la capa y van al marcador, con su posicion y tamano de juego y lo que hay ahora en la pagina (GODS_HUDOLD=1: como antes) */
-                      if (!ho && hm && hm->hudn) { static uint8_t hcp[SC_W * SC_H]; memcpy(hcp, hm->hud, sizeof hcp);
+                      extern int scene_overlay_score;
+                      if (!ho && scene_overlay_score && hm && hm->hudn) {          /* solo la puntuacion: la capa del codigo de nivel son letras y nada del marcador ("FIRE TO CONTINUE": la F pisa la caja del arma y perdia la esquina) */ static uint8_t hcp[SC_W * SC_H]; memcpy(hcp, hm->hud, sizeof hcp);
                         for (int n = 0; n < hm->hudn; n++) for (int y = hm->hudc[n].y0; y < hm->hudc[n].y1 && y < 192; y++) for (int x = hm->hudc[n].x0; x < hm->hudc[n].x1 && x < 320; x++) { uint8_t v = ix[y * 320 + x]; if (v != 0xFF) { hcp[y * SC_W + x] = (uint8_t)(v & 15); ix[y * 320 + x] = 0xFF; } }
                         wplan.hudpx = hcp; wplan.nohud = 0; } }
                     for (int y = 0; y < SCR_H * Sx; y++) { uint8_t *o = &oix[(size_t)y * SCR_W * Sx]; int sy = y / Sx; for (int x = 0; x < SCR_W * Sx; x++) { uint8_t v = sy < 192 ? ix[sy * 320 + x / Sx] : 0xFF; o[x] = v == 0xFF ? 0 : (uint8_t)(v & 15); } }
