@@ -1173,7 +1173,7 @@ int scene_cell_solid(int col, int row)
     if (!base || col < 0 || col >= 128 || row < 0 || row >= 512) return 0;
     uint32_t a = base + 8192u + (uint32_t)col + (uint32_t)row * 128u;
     if (a >= RAMSZ) return 0;
-    if (ram[a] == 0 && ram[a - 8192u] == 60 && rd16(0x352) == 2 && !rd16(0x3E4)) return 1;          /* mundo 2, primera parte: hoja de una trampilla abierta (tile 60 en casilla ya no maciza): la sombra tampoco cae sobre su madera */
+    if (ram[a] == 0 && ram[a - 8192u] == 60 && rd16(0x352) == 2 && !rd16(0x3E4)) return 2;          /* mundo 2, primera parte: trampilla abierta (tile 60 en casilla ya no maciza): sin sombra sobre la madera de sus dos hojas (en medio se ve la pared) */
     return ram[a] == 1;
 }
 static const Scene *ov_scene;

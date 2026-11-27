@@ -328,8 +328,10 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
             int scene_cell_solid(int, int); const Scene *bs = pl->bg; p_glUniform1i((GLint)u_mode, 6);
             for (int r = 0; r < bs->ids_rows; r++) for (int c = 0; c < bs->ids_cols; c++) {
                 float x = (float)(pl->bgx + c * 32 * S), y = (float)(pl->bgy + r * 16 * S);
-                if (x >= W || y >= vh * S || x + 32 * S <= 0 || y + 16 * S <= 0 || !scene_cell_solid(bs->ids_c0 + c, bs->ids_r0 + r)) continue;
-                quad(x, y, x + 32 * S, y + 16 * S, 0, 0, 1, 1, 0);
+                if (x >= W || y >= vh * S || x + 32 * S <= 0 || y + 16 * S <= 0) continue;
+                int k = scene_cell_solid(bs->ids_c0 + c, bs->ids_r0 + r);
+                if (k == 1) quad(x, y, x + 32 * S, y + 16 * S, 0, 0, 1, 1, 0);
+                else if (k == 2) { quad(x, y, x + 9 * S, y + 16 * S, 0, 0, 1, 1, 0); quad(x + 22 * S, y, x + 32 * S, y + 16 * S, 0, 0, 1, 1, 0); }          /* trampilla abierta: solo las dos hojas (x 0..8 y 22..31 del tile) */
             }
         }
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
