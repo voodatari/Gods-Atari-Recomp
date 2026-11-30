@@ -73,6 +73,7 @@ static const char *FS =
     "void main() {\n"
     "  if (uMode == 5) { if (int(texture(uTex, vuv).r * 255.0 + 0.5) == 0) discard; fragColor = vec4(0.0, 0.0, 0.0, 1.0 - uShA); return; }\n"
     "  if (uMode == 6) { fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
+    "  if (uMode == 7) { if ((int(texture(uTex, vuv).r * 255.0 + 0.5) & 15) != 1) discard; fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
     "  if (uMode == 3) { fragColor = vec4(texture(uTex, vuv).rgb, 1.0); return; }\n"
     "  if (uMode == 4) { vec4 c = texture(uTex, vuv); if (c.a < 0.5) discard; fragColor = vec4(c.rgb, 1.0); return; }\n"
     "  int idx = uConst;\n"
@@ -97,6 +98,7 @@ extern int host_att_dy, host_wide_mode;                                         
 static GLuint prog, u_view, u_tex, u_pal, u_mode, u_const, u_s, u_vh, u_off, u_l191, u_sha;
 /* Sombras en tiempo real (opcion): silueta negra de los sprites con shadow, desplazada, sobre el fondo y debajo de los sprites */
 int widegl_shadow_on = 1, widegl_shadow_x = 4, widegl_shadow_y = 4; float widegl_shadow_alpha = 0.6f;
+static int sky_raster;                                              /* el color 1 cambia por lineas (el degradado del cielo): la sombra no cae sobre el */
 static GLuint fbo, fbo_tex; static int fbo_w, fbo_h;
 static GLuint prog_avg, ua_view, ua_src, ua_s, ua_am, fbo_avg, avg_tex; static int avg_w, avg_h;
 static GLuint tex_tiles, tex_pal, tex_hud, tex_tick, tex_raw, tex_sk_idx, tex_sk_rgb; static unsigned sk_gen = 0xFFFFFFFFu;
@@ -221,6 +223,7 @@ static void begin(int W, int H, int S, int vh)
     { static int o = -1; if (o < 0) o = getenv("GODS_L191OLD") != NULL; if (u_l191 != (GLuint)-1) p_glUniform1f((GLint)u_l191, o ? 191.0f : 190.0f); }          /* la linea 191 del juego ya lleva la paleta del rotulo (el color 4 pasa a su verde): con el area ampliada la ultima fila de la vista (las dos ultimas segun el zoom) caia en ella y salian pixeles verdes oscuros sobre el rotulo; se usa la 190 (GODS_L191OLD=1: como antes) */
     uint32_t pal[200 * 16]; scene_wide_palette(pal);
     { static int pl_ = -1, cnt; if (pl_ < 0) pl_ = getenv("GODS_PALLOG") != NULL; if (pl_ && (cnt++ % 120) == 0) fprintf(stderr, "paleta color 1 por linea: 0=%06X 60=%06X 90=%06X 120=%06X 150=%06X 191=%06X (att_dy %d vh %d)\n", pal[1] & 0xFFFFFF, pal[60 * 16 + 1] & 0xFFFFFF, pal[90 * 16 + 1] & 0xFFFFFF, pal[120 * 16 + 1] & 0xFFFFFF, pal[150 * 16 + 1] & 0xFFFFFF, pal[191 * 16 + 1] & 0xFFFFFF, host_att_dy, vh); }
+    { int ch = 0; for (int y = 1; y < 190; y++) ch += pal[y * 16 + 1] != pal[(y - 1) * 16 + 1]; sky_raster = ch > 3; }
     tbind(1, tex_pal); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 16, 200, GL_BGRA, GL_UNSIGNED_BYTE, pal);
     p_glActiveTexture(GL_TEXTURE0);
 }
@@ -332,6 +335,20 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
                 int k = scene_cell_solid(bs->ids_c0 + c, bs->ids_r0 + r);
                 if (k == 1) quad(x, y, x + 32 * S, y + 16 * S, 0, 0, 1, 1, 0);
                 else if (k == 2) { quad(x, y, x + 9 * S, y + 16 * S, 0, 0, 1, 1, 0); quad(x + 22 * S, y, x + 32 * S, y + 16 * S, 0, 0, 1, 1, 0); }          /* trampilla abierta: solo las dos hojas (x 0..8 y 22..31 del tile) */
+            }
+        }
+        if (any && sky_raster && !getenv("GODS_SHADOWSKY")) {          /* fuera tambien las de los pixeles del fondo con el raster (cielo y cristales de las ventanas: son luz, no una pared); GODS_SHADOWSKY=1: tambien encima */
+            const Scene *bs = pl->bg; p_glUniform1i((GLint)u_mode, 7);
+            for (int pass = 0; pass < 2; pass++) {          /* tiles del juego y de la piel con indices (los de color real no llevan raster) */
+                tbind(0, pass == 0 ? tex_tiles : tex_sk_idx);
+                for (int r = 0; r < bs->ids_rows; r++) for (int c = 0; c < bs->ids_cols; c++) {
+                    int id = bs->ids[r * WG_MAXCOLS + c], kd = bs->skin_on ? bs->skin_kind[r * WG_MAXCOLS + c] : 0;
+                    if (!id || kd != pass) continue;
+                    if (kd) id = bs->skin_tile[r * WG_MAXCOLS + c];
+                    float x = (float)(pl->bgx + c * 32 * S), y = (float)(pl->bgy + r * 16 * S);
+                    if (x >= W || y >= vh * S || x + 32 * S <= 0 || y + 16 * S <= 0) continue;
+                    quad(x, y, x + 32 * S, y + 16 * S, 0, (float)(id * 16) / 4096.0f, 1, (float)(id * 16 + 16) / 4096.0f, 1);
+                }
             }
         }
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
