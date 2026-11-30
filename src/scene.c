@@ -159,6 +159,40 @@ static int gfx_bbox(int sidx, int *bb)
     if (x1 < 0) return 0;
     bb[0] = x0; bb[1] = x1; bb[2] = y0; bb[3] = y1; return 1;
 }
+/* Letras dibujadas fuera del nivel (menu: logotipo, textos y flechas), para sus sombras: comparar con la imagen limpia no ve los puntos de una letra que caen sobre fondo de su mismo color (el color 2 del menu). */
+#define GLY_MAX 256
+static struct { int16_t x, y; uint16_t w, h; uint32_t gptr; } gly[GLY_MAX]; static int gly_n, gly_next;
+static void gly_note(int kind)
+{
+    uint32_t entry = rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)((d2 & 0xFFFF) << 3), rows = rd16(entry + 2) + 1, gp = rd32(entry + 4);
+    uint32_t bpr = kind == 2 ? 8u : 16u; int x = (int16_t)d0, y = (int16_t)d1;
+    if (rows > 200 || gp + rows * bpr > RAMSZ) return;
+    int k = 0; while (k < gly_n && !(gly[k].x == x && gly[k].y == y)) k++;          /* en el mismo sitio, la ultima */
+    if (k == gly_n) { if (gly_n < GLY_MAX) gly_n++; else k = gly_next++ % GLY_MAX; }
+    gly[k].x = (int16_t)x; gly[k].y = (int16_t)y; gly[k].w = kind == 2 ? 16 : 32; gly[k].h = (uint16_t)rows; gly[k].gptr = gp;
+}
+/* marca en mask los puntos de las letras que siguen en pantalla: shown = indices que se ensenan, clean = los que habria sin texto. Una letra sigue si donde se distingue del fondo se ve (>= 80 %) */
+void scene_glyph_mask(uint8_t (*mask)[320], const uint8_t *(*shown)(int), uint8_t (*clean)[320])
+{
+    for (int k = 0; k < gly_n; k++) {
+        int nd = 0, ok = 0, bpr = gly[k].w / 2;
+        for (int pass = 0; pass < 2; pass++) {
+            if (pass == 1 && !(nd >= 4 && ok * 5 >= nd * 4)) break;
+            for (int row = 0; row < gly[k].h; row++) {
+                int y = gly[k].y + row; if (y < 0 || y >= 200) continue;
+                const uint8_t *g = ram + gly[k].gptr + (size_t)row * (size_t)bpr, *si = shown(y);
+                for (int i = 0; i < gly[k].w; i++) {
+                    int x = gly[k].x + i; if (x < 0 || x >= 320) continue;
+                    const uint8_t *p = g + (i >> 4) * 8; int b = 15 - (i & 15), c = 0;
+                    for (int pl = 0; pl < 4; pl++) c |= (((p[2 * pl] << 8 | p[2 * pl + 1]) >> b) & 1) << pl;
+                    if (!c) continue;
+                    if (pass) { if ((si[x] & 15) == c) mask[y][x] = 1; }
+                    else if (clean[y][x] != c) { nd++; ok += (si[x] & 15) == c; }
+                }
+            }
+        }
+    }
+}
 /* anota una llamada a una primitiva de dibujo; 1 = que no pinte */
 int scene_sprite_hook(int kind)
 {
@@ -166,6 +200,7 @@ int scene_sprite_hook(int kind)
     marklog_init();
     if (marklog && in_level()) fprintf(marklog, "%llu S%d %d %d idx=%d dest=%06X ret=%06X rows=%u%c", (unsigned long long)frame_count, kind, (int16_t)d0, (int16_t)d1, (int16_t)d2, rd32(0x110A), rd32(a7) & 0xFFFFFF, rd16(rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)((d2 & 0xFFFF) << 3) + 2) + 1, 10);
     if (in_level() && rd16(0x508)) cancel_step();
+    if (!in_level() && (kind == 0 || kind == 2)) gly_note(kind);
     { static int pl = -1; if (pl < 0) pl = getenv("GODS_PASSLOG") != NULL; if (pl && host_pass_screen) fprintf(stderr, "PASS f%llu kind=%d nivel=%d x=%d y=%d ret=%06X%c", (unsigned long long)frame_count, kind, in_level(), (int16_t)d0, (int16_t)d1, rd32(a7) & 0xFFFFFF, 10); }
     /* area ampliada: el bucle de particulas ($C9A2) descarta las que se salen de la ventana ampliada, y las que quedan fuera de 320 x 192 no pueden pintarse en la pagina del juego (escribirian despues de su fin, sobre las tablas del juego) */
     int safe = kind == 3 && host_wide && ((int16_t)d0 < 0 || (int16_t)d0 >= 320 || (int16_t)d1 < 0 || (int16_t)d1 >= 192);

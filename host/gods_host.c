@@ -38,7 +38,8 @@ static char menu_drawn_sig[600] = "";
 static int sound_on = 1, cpu_original = 0, smooth_audio = 1, smooth_video = 1, smooth_S = 3;
 extern int host_smooth_turn, host_shots_orig, scene_fire_smooth, host_gems_any;
 extern int widegl_shadow_on, widegl_shadow_x, widegl_shadow_y; extern float widegl_shadow_alpha;
-extern int widegl_tsha_on, widegl_tsha_x, widegl_tsha_y;
+extern int widegl_tsha_on, widegl_tsha_x, widegl_tsha_y, widegl_hsha_x, widegl_hsha_y;
+extern void scene_glyph_mask(uint8_t (*mask)[320], const uint8_t *(*shown)(int), uint8_t (*clean)[320]);
 static int opt_wide, opt_hero_grad; static double opt_zoom = 1.0;       /* zoom: 1 = el area ampliada normal; hasta 3 se aleja la camara (la ventana logica del juego crece) */                                      /* opcion "area de juego ampliada (16:9)"; host_wide (hostfns.c) es la efectiva: necesita el movimiento suave y OpenGL */
 int widegl_init(void);
 int widegl_max_tex(void);
@@ -99,7 +100,7 @@ static void load_options(void)
     cpu_original = cfg_bool("cpu_original", 0); if (getenv("GODS_CPUORIG")) cpu_original = atoi(getenv("GODS_CPUORIG")); machine_cpu_original = cpu_original;          /* prueba: GODS_CPUORIG=0/1 */
     smooth_audio = cfg_bool("smooth_audio", 1); audio_lowpass = smooth_audio;
     opt_zoom = cfg_num("wide_zoom", 1.0); if (opt_zoom < 1.0) opt_zoom = 1.0; if (opt_zoom > 3.0) opt_zoom = 3.0; if (getenv("GODS_ZOOMOPT")) opt_zoom = atof(getenv("GODS_ZOOMOPT"));
-    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 0); host_gems_any = cfg_bool("gems_any_time", 1); widegl_shadow_on = getenv("GODS_SHADOWS") ? atoi(getenv("GODS_SHADOWS")) : cfg_bool("sprite_shadows", 1); widegl_shadow_x = (int)cfg_num("shadow_x", 4); widegl_shadow_y = (int)cfg_num("shadow_y", 4); widegl_shadow_alpha = (float)cfg_num("shadow_alpha", 0.6); widegl_tsha_on = getenv("GODS_TEXTSHADOWS") ? atoi(getenv("GODS_TEXTSHADOWS")) : cfg_bool("text_shadows", 1); widegl_tsha_x = (int)cfg_num("text_shadow_x", 2); widegl_tsha_y = (int)cfg_num("text_shadow_y", 2); host_smooth_turn = cfg_bool("smooth_turn", 0); scene_fire_smooth = getenv("GODS_FIRESMOOTH") ? atoi(getenv("GODS_FIRESMOOTH")) : cfg_bool("dragon_fire_smooth", 1); opt_hero_grad = cfg_bool("hero_gradient", 0); if (getenv("GODS_HEROGRAD")) opt_hero_grad = atoi(getenv("GODS_HEROGRAD")); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = atoi(getenv("GODS_SMOOTHTURN")); host_shots_orig = cfg_bool("shots_original", 0); scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
+    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 0); host_gems_any = cfg_bool("gems_any_time", 1); widegl_shadow_on = getenv("GODS_SHADOWS") ? atoi(getenv("GODS_SHADOWS")) : cfg_bool("sprite_shadows", 1); widegl_shadow_x = (int)cfg_num("shadow_x", 4); widegl_shadow_y = (int)cfg_num("shadow_y", 4); widegl_shadow_alpha = (float)cfg_num("shadow_alpha", 0.6); widegl_tsha_on = getenv("GODS_TEXTSHADOWS") ? atoi(getenv("GODS_TEXTSHADOWS")) : cfg_bool("text_shadows", 1); widegl_tsha_x = (int)cfg_num("text_shadow_x", 2); widegl_tsha_y = (int)cfg_num("text_shadow_y", 2); widegl_hsha_x = (int)cfg_num("story_shadow_x", 1); widegl_hsha_y = (int)cfg_num("story_shadow_y", 1); host_smooth_turn = cfg_bool("smooth_turn", 0); scene_fire_smooth = getenv("GODS_FIRESMOOTH") ? atoi(getenv("GODS_FIRESMOOTH")) : cfg_bool("dragon_fire_smooth", 1); opt_hero_grad = cfg_bool("hero_gradient", 0); if (getenv("GODS_HEROGRAD")) opt_hero_grad = atoi(getenv("GODS_HEROGRAD")); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = atoi(getenv("GODS_SMOOTHTURN")); host_shots_orig = cfg_bool("shots_original", 0); scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
     if (!sound_set) sound_set = (int)cfg_num("sound_set", 0);
     amiga_filter = (int)cfg_num("amiga_filter", 0);
     amsnd_poly = cfg_bool("amiga_16_channels", 1);
@@ -162,7 +163,7 @@ static void save_options(void)
     cfg_set_num("volume", master_volume);
     cfg_set_bool("cpu_original", cpu_original);
     cfg_set_bool("smooth_audio", smooth_audio);
-    cfg_set_bool("wide_16_9", opt_wide); cfg_set_num("wide_zoom", opt_zoom); cfg_set_bool("smooth_vertical", scene_smooth_vert); cfg_set_bool("smooth_turn", host_smooth_turn); cfg_set_bool("dragon_fire_smooth", scene_fire_smooth); cfg_set_bool("gems_any_time", host_gems_any); cfg_set_bool("sprite_shadows", widegl_shadow_on); cfg_set_num("shadow_x", widegl_shadow_x); cfg_set_num("shadow_y", widegl_shadow_y); cfg_set_num("shadow_alpha", widegl_shadow_alpha); cfg_set_bool("text_shadows", widegl_tsha_on); cfg_set_num("text_shadow_x", widegl_tsha_x); cfg_set_num("text_shadow_y", widegl_tsha_y); cfg_set_bool("hero_gradient", opt_hero_grad); cfg_set_bool("shots_original", host_shots_orig); cfg_set_bool("fixed_delay", scene_fixed_delay); cfg_set_bool("smooth_video", smooth_video); cfg_set_num("smooth_scale", smooth_S);
+    cfg_set_bool("wide_16_9", opt_wide); cfg_set_num("wide_zoom", opt_zoom); cfg_set_bool("smooth_vertical", scene_smooth_vert); cfg_set_bool("smooth_turn", host_smooth_turn); cfg_set_bool("dragon_fire_smooth", scene_fire_smooth); cfg_set_bool("gems_any_time", host_gems_any); cfg_set_bool("sprite_shadows", widegl_shadow_on); cfg_set_num("shadow_x", widegl_shadow_x); cfg_set_num("shadow_y", widegl_shadow_y); cfg_set_num("shadow_alpha", widegl_shadow_alpha); cfg_set_bool("text_shadows", widegl_tsha_on); cfg_set_num("text_shadow_x", widegl_tsha_x); cfg_set_num("text_shadow_y", widegl_tsha_y); cfg_set_num("story_shadow_x", widegl_hsha_x); cfg_set_num("story_shadow_y", widegl_hsha_y); cfg_set_bool("hero_gradient", opt_hero_grad); cfg_set_bool("shots_original", host_shots_orig); cfg_set_bool("fixed_delay", scene_fixed_delay); cfg_set_bool("smooth_video", smooth_video); cfg_set_num("smooth_scale", smooth_S);
     cfg_set_num("sound_set", sound_set);
     cfg_set_num("amiga_filter", amiga_filter);
     cfg_set_bool("amiga_16_channels", amsnd_poly);
@@ -246,6 +247,10 @@ static double g_tsx(void) { return widegl_tsha_x; }
 static void s_tsx(double v) { widegl_tsha_x = v < -16 ? -16 : v > 16 ? 16 : (int)(v < 0 ? v - 0.5 : v + 0.5); }
 static double g_tsy(void) { return widegl_tsha_y; }
 static void s_tsy(double v) { widegl_tsha_y = v < -16 ? -16 : v > 16 ? 16 : (int)(v < 0 ? v - 0.5 : v + 0.5); }
+static double g_hsx(void) { return widegl_hsha_x; }
+static void s_hsx(double v) { widegl_hsha_x = v < -16 ? -16 : v > 16 ? 16 : (int)(v < 0 ? v - 0.5 : v + 0.5); }
+static double g_hsy(void) { return widegl_hsha_y; }
+static void s_hsy(double v) { widegl_hsha_y = v < -16 ? -16 : v > 16 ? 16 : (int)(v < 0 ? v - 0.5 : v + 0.5); }
 static double g_sha(void) { return widegl_shadow_alpha; }
 static void s_sha(double v) { widegl_shadow_alpha = v < 0 ? 0.0f : v > 1 ? 1.0f : (float)v; }
 static int g_sho(void) { return host_shots_orig; }
@@ -798,6 +803,8 @@ static void menu_build(int have_gl)
     add_bool("menu.text_shadows", "menu.text_shadows.hint", g_tsh, s_tsh);
     add_slider("menu.text_shadow_x", "menu.shadow_x.hint", -16.0, 16.0, 1.0, "%.0f", g_tsx, s_tsx);
     add_slider("menu.text_shadow_y", "menu.shadow_y.hint", -16.0, 16.0, 1.0, "%.0f", g_tsy, s_tsy);
+    add_slider("menu.story_shadow_x", "menu.shadow_x.hint", -16.0, 16.0, 1.0, "%.0f", g_hsx, s_hsx);
+    add_slider("menu.story_shadow_y", "menu.shadow_y.hint", -16.0, 16.0, 1.0, "%.0f", g_hsy, s_hsy);
     add_bool("menu.shots_orig", "menu.shots_orig.hint", g_sho, s_sho);
     add_bool("menu.fixed_delay", "menu.fixed_delay.hint", g_fxd, s_fxd);
     add_choice("menu.skin_tiles", "menu.skin_tiles.hint", sk_nch, sk_txt, sk_get, sk_set);
@@ -1283,8 +1290,15 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
     }
     /* Sombras de logotipo y textos: lo que se ensena distinto de la imagen limpia (las letras y el logotipo). Si es mucho (pantalla a medio dibujar) no se sombrea */
     static uint8_t tm[200][320]; int tsh = !edit && widegl_tsha_on && widegl_shadow_alpha > 0.0f;
-    if (tsh) { int n = 0; for (int y = 0; y < 200; y++) { const uint8_t *si = machine_shown_indices(y); for (int x = 0; x < 320; x++) { tm[y][x] = (si[x] & 15) != mf[sd_bmp[s][y][x]]; n += tm[y][x]; } } if (n > 320 * 200 * 2 / 5) tsh = 0; }
+    if (tsh) { static uint8_t cm[200][320]; int n = 0; for (int y = 0; y < 200; y++) { const uint8_t *si = machine_shown_indices(y); for (int x = 0; x < 320; x++) { cm[y][x] = mf[sd_bmp[s][y][x]]; tm[y][x] = (si[x] & 15) != cm[y][x]; n += tm[y][x]; } }
+        if (n > 320 * 200 * 2 / 5) tsh = 0; else if (s != SD_HERO) scene_glyph_mask(tm, machine_shown_indices, cm); }          /* mas las letras del menu sobre fondo de su color */
+    int tdx = s == SD_HERO ? widegl_hsha_x : widegl_tsha_x, tdy = s == SD_HERO ? widegl_hsha_y : widegl_tsha_y;
     unsigned keep = (unsigned)((1.0f - (widegl_shadow_alpha > 1.0f ? 1.0f : widegl_shadow_alpha)) * 256.0f + 0.5f);
+    /* En un fundido cruzado ("Loading game" -> menu) la imagen es una mezcla de la anterior y la nueva: la sombra se mezcla igual (sw_last = la de la ultima imagen sin cruzar); si no, aparecia o desaparecia de golpe */
+    static uint8_t sw_last[200][SD_EW]; static uint64_t sw_frame; extern double machine_xfade(void); double xt = edit ? -1.0 : machine_xfade();
+    { static int old = -1; if (old < 0) old = getenv("GODS_SHXFOLD") != NULL; if (old) xt = -1.0; }
+    if (!edit && frame_count > sw_frame + 8) memset(sw_last, 0, sizeof sw_last);          /* la imagen anterior no era una pantalla fija */
+    if (!edit) sw_frame = frame_count;
     for (int y = 0; y < 200; y++) {
         const uint32_t *col = edit ? sd_pal[s] : &pc[y * SCR_W]; uint8_t ml[16];
         memcpy(ml, mf, 16);
@@ -1306,9 +1320,11 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
                 if (v >= 0) { int sy = v / 320, sx = v % 320; c = col[ml[sd_bmp[s][sy][sx]]]; sk = s == SD_HERO && sd_sky[sy][sx]; }
             }
             if (sk && grad) c = gc;
-            if (tsh) { int tx = ix_ - widegl_tsha_x, ty = y - widegl_tsha_y;
-                if (tx >= 0 && tx < 320 && ty >= 0 && ty < 200 && tm[ty][tx] && !(ix_ >= 0 && ix_ < 320 && tm[y][ix_]))
-                    c = 0xFF000000u | ((((c & 0xFF00FFu) * keep) >> 8) & 0xFF00FFu) | ((((c & 0x00FF00u) * keep) >> 8) & 0x00FF00u); }
+            if (!edit) { int tx = ix_ - tdx, ty = y - tdy; unsigned w = 0;          /* w: cuanta sombra (0..255) */
+                if (tsh && tx >= 0 && tx < 320 && ty >= 0 && ty < 200 && tm[ty][tx] && !(ix_ >= 0 && ix_ < 320 && tm[y][ix_])) w = 255;
+                if (xt >= 0) w = (unsigned)(sw_last[y][x] + ((int)w - (int)sw_last[y][x]) * xt + 0.5); else sw_last[y][x] = (uint8_t)w;
+                if (w) { unsigned k = 256u - ((256u - keep) * w + 127u) / 255u;
+                    c = 0xFF000000u | ((((c & 0xFF00FFu) * k) >> 8) & 0xFF00FFu) | ((((c & 0x00FF00u) * k) >> 8) & 0x00FF00u); } }
             if (sk && tint) c = 0xFF000000u | (((c >> 1) & 0x7F7F7Fu) + 0x7F007Fu);           /* mascara en el editor: tenido de magenta */
             line[x] = c;
         }

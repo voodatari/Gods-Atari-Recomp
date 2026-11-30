@@ -101,6 +101,7 @@ static GLuint prog, u_view, u_tex, u_pal, u_mode, u_const, u_s, u_vh, u_off, u_l
 int widegl_shadow_on = 1, widegl_shadow_x = 4, widegl_shadow_y = 4; float widegl_shadow_alpha = 0.6f;
 /* Sombras de logotipo y textos (opcion aparte, misma opacidad): pantallas fijas en gods_host.c (sd_compose) y la capa de texto del nivel aqui */
 int widegl_tsha_on = 1, widegl_tsha_x = 2, widegl_tsha_y = 2;
+int widegl_hsha_x = 1, widegl_hsha_y = 1;          /* la historia de la intro (letra pequena) tiene su posicion */
 static int sky_raster;                                              /* el color 1 cambia por lineas (el degradado del cielo): la sombra no cae sobre el */
 static GLuint fbo, fbo_tex; static int fbo_w, fbo_h;
 static GLuint prog_avg, ua_view, ua_src, ua_s, ua_am, fbo_avg, avg_tex; static int avg_w, avg_h;

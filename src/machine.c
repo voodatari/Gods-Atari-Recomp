@@ -426,6 +426,7 @@ static void resolve(const uint8_t *src_idx, int S, uint32_t *dst)
     }
 }
 static uint32_t xf_from[SCR_W * SCR_H]; static int xf_on; static double xf_t;          /* fundido cruzado entre dos paginas casi iguales (tras la carga: el casco con y sin "Loading game") */
+double machine_xfade(void) { return xf_on ? xf_t : -1.0; }          /* fundido cruzado en curso (0..1) o -1: las sombras de los textos se cruzan igual */
 void machine_resolve_frame(void)
 {
     resolve(NULL, 1, framebuf);
