@@ -9151,6 +9151,7 @@ L_004630: ;
         }
     }
 L_004636: ;
+    { extern void host_burst_item(void); host_burst_item(); }
     ITR(0x4636U, 10);
     { /* 004636 004636 bra src=None dst=None cc=0 */
         { BUDGET_CHECK(0x4602U); goto L_004602; }

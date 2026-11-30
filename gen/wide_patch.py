@@ -604,3 +604,16 @@ for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
         t = t[:k + len(key)] + '    { extern void host_title_enter(void); host_title_enter(); }' + LF + t[k + len(key):]; ntt += 1
     if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
 print(ntt, 'ganchos de la llegada al titulo ($6368)')
+
+# Objetos de un reventon que nacen metidos en el suelo (host_burst_item, hostfns.c). Gancho tras crear el objeto ($4630).
+nbi = 0
+for fn in sorted(glob.glob('gen/out_eng/e_0*.c')):
+    raw = open(fn, encoding='utf-8', newline='').read(); crlf = CRLF in raw; t = raw.replace(CRLF, LF); t0 = t
+    key = 'L_004636: ;' + LF
+    k = t.find(key)
+    while k >= 0:
+        if 'host_burst_item' not in t[k:k + 200]:
+            t = t[:k + len(key)] + '    { extern void host_burst_item(void); host_burst_item(); }' + LF + t[k + len(key):]; nbi += 1
+        k = t.find(key, k + len(key))
+    if t != t0: open(fn, 'w', encoding='utf-8', newline='').write(t.replace(LF, CRLF) if crlf else t)
+print(nbi, 'ganchos de los objetos de un reventon ($4636)')

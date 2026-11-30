@@ -257,7 +257,7 @@ int scene_sprite_hook(int kind)
           || rt == 0x00E65E || rt == 0x00E7B4 || rt == 0x00E7CE || rt == 0x00E714      /* cobras de los jarrones y el jarron ($E714, que no la trae pintada) */
           || (wb && e >= wb && e < wb + 10u * 0xF0u && (e - wb) % 24u == 0) || (fb && e >= fb && e < fb + 0x14u * 48u && (e - fb) % 0x14u == 0); }          /* a5 = su ficha: tablas de $F94 y $FA4 (voladores) */
     r->sid = (int16_t)sidx; r->x = x; r->y = y; r->kind = (uint8_t)kind; r->rows = (uint16_t)rows; r->dest = rd32(0x110A); r->ret = rd32(a7) & 0xFFFFFF; r->gptr = gptr;
-    r->id = r->ret == 0x00C91A ? (int16_t)(a6 & 0xFFFF) : 0;          /* bolas del guardian ($C91A): su casilla de la tabla (a1 = a6 - 6, 10 bytes por bola), ver build_matches */
+    r->id = r->ret == 0x00C91A ? (int16_t)(a6 & 0xFFFF) : r->ret == 0x0045CA ? (int16_t)(a0 & 0xFFFF) : 0;          /* bolas del guardian ($C91A): su casilla de la tabla (a1 = a6 - 6, 10 bytes por bola), ver build_matches */
     r->goff = c->pool_used; memcpy(c->pool + c->pool_used, ram + gptr, rows * bpr); c->pool_used += rows * bpr;
     uint16_t ord = 0; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == r->ret) ord++;
     r->ord = ord; r->ox = (int8_t)poof_ox; r->oy = (int8_t)poof_oy;
@@ -696,6 +696,10 @@ static void build_matches(const Scene *a, const Scene *b, const Scene *main, con
             if (r->kind == 3 && q->id != r->id) continue;                                                        /* los puntos tienen identidad propia */
             const SprRec *ra = main == a ? r : q, *rb = main == a ? q : r;
             int ddx = rb->x - ra->x, ddy = rb->y - ra->y;
+            if (r->ret == 0x0045CA && !slotold) {          /* particulas de un reventon: salen todas del mismo punto y varias son iguales; cada una con la de su casilla ($236, 10 bytes) */
+                if (q->id == r->id && abs(ddx + dcx) + abs(ddy + dcy) <= 2 * MATCH_COST) { cand[n].cost = (abs(ddx + dcx) + abs(ddy + dcy)) * 4; cand[n].i = i; cand[n].j = j; cand[n].pri = 0; n++; }
+                continue;
+            }
             if (r->ret == 0x00C91A && !slotold) {          /* bolas del guardian: van en fila, separadas justo lo que avanzan en un paso, y la de atras cae donde estaba la de delante: por cercania se daba por quieta y salia a tirones (se quedaba 3 fotogramas). Cada una con la de su casilla (GODS_FBSLOTOLD=1: como antes) */
                 int cw = abs(ddx + dcx) + abs(ddy + dcy);
                 if (q->id == r->id && cw <= 2 * MATCH_COST && n < (int)(sizeof cand / sizeof *cand)) { cand[n].cost = cw * 4; cand[n].i = i; cand[n].j = j; cand[n].pri = 0; n++; }
