@@ -968,21 +968,23 @@ static int sfx_lookup(uint32_t id, uint32_t prio)
  * suena y no se esperaba nada: en la pantalla de puntuacion los iconos y su efecto salian mientras sonaba la musica y el efecto quedaba tapado. El Amiga espera en los mismos 9 sitios
  * con su $134E6: para los efectos en bucle (19, 23, 52, 58, 60, 66) y espera a que sus 4 voces esten libres (tst.l $207A0). Ganchos en $13B7A y $13B8A (gen/wide_patch.py). */
 int amsnd_busy(void);
-/* Objetos que salen de un reventon ($453A / $459E: 10 particulas que vuelan SIN chocar con nada y, al quedarse sin velocidad horizontal y caer a tope, se convierten en objetos, $460E). Una que salio con el impulso minimo
- * acaba 4 px por debajo de donde salio, ya metida en el suelo; la caida del juego ($4752) la toma por "dentro del bloque" y lo atraviesa (fallo del original, visto en la grabacion del usuario). Si el objeto nace con el pie
- * dentro de un suelo macizo y su casilla libre, se sube a la superficie. Gancho en $4630 (a5 = casilla del objeto + 8). GODS_ITEMFALLOLD=1: como el original */
-void host_burst_item(void)
+/* Objetos que salen de un reventon ($453A / $459E: 10 particulas que vuelan SIN chocar con nada y, al quedarse sin velocidad horizontal y caer a tope, se convierten en objetos). Una que salio con el impulso minimo
+ * acababa 4 px por debajo de donde salio, dentro del suelo, y el juego la dejaba caer a traves (fallo del original). Al avanzar la particula ($45B2): si cayendo cruza la superficie de un suelo macizo que esta a la
+ * altura de donde salio o mas abajo, se queda sobre el (no llega a entrar). GODS_ITEMFALLOLD=1: como el original */
+static int burst_oy = -32768;
+void host_burst_start(void) { burst_oy = (int16_t)(d3 & 0xFFFF); }
+void host_burst_step(void)
 {
     static int off = -1; if (off < 0) off = getenv("GODS_ITEMFALLOLD") != NULL;
-    if (off) return;
-    uint32_t it = (a5 & 0xFFFFFF) - 8u, map = (rd32(0xE30) & 0xFFFFFF) + 8192u;
-    if (it < 0x1AF62u || it >= 0x1AF62u + 8u * 200u || map + 40000u >= RAMSZ) return;
-    int x = (int16_t)rd16(it), y = (int16_t)rd16(it + 2);
-    if (x < 0 || y < 16 || !(y & 15)) return;
-    uint32_t foot = map + (uint32_t)((y + 16) >> 4) * 128u, body = foot - 128u; int c0 = x >> 5, c1 = (x + 15) >> 5;
-    int under = rd8(foot + (uint32_t)c0) == 1 || rd8(foot + (uint32_t)c1) == 1;
-    int stuck = rd8(body + (uint32_t)c0) == 1 || rd8(body + (uint32_t)c1) == 1;
-    if (under && !stuck) { wr16(it + 2, (uint16_t)(y & ~15)); if (getenv("GODS_ITEMLOG")) fprintf(stderr, "[f%llu] objeto de reventon metido en el suelo: %d,%d -> y %d%c", (unsigned long long)frame_count, x, y, y & ~15, 10); }
+    int vy = (int16_t)(d3 & 0xFFFF), y = (int16_t)(d1 & 0xFFFF), x = (int16_t)(d0 & 0xFFFF);
+    if (off || vy <= 0 || x < 0 || y < 16) return;
+    int row = (y + 15) >> 4, top = row * 16;
+    if (!(y - vy + 16 <= top && y + 16 > top && top >= burst_oy + 16)) return;
+    uint32_t map = (rd32(0xE30) & 0xFFFFFF) + 8192u, foot = map + (uint32_t)row * 128u, body = foot - 128u; int c0 = x >> 5, c1 = (x + 15) >> 5;
+    if (map + 40000u >= RAMSZ) return;
+    if (!(rd8(foot + (uint32_t)c0) == 1 || rd8(foot + (uint32_t)c1) == 1) || rd8(body + (uint32_t)c0) == 1 || rd8(body + (uint32_t)c1) == 1) return;
+    wr16((a0 & 0xFFFFFF) + 2u, (uint16_t)(top - 16)); d1 = (d1 & 0xFFFF0000u) | (uint16_t)(top - 16);
+    if (getenv("GODS_ITEMLOG")) fprintf(stderr, "[f%llu] particula de reventon sobre el suelo: x %d y %d -> %d%c", (unsigned long long)frame_count, x, y, top - 16, 10);
 }
 /* Opcion "gemas en cualquier momento" (activada). Acertijo de las tres gemas del mundo 2 (objetos 124, 125, 126; $F60 acertijos 48, 50, 52): cada hueco exige "tiene su gema" y "no tiene" las de los huecos siguientes,
  * asi que llevando las tres no pasaba nada y habia que soltarlas y recogerlas una a una. Con la opcion esas condiciones "no tiene gema" se dan por cumplidas; el orden de los huecos no cambia (lo marca la condicion "el

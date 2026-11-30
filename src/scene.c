@@ -696,6 +696,7 @@ static void build_matches(const Scene *a, const Scene *b, const Scene *main, con
             if (r->kind == 3 && q->id != r->id) continue;                                                        /* los puntos tienen identidad propia */
             const SprRec *ra = main == a ? r : q, *rb = main == a ? q : r;
             int ddx = rb->x - ra->x, ddy = rb->y - ra->y;
+            if (r->ret == 0x0048AE && ddx + dcx != 0 && !slotold) continue;          /* objetos del suelo ($1AF62): solo suben y bajan. Si el juego reutiliza la casilla (el heroe recoge uno y otro nace al lado en el mismo paso) se deslizaba de uno a otro, "moviendose con el heroe" */
             if (r->ret == 0x0045CA && !slotold) {          /* particulas de un reventon: salen todas del mismo punto y varias son iguales; cada una con la de su casilla ($236, 10 bytes) */
                 if (q->id == r->id && abs(ddx + dcx) + abs(ddy + dcy) <= 2 * MATCH_COST) { cand[n].cost = (abs(ddx + dcx) + abs(ddy + dcy)) * 4; cand[n].i = i; cand[n].j = j; cand[n].pri = 0; n++; }
                 continue;

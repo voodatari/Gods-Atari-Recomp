@@ -8830,6 +8830,7 @@ L_0045AE: ;
         }
     }
 L_0045B2: ;
+    { extern void host_burst_step(void); host_burst_step(); }
     ITR(0x45B2U, 8);
     { /* 0045B2 0045b2 addi.w src=EA(imm r=0 d=0 v=aa) dst=EA(dn r=4 d=0 v=0) */
         { uint32_t t1 = 0xAAU;
