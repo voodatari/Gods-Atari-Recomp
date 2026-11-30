@@ -155,6 +155,10 @@
   <string id="menu.shadow_y.hint">Desplazamiento en píxeles del juego. Negativo: arriba; positivo: abajo.</string>
   <string id="menu.shadow_alpha">  Sombra: opacidad</string>
   <string id="menu.shadow_alpha.hint">0 no se ve; 1 negro del todo.</string>
+  <string id="menu.text_shadows">Sombras del logotipo y los textos</string>
+  <string id="menu.text_shadows.hint">Sombra semitransparente del logotipo GODS, los textos dorados y los de la historia de la intro, y los textos de puntuación y de código (solo con el área ampliada 16:9). Usa la opacidad de arriba.</string>
+  <string id="menu.text_shadow_x">  Textos: sombra horizontal</string>
+  <string id="menu.text_shadow_y">  Textos: sombra vertical</string>
   <string id="menu.gems_any">Gemas sin llevarlas una a una (mundo 2)</string>
   <string id="menu.gems_any.hint">En el original, cada hueco pide su gema concreta, no puedes llevar las de los huecos siguientes y hay que recorrerlos en orden. Con esto vale cualquier gema: al pasar bajo cualquiera de las luces se colocan todas las que lleves y la repisa baja un nivel por cada una.</string>
   <string id="menu.fire_smooth">Fuego del dragón suave</string>

@@ -74,6 +74,7 @@ static const char *FS =
     "  if (uMode == 5) { if (int(texture(uTex, vuv).r * 255.0 + 0.5) == 0) discard; fragColor = vec4(0.0, 0.0, 0.0, 1.0 - uShA); return; }\n"
     "  if (uMode == 6) { fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
     "  if (uMode == 7) { if ((int(texture(uTex, vuv).r * 255.0 + 0.5) & 15) != 1) discard; fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
+    "  if (uMode == 8) { if (texture(uTex, vuv).a < 0.5) discard; fragColor = vec4(0.0, 0.0, 0.0, uShA); return; }\n"
     "  if (uMode == 3) { fragColor = vec4(texture(uTex, vuv).rgb, 1.0); return; }\n"
     "  if (uMode == 4) { vec4 c = texture(uTex, vuv); if (c.a < 0.5) discard; fragColor = vec4(c.rgb, 1.0); return; }\n"
     "  int idx = uConst;\n"
@@ -98,6 +99,8 @@ extern int host_att_dy, host_wide_mode;                                         
 static GLuint prog, u_view, u_tex, u_pal, u_mode, u_const, u_s, u_vh, u_off, u_l191, u_sha;
 /* Sombras en tiempo real (opcion): silueta negra de los sprites con shadow, desplazada, sobre el fondo y debajo de los sprites */
 int widegl_shadow_on = 1, widegl_shadow_x = 4, widegl_shadow_y = 4; float widegl_shadow_alpha = 0.6f;
+/* Sombras de logotipo y textos (opcion aparte, misma opacidad): pantallas fijas en gods_host.c (sd_compose) y la capa de texto del nivel aqui */
+int widegl_tsha_on = 1, widegl_tsha_x = 2, widegl_tsha_y = 2;
 static int sky_raster;                                              /* el color 1 cambia por lineas (el degradado del cielo): la sombra no cae sobre el */
 static GLuint fbo, fbo_tex; static int fbo_w, fbo_h;
 static GLuint prog_avg, ua_view, ua_src, ua_s, ua_am, fbo_avg, avg_tex; static int avg_w, avg_h;
@@ -373,6 +376,13 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
         p_glUniform1i((GLint)u_mode, 4);
         float z = (float)(vh + 8) / 200.0f, x0 = ((float)vw - 320.0f * z) * 0.5f * S, y0 = ((float)vh - 192.0f * z) * 0.5f * S;          /* zoom de verdad (alto + rotulo = 200 * zoom): a zoom 3, texto a 3x */
         { extern int widegl_ovl_int; if (widegl_ovl_int) { z = floorf(z + 1e-4f); if (z < 1) z = 1; x0 = floorf(((float)vw - 320.0f * z) * 0.5f) * S; y0 = floorf(((float)vh - 192.0f * z) * 0.5f) * S; } }          /* opcion: factor entero (el siguiente por debajo si el zoom no lo es) y en la rejilla de los pixeles del juego: todos sus pixeles del mismo tamano y alineados con los del nivel */
+        if (widegl_tsha_on && widegl_shadow_alpha > 0.0f) {          /* sombra de las letras: la misma capa en negro semitransparente, desplazada (en pixeles del juego a la escala del texto) */
+            float dx = (float)widegl_tsha_x * z * S, dy = (float)widegl_tsha_y * z * S;
+            p_glUniform1i((GLint)u_mode, 8); p_glUniform1f((GLint)u_sha, widegl_shadow_alpha > 1.0f ? 1.0f : widegl_shadow_alpha);
+            glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            quad(x0 + dx, y0 + dy, x0 + dx + 320.0f * z * S, y0 + dy + 192.0f * z * S, 0, 0, 1, 1, 0);
+            glDisable(GL_BLEND); p_glUniform1i((GLint)u_mode, 4);
+        }
         quad(x0, y0, x0 + 320.0f * z * S, y0 + 192.0f * z * S, 0, 0, 1, 1, 0);
         p_glUniform1i((GLint)u_mode, 0);
     }

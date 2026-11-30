@@ -155,6 +155,10 @@
   <string id="menu.shadow_y.hint">Offset in game pixels. Negative: up; positive: down.</string>
   <string id="menu.shadow_alpha">  Shadow: opacity</string>
   <string id="menu.shadow_alpha.hint">0 is invisible; 1 is solid black.</string>
+  <string id="menu.text_shadows">Logo and text shadows</string>
+  <string id="menu.text_shadows.hint">Semi-transparent shadow for the GODS logo, the gold texts and the intro story texts, and the score and password texts (16:9 wide area only). Uses the opacity above.</string>
+  <string id="menu.text_shadow_x">  Text: horizontal shadow</string>
+  <string id="menu.text_shadow_y">  Text: vertical shadow</string>
   <string id="menu.gems_any">Carry all the gems at once (world 2)</string>
   <string id="menu.gems_any.hint">In the original, each slot asks for its own gem, you must not carry the gems for the later slots and you have to visit them in order. With this any gem will do: walking under any of the lights places every gem you carry and the ledge goes down one level for each.</string>
   <string id="menu.fire_smooth">Smooth dragon fire</string>
