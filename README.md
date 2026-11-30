@@ -2,13 +2,23 @@
 
 Port nativo para Windows de *Gods* (Atari ST) hecho como recompilacion estatica del codigo 68000 a C, con area de juego ampliada (16:9 + zoom 1-3x) compuesta en la GPU.
 
-- `src/`, `host/`: nucleo del port y anfitrion (ventana, audio, presentador, GPU).
-- `gen/`: C generado a partir del codigo 68000 del juego (`wide_patch.py` y `wide_gen.py` lo adaptan al area ampliada).
-- `m68k/`, `third_party/`: Musashi (banco de pruebas) y libopenmpt.
-- `experimento/`: notas (`LEEME.md`) y scripts del catalogo de tiles de las partes siguientes (hace falta un volcado de RAM de cada parte para generar `data/tiles_extra.bin`).
+- `src/`, `host/`: nucleo del port y anfitrion (ventana, audio, presentacion, GPU, menu).
+- `gen/`: C generado a partir del codigo 68000 del juego.
+- `data/`, `shaders/`: idiomas, mapa de la zona ampliada y filtros de pantalla.
+- `third_party/`: libopenmpt, minimp3 y stb_vorbis.
+- `tools/descargar_musica.ps1`: descarga opcional de la musica de fondo.
 
 ## Compilar
-`bash mk.sh nat2` (necesita Zig como compilador de C, ver `mk.sh`). Los discos del juego (`GO1`, `GO2`) no estan en el repositorio: se copian a `GODS/FILES` junto a la carpeta del proyecto.
+Hace falta Windows, Git Bash, Python y Zig como compilador (`pip install ziglang`).
 
-## Notas
-Los ficheros del juego, las partidas y los ejecutables no se versionan (ver `.gitignore`). Repositorio privado.
+    bash mk.sh
+
+El resultado es `build/gods.exe`. La primera vez tarda varios minutos porque compila libopenmpt.
+
+## Ficheros del juego
+Los discos originales no estan en el repositorio. Copialos en `build/data/`:
+
+- Atari ST (obligatorio): `GO1` y `GO2`.
+- Amiga (opcional, para su sonido y graficos): `Amiga/Disk.1` y `Amiga/Disk.2`.
+
+Repositorio privado.

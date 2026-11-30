@@ -1,5 +1,5 @@
 # compilados, partidas y opciones locales
-build/
+/build/
 *.exe
 *.pdb
 *.o

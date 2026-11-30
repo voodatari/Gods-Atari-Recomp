@@ -1,7 +1,7 @@
 #!/bin/bash
 # Compila libopenmpt 0.8.9 (sin dependencias opcionales) a build/libopenmpt.a con zig c++ (una vez; luego solo se enlaza)
 cd "$(dirname "$0")/.."
-export PYTHONPATH="$(pwd)/../tools/dl/vasm/zig"
+zig="$(pwd)/../../tools/dl/vasm/zig"; [ -d "$zig" ] && export PYTHONPATH="$zig"
 L=third_party/libopenmpt
 O=build/objmpt
 mkdir -p $O
