@@ -6,7 +6,7 @@ Port nativo para Windows de *Gods* (Atari ST) hecho como recompilacion estatica 
 - `gen/`: C generado a partir del codigo 68000 del juego.
 - `data/`, `shaders/`: idiomas, mapa de la zona ampliada y filtros de pantalla.
 - `third_party/`: libopenmpt, minimp3 y stb_vorbis.
-- `tools/descargar_musica.ps1`: descarga opcional de la musica de fondo.
+- `data/music/`: musica de fondo (Pixabay Content License; autores en `creditos.txt`). Se activa en el menu.
 
 ## Compilar
 Hace falta Windows, Git Bash, Python y Zig como compilador (`pip install ziglang`).

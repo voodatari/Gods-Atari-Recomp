@@ -16,5 +16,6 @@ for f in src/machine.c src/main.c src/rt.c src/tos.c src/hostfns.c src/amiga.c s
 done
 [ -f build/libopenmpt.a ] || bash third_party/build_openmpt.sh || exit 1          # una vez (varios minutos)
 python -m ziglang c++ -O1 $ob/*.o build/libopenmpt.a -lopengl32 -lgdi32 -luser32 -lwinmm -lole32 -luuid -lshell32 -lshlwapi -ladvapi32 -loleaut32 -o build/$exe.exe || exit 1
-mkdir -p build/data build/shaders && cp -ru data/languages build/data/ && cp -u data/duenos.bin build/data/ && cp -u shaders/* build/shaders/ && cp -u tools/descargar_musica.ps1 build/ && { [ -f build/laterales.txt ] || cp data/laterales.txt build/; }          # los laterales editados con F3 no se pisan
+mkdir -p build/data build/shaders && cp -ru data/languages build/data/ && cp -u data/duenos.bin build/data/ && cp -u shaders/* build/shaders/ && { [ -f build/laterales.txt ] || cp data/laterales.txt build/; }          # los laterales editados con F3 no se pisan
+mkdir -p build/music; for f in data/music/*; do [ -f build/music/${f##*/} ] || cp "$f" build/music/; done          # las pistas o volumenes cambiados no se pisan
 echo ok
