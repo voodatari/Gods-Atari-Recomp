@@ -968,23 +968,55 @@ static int sfx_lookup(uint32_t id, uint32_t prio)
  * suena y no se esperaba nada: en la pantalla de puntuacion los iconos y su efecto salian mientras sonaba la musica y el efecto quedaba tapado. El Amiga espera en los mismos 9 sitios
  * con su $134E6: para los efectos en bucle (19, 23, 52, 58, 60, 66) y espera a que sus 4 voces esten libres (tst.l $207A0). Ganchos en $13B7A y $13B8A (gen/wide_patch.py). */
 int amsnd_busy(void);
-/* Objetos que salen de un reventon ($453A / $459E: 10 particulas que vuelan SIN chocar con nada y, al quedarse sin velocidad horizontal y caer a tope, se convierten en objetos). Una que salio con el impulso minimo
- * acababa 4 px por debajo de donde salio, dentro del suelo, y el juego la dejaba caer a traves (fallo del original). Al avanzar la particula ($45B2): si cayendo cruza la superficie de un suelo macizo que esta a la
- * altura de donde salio o mas abajo, se queda sobre el (no llega a entrar). GODS_ITEMFALLOLD=1: como el original */
-static int burst_oy = -32768;
-void host_burst_start(void) { burst_oy = (int16_t)(d3 & 0xFFFF); }
+/* Objetos que salen de un reventon ($453A / $459E). Las 10 piezas vuelan SIN chocar con nada y, al quedarse sin velocidad horizontal y caer a tope, se convierten en objetos ($460E) alli donde esten. Fallo del original:
+ * si eso es metida en algo solido (suelo, escalon, pared, techo), la caida de objetos ($474E) la toma por "dentro del bloque" y lo atraviesa (o se pierde por abajo del mapa). El vuelo es determinista, asi que en cada
+ * paso se sabe donde acabara: solo las piezas que van a acabar asi se tocan, y solo desde el paso en que entran en lo solido para no volver a salir: se quedan en la superficie por la que entraban (el otro eje sigue
+ * igual). Todas las demas, como el original. Sin estado propio (vale cargar una partida a mitad del reventon). GODS_ITEMFALLOLD=1: como el original */
+static int burst_solid(int col, int row)
+{
+    uint32_t p = (rd32(0xE30) & 0xFFFFFF) + 8192u + (uint32_t)(row * 128 + col);
+    return col >= 0 && col < 128 && row >= 0 && row < 64 && p < RAMSZ && rd8(p) == 1;
+}
+static int burst_inside(int x, int y)          /* la pieza (16x16) pisa algo solido */
+{
+    return burst_solid(x >> 5, y >> 4) || burst_solid((x + 15) >> 5, y >> 4) || burst_solid(x >> 5, (y + 15) >> 4) || burst_solid((x + 15) >> 5, (y + 15) >> 4);
+}
+static int burst_falls_through(int x, int y)   /* un objeto que nace en (x, y) metido en algo solido, lo atraviesa (las reglas de $474E; algunos, apenas metidos, se posan donde estan) */
+{
+    for (int y0 = y; y < 0x400; y = (y + 4) & ~3) {
+        int row = (y + 16) >> 4, c0 = x >> 5, c1 = (x + 15) >> 5, land = 0;
+        if (burst_solid(c0, row)) { if (!burst_solid(c0, row - 1)) land = !burst_solid(c1, row - 1); }
+        else if (burst_solid(c1, row)) land = !burst_solid(c1, row - 1);
+        if (land && !(y & 12)) return (y & ~3) - y0 >= 4;
+    }
+    return 1;
+}
 void host_burst_step(void)
 {
     static int off = -1; if (off < 0) off = getenv("GODS_ITEMFALLOLD") != NULL;
-    int vy = (int16_t)(d3 & 0xFFFF), y = (int16_t)(d1 & 0xFFFF), x = (int16_t)(d0 & 0xFFFF);
-    if (off || vy <= 0 || x < 0 || y < 16) return;
-    int row = (y + 15) >> 4, top = row * 16;
-    if (!(y - vy + 16 <= top && y + 16 > top && top >= burst_oy + 16)) return;
-    uint32_t map = (rd32(0xE30) & 0xFFFFFF) + 8192u, foot = map + (uint32_t)row * 128u, body = foot - 128u; int c0 = x >> 5, c1 = (x + 15) >> 5;
-    if (map + 40000u >= RAMSZ) return;
-    if (!(rd8(foot + (uint32_t)c0) == 1 || rd8(foot + (uint32_t)c1) == 1) || rd8(body + (uint32_t)c0) == 1 || rd8(body + (uint32_t)c1) == 1) return;
-    wr16((a0 & 0xFFFFFF) + 2u, (uint16_t)(top - 16)); d1 = (d1 & 0xFFFF0000u) | (uint16_t)(top - 16);
-    if (getenv("GODS_ITEMLOG")) fprintf(stderr, "[f%llu] particula de reventon sobre el suelo: x %d y %d -> %d%c", (unsigned long long)frame_count, x, y, top - 16, 10);
+    int x = (int16_t)d0, y = (int16_t)d1, vx = (int16_t)d2, vy = (int16_t)d3;
+    if (off || !burst_inside(x, y)) return;
+    int ex = x, ey = y;          /* el resto del vuelo: sigue dentro hasta el final */
+    for (int u = vx, v = vy, n = 0; n < 64; n++) {
+        v = v + 1 < 4 ? v + 1 : 4;
+        u = u < 0 ? u + 1 : u > 0 ? u - 1 : 0;
+        if (v == 4 && u == 0) break;
+        ex += u; ey += v;
+        if (!burst_inside(ex, ey)) return;
+    }
+    if (!burst_falls_through(ex, ey)) return;
+    int px = x - vx, py = y - vy;          /* el paso anterior (fuera) */
+    int sy = vy > 0 ? (((y + 15) >> 4) << 4) - 16 : ((y >> 4) << 4) + 16;          /* a ras del suelo o del techo */
+    int sx = vx > 0 ? (((x + 15) >> 5) << 5) - 16 : ((x >> 5) << 5) + 32;          /* a ras de la pared */
+    int nx, ny;
+    if (!burst_inside(x, py) && !burst_inside(x, sy)) { nx = x; ny = sy; }                  /* entraba en vertical */
+    else if (!burst_inside(px, y) && !burst_inside(sx, y)) { nx = sx; ny = y; }             /* entraba en horizontal */
+    else if (!burst_inside(sx, sy)) { nx = sx; ny = sy; }                                   /* por una esquina */
+    else if (!burst_inside(px, py)) { nx = px; ny = py; }
+    else return;
+    wr16(a0 & 0xFFFFFF, (uint16_t)nx); wr16((a0 & 0xFFFFFF) + 2u, (uint16_t)ny);
+    d0 = (d0 & 0xFFFF0000u) | (uint16_t)nx; d1 = (d1 & 0xFFFF0000u) | (uint16_t)ny;
+    if (getenv("GODS_ITEMLOG")) fprintf(stderr, "[f%llu] pieza de reventon fuera de lo solido: %d,%d -> %d,%d%c", (unsigned long long)frame_count, x, y, nx, ny, 10);
 }
 /* Opcion "gemas en cualquier momento" (activada). Acertijo de las tres gemas del mundo 2 (objetos 124, 125, 126; $F60 acertijos 48, 50, 52): cada hueco exige "tiene su gema" y "no tiene" las de los huecos siguientes,
  * asi que llevando las tres no pasaba nada y habia que soltarlas y recogerlas una a una. Con la opcion esas condiciones "no tiene gema" se dan por cumplidas; el orden de los huecos no cambia (lo marca la condicion "el

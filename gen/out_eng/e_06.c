@@ -8789,7 +8789,6 @@ void e_004552(void)
         case 0x457EU: goto L_00457E;
         default: break; } }
 L_004552: ;
-    { extern void host_burst_start(void); host_burst_start(); }
     ITR(0x4552U, 8);
     { /* 004552 004552 move.w src=EA(dn r=2 d=0 v=0) dst=EA(post r=2 d=0 v=0) */
         { uint32_t t1 = (d2 & 0xFFFF);
