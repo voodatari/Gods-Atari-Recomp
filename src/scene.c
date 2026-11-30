@@ -727,7 +727,10 @@ static void build_matches(const Scene *a, const Scene *b, const Scene *main, con
         const SprRec *r = &main->spr[i];
         for (int j = 0; j < other->nspr && n < (int)(sizeof cand / sizeof *cand); j++) {
             const SprRec *q = &other->spr[j];
-            if (q->ret != r->ret || (q->kind != r->kind && (q->kind > 1 || r->kind > 1))) continue;                 /* el bloque opaco ($19634, kind 1) pasa a kind 0 al salirse por los lados (x > $120): es el mismo objeto */
+            int hand;          /* premio que sale de un enemigo: lo mueve su rutina ($846A, o $84B2 los pequenos) y al acabar pasa a ser un objeto del suelo ($48AE) que cae: mismo grafico y misma x. Sin emparejarlos se paraba y daba un salto de 3 px justo antes de caer */
+            { const SprRec *pa_ = main == a ? r : q, *pb_ = main == a ? q : r; int hy = (pb_->y - pa_->y) + dcy;
+              hand = (pa_->ret == 0x00846A || pa_->ret == 0x0084B2) && pb_->ret == 0x0048AE && pa_->sid == pb_->sid && (pb_->x - pa_->x) + dcx == 0 && hy >= 0 && hy <= 8 && !slotold; }
+            if ((q->ret != r->ret && !hand) || (q->kind != r->kind && (q->kind > 1 || r->kind > 1))) continue;                 /* el bloque opaco ($19634, kind 1) pasa a kind 0 al salirse por los lados (x > $120): es el mismo objeto */
             if (r->kind == 3 && q->id != r->id) continue;                                                        /* los puntos tienen identidad propia */
             const SprRec *ra = main == a ? r : q, *rb = main == a ? q : r;
             int ddx = rb->x - ra->x, ddy = rb->y - ra->y;
