@@ -584,6 +584,7 @@ int host_att_poof_frame(uint32_t a5)
 }
 static uint32_t cg_a0;
 static void call_game(uint32_t addr, uint32_t rd0, uint32_t rd1, uint32_t rd2);
+static int blk_pre;          /* la activacion en curso es una de las adelantadas (host_preblocks): se coloca en su destino se vea o no */
 extern uint64_t host_hero_jump_frame;
 int host_gems_any = 1;
 static int gems_on(void) { static int env = -2; if (env == -2) { const char *e = getenv("GODS_GEMSANY"); env = e ? atoi(e) : -1; } return env >= 0 ? env : host_gems_any; }
@@ -642,6 +643,25 @@ static void host_gem_run(void)
     gem_collect = 0;
     if (gem_ev) { cg_a0 = gem_ev; call_game(0x1919C + 4u * gem_mode, 0, 0, 0); cg_a0 = 0; gem_ev = 0; gem_skip_move = !getenv("GODS_GEMBLKOLD"); }          /* la activacion apuntada, con la rutina del juego de su modo ($1919C..$191A8) */
 }
+/* Bloques que completan el escenario y que el juego solo pone al pisar su casilla: en el original eso ocurre fuera de la pantalla; con el area ampliada se veian surgir. Se activan en cuanto se esta en su parte, con la rutina
+ * del juego (como si ya se hubiera pisado: el evento queda gastado y el bloque en su destino). De momento: mundo 1 parte B, bloque 1 (la plataforma de 64 px en 2240,112; casillas de evento en 2240,160 y 2464,144; grabacion
+ * del usuario). GODS_BLKPREOLD=1: como antes. */
+static void host_preblocks(void)
+{
+    static const struct { int world, part, act, block, cx, cy; } PB[] = { { 1, 1, 7, 1, 2240, 160 } };
+    static int off = -1; if (off < 0) off = getenv("GODS_BLKPREOLD") != NULL;
+    if (off || !host_wide || !host_in_engine() || rd16(0x508) || frame_count >= last_loop_frame + 3) return;
+    uint32_t map = rd32(0xE30) & 0xFFFFFF, f68 = rd32(0xF68) & 0xFFFFFF, f48 = rd32(0xF48) & 0xFFFFFF;
+    if (!map || !f68 || !f48 || map + 8192 + 8192 > RAMSZ || f68 + 1024 > RAMSZ || f48 + 24 * 64 > RAMSZ) return;
+    for (unsigned i = 0; i < sizeof PB / sizeof *PB; i++) {
+        if (rd16(0x352) != PB[i].world || (rd16(0x3E4) ? 1 : 0) != PB[i].part) continue;
+        unsigned c = rd8(map + 8192 + (uint32_t)(PB[i].cy / 16) * 128u + (uint32_t)(PB[i].cx / 32)); if (c < 3) continue;
+        uint32_t ev = f68 + 4u * (c - 3), e = f48 + 24u * (uint32_t)PB[i].block;
+        if (rd16(ev) != PB[i].act || rd16(ev + 2) != PB[i].block || rd16(e) != 0xFFFF) continue;          /* ya gastado, ya activado u otro mapa */
+        blk_pre = 1; cg_a0 = ev; call_game(0x1919C + 4u * (uint32_t)(PB[i].act - 7), 0, 0, 0); cg_a0 = 0; blk_pre = 0;
+        if (getenv("GODS_BLKLOG2")) fprintf(stderr, "[f%llu] bloque %d adelantado: %d,%d%c", (unsigned long long)frame_count, PB[i].block, (int16_t)rd16(e), (int16_t)rd16(e + 2), 10);
+    }
+}
 void host_apply_wide(void)
 {
     { static int ev = -2; if (ev == -2) { const char *e = getenv("GODS_WIDE"); ev = 0; if (e) { host_wide_req = 1; if (atoi(e) >= 320) host_vw = atoi(e); const char *c = strchr(e, ':'); if (c && atoi(c + 1) >= 192) host_vh = atoi(c + 1); } } }
@@ -680,6 +700,7 @@ void host_apply_wide(void)
     host_apply_grid();
     host_apply_att(dx, dy);
     host_gem_run();
+    host_preblocks();
     { static long fw_f = -2, fw_i; if (fw_f == -2) { const char *e = getenv("GODS_FORCEWAVE"); fw_f = e ? atol(e) : -1; fw_i = e && strchr(e, ':') ? atol(strchr(e, ':') + 1) : 0; }                 /* prueba: GODS_FORCEWAVE=fotograma:indice lanza una oleada de voladores como si el heroe pisara su casilla ($19D68) */
       if (fw_f >= 0 && (long)frame_count == fw_f && host_in_engine()) { wr16(0x3FFF00, 0); wr16(0x3FFF02, (uint16_t)fw_i); cg_a0 = 0x3FFF00; call_game(0x19D68, 0, 0, 0); cg_a0 = 0; } }
     (void)host_wide_raster;                                           /* el raster lo conectan y desconectan los eventos del propio juego, como a 1x */
@@ -753,6 +774,7 @@ void host_blk_ff(void)
     int ocx = (int16_t)rd16(0x3FFF20), ocy = (int16_t)rd16(0x3FFF22), bw = ((rd8(dsc + 26) & 7) + 1) * 32, bh = (rd8(dsc + 27) + 1) * 16;
     #define BLK_SEEN(x, y) ((x) + bw > ocx - 16 && (x) < ocx + 320 + 16 && (y) + bh > ocy - 16 && (y) < ocy + 192 + 16)
     int x0 = (int16_t)rd16(e), y0 = (int16_t)rd16(e + 2);
+    if (blk_pre) { uint32_t s1 = a1, s2 = a2; for (int n = 0; n < 400 && !(rd8(e + 5) & 0x80) && !(rd8(e + 4) & 0x80); n++) { a1 = e; a2 = dsc; call_game(0x193F2, 0, 0, 0); } a1 = s1; a2 = s2; return; }
     int arrive = host_hero_jump_frame && frame_count < host_hero_jump_frame + 40 && !getenv("GODS_BLKARRIVEOLD");          /* recien llegado (teletransporte, puerta): en la pantalla aun no se ve el sitio nuevo; los bloques que el heroe activa al aparecer se colocan ya (en el original se veian llegar tras el fundido; el usuario los prefiere en su sitio) */
     if ((BLK_SEEN(x0, y0) || !host_wide) && !arrive) { if (getenv("GODS_BLKLOG2")) fprintf(stderr, "[f%llu] bloque movil activado a la vista de la ventana original: %d,%d camara original %d,%d bucle %d%c", (unsigned long long)frame_count, x0, y0, ocx, ocy, (int)(frame_count - last_loop_frame), 10); return; }
     uint8_t sv[24]; memcpy(sv, ram + e, 24); uint16_t s74a = rd16(0x74A), s19a24 = rd16(0x19A24);
