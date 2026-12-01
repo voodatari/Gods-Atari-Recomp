@@ -7178,6 +7178,7 @@ L_003548: ;
         if (COND_7) { e_0030F0(); return; }
     }
 L_00354C: ;
+    { extern uint32_t host_gload_begin(void); if (host_gload_begin()) goto L_003550; }
     ITR(0x354CU, 18);
     { /* 00354C 00354c bsr src=None dst=None cc=1 */
         CALL(e_00373E, 0x3550U);
