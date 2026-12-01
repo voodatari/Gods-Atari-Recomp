@@ -12,7 +12,7 @@
 int worldx_active;          /* la partida en curso es WORLD X */
 int worldx_menu;
 
-static const char *const WX_FILES[] = { "clev1a.map", "clev1b.map", "calfils.0a1", "calfils.0b1" };
+static const char *const WX_FILES[] = { "clev1a.map", "calfils.0a1" };          /* WORLD X solo tiene la parte A */
 #define WX_N ((int)(sizeof WX_FILES / sizeof *WX_FILES))
 
 /* sector inicial de un fichero del directorio "gods" (sector 22) del disco dn, o -1 */
@@ -42,6 +42,43 @@ int worldx_present(void)
  * apanos del port que son del mapa del mundo 1 original (mapa del mundo con la otra parte, casillas corregidas, pieles de Amiga, plataforma adelantada). */
 int worldx_level(void) { return rd32(0x1CBFC) == 0x57524C58u; }
 
+/* pone el fichero propio i en el destino (RAM del juego), como mucho max bytes; 0 si no se pudo */
+static int put_own(int i, uint32_t d, uint32_t max)
+{
+    char p[900]; snprintf(p, sizeof p, "%s/%s", worldx_dir(), WX_FILES[i]);
+    FILE *f = fopen(p, "rb"); if (!f) { host_log("WORLD X: falta %s", p); return 0; }
+    static uint8_t buf[0x10000]; size_t n = fread(buf, 1, sizeof buf, f); fclose(f);
+    if (!n || n > max || d + n > RAMSZ) { host_log("WORLD X: %s no cabe", WX_FILES[i]); return 0; }
+    memcpy(ram + d, buf, n);
+    host_log("WORLD X: %s (%u bytes) en %06X", WX_FILES[i], (unsigned)n, d);
+    return 1;
+}
+
+/* El juego guarda en RAM los ficheros que lee y la segunda vez no vuelve al disco ($1EE34: nombres en ($1ED1E), "largo, nombre, 0" hasta un byte >= $80; fichas en ($1ED1A), 6 bytes: sectores.w,
+ * direccion.l; sectores 0 = sin guardar). Sin esto, tras WORLD X "BEGIN QUEST" volvia a cargar WORLD X (y al reves). Al empezar cada partida se reescribe en su sitio cada fichero de nivel guardado
+ * con la version que toca: la del disco, y encima la propia si es WORLD X. No depende de lo que hiciera antes el programa (vale tras cargar una partida guardada). */
+void worldx_cache_sync(void)
+{
+    uint32_t names = rd32(0x1ED1E), tab = rd32(0x1ED1A);
+    if (names < 0x1000 || tab < 0x1000 || names >= RAMSZ - 0x1000 || tab >= RAMSZ - 0x1000) return;
+    uint32_t p = names;
+    for (int idx = 0; idx < 340 && p < names + 0x800 && ram[p] && ram[p] < 0x80; idx++, p += 1u + ram[p]) {
+        int i;
+        for (i = 0; i < WX_N; i++) if (ram[p] == strlen(WX_FILES[i]) + 1 && !memcmp(ram + p + 1, WX_FILES[i], ram[p])) break;
+        if (i == WX_N) continue;
+        uint32_t sec = rd16(tab + 6u * idx), ad = rd32(tab + 6u * idx + 2), len = sec * 512u;
+        if (!sec || sec > 128 || ad < 0x1000 || ad + len > RAMSZ) continue;
+        for (int dn = 0; dn < 2; dn++) {
+            long lba = file_lba(dn, WX_FILES[i]); if (lba < 0) continue;
+            uint32_t sz = 0; const uint8_t *d = tos_disk(dn, &sz);
+            if ((uint32_t)lba * 512u + len > sz) continue;
+            memcpy(ram + ad, d + lba * 512, len);
+            if (worldx_active) put_own(i, ad, len);
+            break;
+        }
+    }
+}
+
 /* llamada tras cada lectura de sectores del juego: si es un fichero de nivel y hay WORLD X, lo sustituye en el destino */
 void worldx_disk_read(int dn, uint32_t lba, uint32_t dest)
 {
@@ -49,13 +86,8 @@ void worldx_disk_read(int dn, uint32_t lba, uint32_t dest)
     if (!worldx_active) return;
     for (int i = 0; i < WX_N; i++) {
         if (file_lba(dn, WX_FILES[i]) != (long)lba) continue;
-        char p[900]; snprintf(p, sizeof p, "%s/%s", worldx_dir(), WX_FILES[i]);
-        FILE *f = fopen(p, "rb"); if (!f) { host_log("WORLD X: falta %s", p); return; }
-        static uint8_t buf[0x10000]; size_t n = fread(buf, 1, sizeof buf, f); fclose(f);
         uint32_t d = dest & 0xFFFFFF;
-        if (!n || d + n > RAMSZ || (d >= 0x44000 && d < 0x55FD2 && d + n > 0x55FD2)) { host_log("WORLD X: %s no cabe", WX_FILES[i]); return; }          /* el bufer de lectura llega hasta las imagenes pi1 */
-        memcpy(ram + d, buf, n);
-        host_log("WORLD X: %s (%u bytes) en %06X", WX_FILES[i], (unsigned)n, d);
+        put_own(i, d, (d >= 0x44000 && d < 0x55FD2) ? 0x55FD2u - d : 0x10000u);          /* el bufer de lectura llega hasta las imagenes pi1 */
         return;
     }
 }

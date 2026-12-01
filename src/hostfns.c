@@ -274,6 +274,7 @@ static int cheated;                                       /* ver mas abajo (tram
 uint32_t host_start_level(void)
 {
     cheated = 0;
+    worldx_cache_sync();                  /* los ficheros de nivel ya guardados en RAM, los de esta partida (WORLD X o el original) */
     if (worldx_active) return 0;          /* WORLD X: siempre desde su principio */
     static int env = -2; static int ew, ep;
     if (env == -2) { env = getenv("GODS_STARTLEVEL") != NULL; if (env) sscanf(getenv("GODS_STARTLEVEL"), "%d:%d", &ew, &ep); }
@@ -940,9 +941,15 @@ static void exit_to_title(void)
 /* WORLD X (worldx.c). El menu del titulo ($667E) dibuja "BEGIN QUEST", "ENTER PASSWORD" y, a veces, "CONTINUE GAME"; $6364 = ultima opcion y $50C = la marcada. Con la opcion puesta se
  * anade "WORLD X" debajo (gancho en $66D6, antes de las flechas). El texto se dibuja con la rutina del juego usando de paso el hueco de "BEGIN QUEST". */
 static int wx_item = -1;
+/* Menu del titulo: su bucle ($63CE) mueve la marca en cada vuelta mientras se mantiene la direccion y con la CPU rapida da una vuelta por fotograma: el anfitrion le filtra el mando como a la contrasena.
+ * $667E se llama en cada vuelta, asi que "menu en marcha" = dibujado hace nada (con la CPU original la vuelta es lenta y no hace falta). */
+static uint64_t menu_draw_frame;
+extern int machine_cpu_original;
+int host_title_menu(void) { return !machine_cpu_original && menu_draw_frame && frame_count < menu_draw_frame + 4; }
 void host_wx_menu_draw(void)
 {
     wx_item = -1;
+    menu_draw_frame = frame_count;
     int last = rd16(0x6364);
     if (!worldx_menu || !worldx_present() || last > 2) { if (rd16(0x50C) > last) wr16(0x50C, (uint16_t)last); return; }
     uint8_t keep[12]; memcpy(keep, ram + 0x633A, sizeof keep); memcpy(ram + 0x633A, "WORLD X", 8);
@@ -971,6 +978,7 @@ static void wx_step(void)
     int on = worldx_level();
     if (host_in_engine() && frame_count < last_loop_frame + 3) worldx_active = on;
     if (!memcmp(ram + 0x149D0, on ? orig : wx, 20)) memcpy(ram + 0x149D0, on ? wx : orig, 20);
+    if (rd16(0x14964) == (on ? 3 : 0x7FFF)) wr16(0x14964, on ? 0x7FFF : 3);          /* guion del mundo 1 (puntos de control 3, 6 = pasar a la parte B, ...): WORLD X solo tiene una parte y acaba en su puerta de salida */
 }
 
 void amsnd_set_world(int w, int stage);

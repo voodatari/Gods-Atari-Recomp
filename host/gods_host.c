@@ -1889,8 +1889,8 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
                 { static long rs = -2, re, rp; if (rs == -2) { rs = getenv("GODS_RECSTART") ? atol(getenv("GODS_RECSTART")) : -1; re = getenv("GODS_RECSTOP") ? atol(getenv("GODS_RECSTOP")) : -1; rp = getenv("GODS_REPLAY") ? atol(getenv("GODS_REPLAY")) : -1; }   /* pruebas: grabar, parar y reproducir en esos fotogramas */
                   if (rs >= 0 && game_frames == rs) rec_toggle(); if (re >= 0 && game_frames == re) rec_toggle(); if (rp >= 0 && game_frames == rp) rec_play(); }
                 if (host_rec_filter(&j)) toast(tr("msg.rec_end"));
-                { extern int host_pw_active; static int prev, cnt;          /* contrasena: con la CPU rapida el juego mueve el cursor una letra por fotograma mientras se mantiene la direccion; se le da un toque al pulsar y luego repeticion como un teclado (0,35 s y cada 0,1 s); el disparo, un toque */
-                  if (host_pw_active) { int d = j & 0x0F, o = 0;
+                { extern int host_pw_active, host_title_menu(void); static int prev, cnt;          /* contrasena y menu del titulo: con la CPU rapida el juego mueve el cursor una letra por fotograma mientras se mantiene la direccion; se le da un toque al pulsar y luego repeticion como un teclado (0,35 s y cada 0,1 s); el disparo, un toque */
+                  if (host_pw_active || host_title_menu()) { int d = j & 0x0F, o = 0;
                       if (d != (prev & 0x0F)) { cnt = 0; o = d; } else if (d) { int dl = (int)(0.35 * rate), rp = (int)(0.10 * rate); cnt++; if (cnt >= dl && (cnt - dl) % rp == 0) o = d; }
                       if ((j & 0x80) && !(prev & 0x80)) o |= 0x80;
                       prev = j; j = o; }
