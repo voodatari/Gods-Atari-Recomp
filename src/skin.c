@@ -16,6 +16,7 @@
 #include "depack.h"
 #include "host.h"
 #include "skin.h"
+#include "worldx.h"
 
 int skin_mode, skin_map, skin_rgb_test;
 static char g_status[200];
@@ -469,6 +470,7 @@ static unsigned load_gen;
 static int skin_head(int cx, int cy, int ncols, int nrows, const TileSet **pts, int *ptiles, int *pmap)
 {
     int tiles_src = skin_mode, map_src = skin_map == 0 ? skin_mode : skin_map - 1;
+    if (worldx_level()) return 0;          /* WORLD X: la piel de Amiga ensenaria el mapa del mundo 1 */
     skin_scan();
     if (tiles_src < 0 || tiles_src >= nsk) tiles_src = 0;
     if (map_src < 0 || map_src >= nsk) map_src = 0;

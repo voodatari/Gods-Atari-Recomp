@@ -5,5 +5,7 @@
 extern int worldx_active;
 const char *worldx_dir(void);
 int worldx_present(void);
+int worldx_level(void);
+extern int worldx_menu;          /* opcion: ofrecer WORLD X en el menu principal del juego */
 void worldx_disk_read(int dn, uint32_t lba, uint32_t dest);
 #endif

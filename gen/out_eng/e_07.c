@@ -20291,6 +20291,7 @@ L_006466: ;
         }
     }
 L_006468: ;
+    { extern uint32_t host_wx_menu_fire(void); if (host_wx_menu_fire()) goto L_0064EA; }
     ITR(0x6468U, 16);
     { /* 006468 006468 cmpi.w src=EA(imm r=0 d=0 v=1) dst=EA(absw r=0 d=0 v=50c) */
         { uint32_t t1 = 0x1U;
@@ -20503,6 +20504,7 @@ L_0066CE: ;
         }
     }
 L_0066D6: ;
+    { extern void host_wx_menu_draw(void); host_wx_menu_draw(); }
     ITR(0x66D6U, 4);
     { /* 0066D6 0066d6 moveq.l src=EA(imm r=0 d=0 v=18) dst=EA(dn r=0 d=0 v=0) */
         d0 = 0x18U;

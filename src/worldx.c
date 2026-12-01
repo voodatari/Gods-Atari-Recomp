@@ -10,6 +10,7 @@
 #include "../host/host.h"
 
 int worldx_active;          /* la partida en curso es WORLD X */
+int worldx_menu;
 
 static const char *const WX_FILES[] = { "clev1a.map", "clev1b.map", "calfils.0a1", "calfils.0b1" };
 #define WX_N ((int)(sizeof WX_FILES / sizeof *WX_FILES))
@@ -36,6 +37,10 @@ int worldx_present(void)
     for (int i = 0; i < WX_N; i++) { snprintf(p, sizeof p, "%s/%s", worldx_dir(), WX_FILES[i]); FILE *f = fopen(p, "rb"); if (!f) return 0; fclose(f); }
     return 1;
 }
+
+/* el nivel que hay en la RAM es de WORLD X: sus calfils llevan la marca "WRLX" en la ficha de grupo 99 ($1CBFC; docs/mundo_x). Vale tambien con partidas guardadas. Con ella se quitan los
+ * apanos del port que son del mapa del mundo 1 original (mapa del mundo con la otra parte, casillas corregidas, pieles de Amiga, plataforma adelantada). */
+int worldx_level(void) { return rd32(0x1CBFC) == 0x57524C58u; }
 
 /* llamada tras cada lectura de sectores del juego: si es un fichero de nivel y hay WORLD X, lo sustituye en el destino */
 void worldx_disk_read(int dn, uint32_t lba, uint32_t dest)

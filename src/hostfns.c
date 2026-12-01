@@ -6,6 +6,7 @@
 #include "machine.h"
 #include "scene.h"
 #include "tos.h"
+#include "worldx.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -273,6 +274,7 @@ static int cheated;                                       /* ver mas abajo (tram
 uint32_t host_start_level(void)
 {
     cheated = 0;
+    if (worldx_active) return 0;          /* WORLD X: siempre desde su principio */
     static int env = -2; static int ew, ep;
     if (env == -2) { env = getenv("GODS_STARTLEVEL") != NULL; if (env) sscanf(getenv("GODS_STARTLEVEL"), "%d:%d", &ew, &ep); }
     int w = env ? ew : host_start_world, p = env ? ep : host_start_part;
@@ -647,11 +649,12 @@ static void host_gem_run(void)
 /* Bloques que completan el escenario y que el juego solo pone al pisar su casilla: en el original eso ocurre fuera de la pantalla; con el area ampliada se veian surgir. Se activan en cuanto se esta en su parte, con la rutina
  * del juego (como si ya se hubiera pisado: el evento queda gastado y el bloque en su destino). De momento: mundo 1 parte B, bloque 1 (la plataforma de 64 px en 2240,112; casillas de evento en 2240,160 y 2464,144; grabacion
  * del usuario). GODS_BLKPREOLD=1: como antes. */
+static void wx_step(void);
 static void host_preblocks(void)
 {
     static const struct { int world, part, act, block, cx, cy; } PB[] = { { 1, 1, 7, 1, 2240, 160 } };
     static int off = -1; if (off < 0) off = getenv("GODS_BLKPREOLD") != NULL;
-    if (off || !host_wide || !host_in_engine() || rd16(0x508) || frame_count >= last_loop_frame + 3) return;
+    if (off || worldx_level() || !host_wide || !host_in_engine() || rd16(0x508) || frame_count >= last_loop_frame + 3) return;
     uint32_t map = rd32(0xE30) & 0xFFFFFF, f68 = rd32(0xF68) & 0xFFFFFF, f48 = rd32(0xF48) & 0xFFFFFF;
     if (!map || !f68 || !f48 || map + 8192 + 8192 > RAMSZ || f68 + 1024 > RAMSZ || f48 + 24 * 64 > RAMSZ) return;
     for (unsigned i = 0; i < sizeof PB / sizeof *PB; i++) {
@@ -702,6 +705,7 @@ void host_apply_wide(void)
     host_apply_att(dx, dy);
     host_gem_run();
     host_preblocks();
+    wx_step();
     { static long fw_f = -2, fw_i; if (fw_f == -2) { const char *e = getenv("GODS_FORCEWAVE"); fw_f = e ? atol(e) : -1; fw_i = e && strchr(e, ':') ? atol(strchr(e, ':') + 1) : 0; }                 /* prueba: GODS_FORCEWAVE=fotograma:indice lanza una oleada de voladores como si el heroe pisara su casilla ($19D68) */
       if (fw_f >= 0 && (long)frame_count == fw_f && host_in_engine()) { wr16(0x3FFF00, 0); wr16(0x3FFF02, (uint16_t)fw_i); cg_a0 = 0x3FFF00; call_game(0x19D68, 0, 0, 0); cg_a0 = 0; } }
     (void)host_wide_raster;                                           /* el raster lo conectan y desconectan los eventos del propio juego, como a 1x */
@@ -933,6 +937,42 @@ static void exit_to_title(void)
     if (base >= 0x1000 && base < 0x80000) a7 = base;
     cpu_jump(0x6368);
 }
+/* WORLD X (worldx.c). El menu del titulo ($667E) dibuja "BEGIN QUEST", "ENTER PASSWORD" y, a veces, "CONTINUE GAME"; $6364 = ultima opcion y $50C = la marcada. Con la opcion puesta se
+ * anade "WORLD X" debajo (gancho en $66D6, antes de las flechas). El texto se dibuja con la rutina del juego usando de paso el hueco de "BEGIN QUEST". */
+static int wx_item = -1;
+void host_wx_menu_draw(void)
+{
+    wx_item = -1;
+    int last = rd16(0x6364);
+    if (!worldx_menu || !worldx_present() || last > 2) { if (rd16(0x50C) > last) wr16(0x50C, (uint16_t)last); return; }
+    uint8_t keep[12]; memcpy(keep, ram + 0x633A, sizeof keep); memcpy(ram + 0x633A, "WORLD X", 8);
+    wr16(0x13478, (uint16_t)(0x52 + 0x20 * (last + 1))); cg_a0 = 0x633A; call_game(0x134AE, 0, 0, 0); cg_a0 = 0;
+    memcpy(ram + 0x633A, keep, sizeof keep);
+    wx_item = last + 1; wr16(0x6364, (uint16_t)wx_item);
+}
+/* fuego en el menu ($6468): 1 = se ha elegido WORLD X (se empieza partida como con "BEGIN QUEST") */
+uint32_t host_wx_menu_fire(void)
+{
+    int sel = rd16(0x50C);
+    if (wx_item >= 0 && sel == wx_item) { worldx_active = 1; return 1; }
+    if (sel <= 1) worldx_active = 0;          /* partida o contrasena del juego original ("CONTINUE GAME" sigue con lo que se jugaba) */
+    return 0;
+}
+/* paso al mundo siguiente ($13CA8, tras "LEVEL ... COMPLETED"): WORLD X acaba ahi y se vuelve al titulo */
+void host_wx_next_world(void)
+{
+    if (!worldx_level()) return;
+    worldx_active = 0; exit_to_title();
+}
+/* con el nivel en marcha la marca de la RAM manda (vale para partidas guardadas; en el titulo y las cargas se conserva lo elegido en el menu) y el rotulo del final del mundo dice "WORLD X" */
+static void wx_step(void)
+{
+    static const char orig[21] = "     LEVEL  ONE     ", wx[21] = "      WORLD  X      ";
+    int on = worldx_level();
+    if (host_in_engine() && frame_count < last_loop_frame + 3) worldx_active = on;
+    if (!memcmp(ram + 0x149D0, on ? orig : wx, 20)) memcpy(ram + 0x149D0, on ? wx : orig, 20);
+}
+
 void amsnd_set_world(int w, int stage);
 uint32_t host_flip_hook(void)
 {

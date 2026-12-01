@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include "cpu.h"
 #include "bgrender.h"
+#include "worldx.h"
 
 #define TILE_STRIDE 0x580u
 extern const char *app_dir(void);
@@ -129,6 +130,7 @@ int bg_cell_src(int c, int r, int sk)
 {
     if (bg_no_extra || c < 0 || c >= 128 || r < 0 || r >= 64) return -1;
     int w = bg_world(), p = bg_part();
+    if (worldx_level()) return p;          /* WORLD X: cada parte es un mapa propio; siempre la cargada */
     const uint8_t *mk = bg_owner_mask(w, sk);
     if (!mk || !pc_ready(w)) return -1;
     int m = mk[r * 128 + c];
@@ -287,7 +289,7 @@ static const struct { uint8_t world, part, col, row, id, id_old, gfx; } CELL_FIX
 int bg_cell_fix(int c, int r)                                          /* id virtual de la casilla (0 = sin cambio) */
 {
     static int off = -1; if (off < 0) off = getenv("GODS_NOCELLFIX") != NULL;
-    if (off || bg_no_extra) return 0;
+    if (off || bg_no_extra || worldx_level()) return 0;
     int w = bg_world();
     for (size_t k = 0; k < sizeof CELL_FIX / sizeof *CELL_FIX; k++) {
         if (CELL_FIX[k].world != w || CELL_FIX[k].col != c || CELL_FIX[k].row != r) continue;
