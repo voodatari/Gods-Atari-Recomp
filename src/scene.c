@@ -427,7 +427,10 @@ static void fixed_step(Scene *c)
     if (!b8 || !tr_frozen || !host_wide) return;
     for (int k = 0; k < tr_nfz; k++) {
         const Fixed *g = &tr_fz[k]; int x = g->wx - c->cx, y = g->wy - c->cy, ox = x - host_att_dx, oy = y - host_att_dy;
-        if (ox > -36 && ox < 324 && oy > -40 && oy < 196) continue;     /* dentro de la ventana original manda el juego */
+        /* Dentro de la ventana original manda el juego... salvo con el combate en marcha ($3B8 = 1): entonces el juego no procesa los objetos (ni los dibuja ni se pueden coger o accionar) y el interruptor desaparecia ahi y reaparecia
+         * al salir de la ventana. Se quedan a la vista (GODS_FIXEDOLD=1: como antes). Con otro valor (guardian cayendo) los vuelve a llevar el juego: no se resucita lo recogido */
+        { static int old = -1; if (old < 0) old = getenv("GODS_FIXEDOLD") != NULL;
+          if ((rd16(0x3B8) != 1 || old) && ox > -36 && ox < 324 && oy > -40 && oy < 196) continue; }
         if (x < -32 || x > host_vw || y < -64 || y > host_vh) continue;
         uint32_t bpr = g->kind == 2 ? 8u : 16u, n = (uint32_t)g->rows * bpr;
         int dup = 0; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == g->ret && c->spr[i].ord == g->ord && abs(c->spr[i].x - x) < 3) {
