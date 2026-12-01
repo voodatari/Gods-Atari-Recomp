@@ -178,6 +178,7 @@ void host_flop_driver(void)
     int dn = cur_disk();
     if (getenv("GODS_DISKLOG")) fprintf(stderr, "[f%llu] DISCO %d lba %u x%u -> %06X%c", (unsigned long long)frame_count, dn + 1, lba, n, a0, 10);
     uint32_t rc = tos_read_sectors(dn, lba, n, a0) ? 1 : 0;
+    { extern void worldx_disk_read(int, uint32_t, uint32_t); if (!rc) worldx_disk_read(dn, lba, a0); }          /* WORLD X (worldx.c) */
     d0 = rc; fn = 0; fz = !rc; fv = 0; fc = 0;
 }
 
