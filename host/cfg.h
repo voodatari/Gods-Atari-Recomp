@@ -13,4 +13,7 @@ void cfg_set_num(const char *key, double v);
 void cfg_set_bool(const char *key, int v);
 void cfg_set_str(const char *key, const char *v);
 void cfg_remove(const char *key);
+void cfg_clear_keep(const char *keep);                       /* forgets everything except the keys that start with keep */
+void cfg_remove_prefix(const char *prefix);
+int cfg_group_names(const char *prefix, char (*out)[48], int max);          /* names after the prefix ("profiles." -> the profiles) */
 #endif

@@ -49,6 +49,10 @@ void menu_last_enabled(Menu *m, int (*e)(void));
 void menu_last_valhint(Menu *m, const char *(*v)(int i));
 void menu_last_activate(Menu *m, void (*act)(void)); /* a choice or slider that also does something when accepted */
 /* explanation of each value of the last added choice */ /* enabled condition of the last added item */
+/* empties the menu so it can be built again (the Menu itself stays valid) */
+void menu_reset(Menu *m);
+/* puts the cursor on the item with the given label id of the tab with the given label id (after building the menu again) */
+void menu_focus(Menu *m, const char *tab, const char *label);
 int menu_is_open(Menu *m);
 void menu_show(Menu *m);
 void menu_hide(Menu *m);

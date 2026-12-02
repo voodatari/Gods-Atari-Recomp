@@ -8,7 +8,7 @@
 #include <windows.h>
 #endif
 
-#define MAXITEMS 128
+#define MAXITEMS 192
 struct Menu {
     MItem it[MAXITEMS];
     int n;
@@ -42,6 +42,38 @@ void menu_add(Menu *m, const MItem *it) {
         if (it->kind == MK_TAB)
             m->ntabs++;
     }
+}
+/* The first item after position i (a tab) that the cursor can stop on. */
+static int first_sel_after(Menu *m, int i) {
+    for (int j = i + 1; j < m->n && m->it[j].kind != MK_TAB; j++)
+        if (m->it[j].kind != MK_SEP && m->it[j].kind != MK_IMAGE)
+            return j;
+    return i + 1;
+}
+/* Empties the menu so that it can be built again. */
+void menu_reset(Menu *m) {
+    m->n = m->ntabs = 0;
+    m->cur = m->top = m->tab = m->tabfocus = 0;
+}
+/* Puts the cursor on an item (by its label id) of a tab (by its label id). */
+void menu_focus(Menu *m, const char *tab, const char *label) {
+    int t = -1;
+    for (int i = 0; i < m->n; i++)
+        if (m->it[i].kind == MK_TAB) {
+            t++;
+            if (!strcmp(m->it[i].label, tab)) {
+                m->tab = t;
+                m->tabfocus = 0;
+                m->top = 0;
+                m->cur = first_sel_after(m, i);
+                for (int j = i + 1; j < m->n && m->it[j].kind != MK_TAB; j++)
+                    if (!strcmp(m->it[j].label, label)) {
+                        m->cur = j;
+                        break;
+                    }
+                return;
+            }
+        }
 }
 /* Is the menu on screen? */
 int menu_is_open(Menu *m) {
@@ -533,11 +565,30 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
     }
     SelectObject(dc, f);
     if (m->ntabs) { /* tab bar */
-        int tw[16], tot = 0, gap = 14, nt = m->ntabs < 16 ? m->ntabs : 16;
+        int tw[16], tot = 0, gap = 14, pad = 26, pct = 100, nt = m->ntabs < 16 ? m->ntabs : 16, avail = pw - 32;
+        HFONT ftab = NULL;
         SelectObject(dc, f);
-        for (int t = 0; t < nt; t++) {
-            tw[t] = text_w(dc, tr(tab_item(m, t)->label)) + 26;
-            tot += tw[t] + (t ? gap : 0);
+        /* if the tabs do not fit in the panel: first less space around them, then a smaller font */
+        for (;;) {
+            tot = 0;
+            for (int t = 0; t < nt; t++) {
+                tw[t] = text_w(dc, tr(tab_item(m, t)->label)) + pad;
+                tot += tw[t] + (t ? gap : 0);
+            }
+            if (tot <= avail || pct <= 60)
+                break;
+            if (pad > 12) {
+                pad = 12;
+                gap = 6;
+                continue;
+            }
+            pct -= 5;
+            if (ftab) {
+                SelectObject(dc, f);
+                DeleteObject(ftab);
+            }
+            ftab = mkfont(fh * pct / 100, 0);
+            SelectObject(dc, ftab);
         }
         int x = px + (pw - tot) / 2, ty = py + 10 + hb;
         for (int t = 0; t < nt; t++) {
@@ -551,10 +602,13 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
                 SelectObject(dc, op);
                 DeleteObject(sb);
             }
-            text_at(dc, x + 13, ty + 2, tr(tab_item(m, t)->label),
+            text_at(dc, x + pad / 2, ty + 2 + (100 - pct) * fh / 400, tr(tab_item(m, t)->label),
                     cur_t ? (m->tabfocus ? RGB(255, 255, 255) : RGB(255, 225, 120)) : RGB(150, 158, 190));
             x += tw[t] + gap;
         }
+        SelectObject(dc, f);
+        if (ftab)
+            DeleteObject(ftab);
         HPEN lp = CreatePen(PS_SOLID, 1, RGB(90, 100, 150));
         HGDIOBJ op = SelectObject(dc, lp);
         MoveToEx(dc, px + 16, ty + lh + 6, NULL);

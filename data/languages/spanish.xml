@@ -534,4 +534,32 @@
   <string id="menu.score_int_scale">Marcadores a escala entera</string>
   <string id="menu.score_int_scale.hint">Área ampliada: el texto de la puntuación (fin de nivel y de mundo) y el del código se amplían a un factor entero (el siguiente por debajo si el zoom no lo es) y alineados con los píxeles del nivel: todos sus píxeles del mismo tamaño. Desactivado: al tamaño del zoom.</string>
   <string id="menu.crt_average.hint">Activado: los filtros CRT parten de la imagen promediada a 320x200, así que las líneas de barrido, la máscara y el desenfoque se ven igual que con precisión 1x y el movimiento conserva su suavidad de subpíxel (las fracciones de píxel se convierten en bordes suaves). Desactivado: los filtros trabajan sobre la imagen de alta precisión: píxeles más definidos, líneas de barrido más finas.</string>
+  <!-- Profiles, development mode and reorganised menu -->
+  <string id="tab.profile">PERFIL</string>
+  <string id="tab.profile.hint">PERFIL: elige un conjunto de opciones guardado (imagen, sonido, mejoras) o guarda las actuales con un nombre. Izquierda / Derecha cambian de pestaña, Abajo entra en ella.</string>
+  <string id="tab.image">IMAGEN</string>
+  <string id="tab.image.hint">IMAGEN: pantalla, área ampliada, suavizado, color, gráficos, sombras, filtro de escalado y efecto CRT. Izquierda / Derecha cambian de pestaña, Abajo entra en ella.</string>
+  <string id="menu.profile">Perfil</string>
+  <string id="menu.profile.hint">Aplica un perfil guardado: todas sus opciones a la vez (base Atari o Amiga, imagen, sonido y mejoras). "Personalizado" significa que las opciones actuales no coinciden con ningún perfil guardado. Un perfil NO incluye: idioma, controles, volumen, pantalla completa, modo de vídeo (50 / 60 Hz), efecto CRT y filtro de escalado, carpeta de música, trucos ni opciones de desarrollo.</string>
+  <string id="val.profile_custom">Personalizado</string>
+  <string id="menu.profile_save">Grabar perfil...</string>
+  <string id="menu.profile_save.hint">Guarda las opciones actuales como un perfil en options.json. Pulsa Intro / fuego, escribe un nombre (letras, cifras, espacio, - y _; hasta 24 caracteres) y Intro para grabarlo o Esc para cancelar. Un perfil con el mismo nombre se sustituye.</string>
+  <string id="msg.profile_name">Escribe el nombre del perfil. Intro graba, Esc cancela.</string>
+  <string id="msg.profile_saved">Perfil %s grabado en options.json</string>
+  <string id="msg.profile_applied">Perfil %s aplicado</string>
+  <string id="msg.profile_empty">Escribe primero un nombre</string>
+  <string id="menu.dev_mode">Modo desarrollo</string>
+  <string id="menu.dev_mode.hint">Muestra las opciones de desarrollo (trucos, nivel inicial, estados guardados, prueba de sonido, desplazamiento de sombras, ajustes finos de audio...) en sus pestañas. Es para probar: déjalo desactivado para jugar.</string>
+  <string id="sep.dev">DESARROLLO</string>
+  <string id="sep.screen">PANTALLA</string>
+  <string id="sep.wide">ÁREA AMPLIADA</string>
+  <string id="sep.smooth">SUAVIZADO</string>
+  <string id="sep.colour">COLOR</string>
+  <string id="sep.graphics">GRÁFICOS</string>
+  <string id="sep.shadows">SOMBRAS</string>
+  <string id="sep.crt">FILTRO Y CRT</string>
+  <string id="sep.amiga">AMIGA</string>
+  <string id="sep.music">MÚSICA</string>
+  <string id="sep.spatial">AUDIO ESPACIAL Y REVERBERACIÓN</string>
+  <string id="sep.gameplay">JUGABILIDAD</string>
 </language>

@@ -33,7 +33,10 @@ void wav_close(void);
 static Menu *menu_options, *menu_controls, *menu_cur;
 static volatile int app_running = 1;
 static int fullscreen = 0, overlay_on = 0, menu_open_flag = 0;
-static char menu_drawn_sig[600] = "";
+static char menu_drawn_sig[1600] = "";
+static int dev_mode, menu_rebuild_pending, menu_have_gl;               /* modo desarrollo: muestra las opciones de prueba (se reconstruye el menu al cambiarlo) */
+static const char *rb_tab, *rb_item;                                  /* fila en la que se deja el cursor al reconstruir */
+static int profile_entry; static char profile_name[41];               /* escribiendo el nombre de un perfil */
 #define MAXS 4
 static int sound_on = 1, cpu_original = 0, smooth_audio = 1, smooth_video = 1, smooth_S = 3;
 extern int host_smooth_turn, host_shots_orig, scene_fire_smooth, host_gems_any;
@@ -127,6 +130,7 @@ static void load_options(void)
     host_cheat_lives = cfg_bool("cheat_lives", 0); host_cheat_energy = cfg_bool("cheat_energy", 0); host_cheat_money = cfg_bool("cheat_money", 0);
     if (!getenv("GODS_PALMODE")) machine_palette_mode = (int)cfg_num("palette_mode", 0);
     if (!getenv("GODS_FADEMODE")) machine_fade_mode = (int)cfg_num("fade_mode", 0);
+    dev_mode = cfg_bool("dev_mode", 0);
 }
 
 static void apply_video_cfg(void)
@@ -200,6 +204,7 @@ static void save_options(void)
     cfg_set_num("params.p_bright", vcfg.p.p_bright);
     cfg_set_num("params.p_vig", vcfg.p.p_vig);
     cfg_set_num("params.p_bloom", vcfg.p.p_bloom);
+    cfg_set_bool("dev_mode", dev_mode);
     input_cfg_save();
     cfg_save(options_path);
 }
@@ -517,7 +522,8 @@ static void lg_set(int i)
 static void s_eorig(int v), s_chl(int v), s_che(int v), s_chm(int v), sk_set(int i), skm_set(int i);
 static void act_restore(void)
 {
-    cfg_clear();
+    cfg_clear_keep("profiles.");                                           /* los perfiles grabados no se pierden */
+    dev_mode = 0; menu_rebuild_pending = 1; rb_tab = "tab.system"; rb_item = "menu.restore_default_options";
     s_snd(1); s_vol(1.0); s_smooth(1); s_cpuo(0); s_eorig(0); s_chl(0); s_che(0); s_chm(0); sk_set(0); skm_set(0); sound_set = 0; amiga_filter = 0; machine_palette_mode = 0; machine_fade_mode = 0;
     s_fs(1);
     apply_video_cfg();
@@ -666,6 +672,120 @@ static void act_quit(void) { app_running = 0; }
 int host_exit_to_title(void);
 static void act_to_title(void) { if (host_exit_to_title() == 0) close_menu(); else say(tr("msg.title_notengine")); }
 
+/* ================================================================================================ perfiles
+ * Un perfil es una foto de las opciones que cambian el aspecto, el sonido y las mejoras del juego, guardada en options.json bajo
+ * "profiles": { "<nombre>": { clave: valor, ... } }. NO guarda lo personal: idioma, controles, volumen, pantalla completa, modo de
+ * video (50 / 60 Hz), efecto CRT y filtro de escalado, carpeta de musica, trucos y opciones de desarrollo. */
+typedef struct { const char *key; int kind; int (*gb)(void); void (*sb)(int); double (*gd)(void); void (*sd)(double); } PEnt;       /* kind 0 = si / no, 1 = numero */
+static double g_ssc(void) { return smooth_S; }
+static void s_ssc(double v) { int i = (int)floor(v + 0.5); smooth_S = i < 1 ? 1 : i > MAXS ? MAXS : i; }
+#define PINT(n, G, S) static double pg_##n(void) { return G(); } static void ps_##n(double v) { S((int)floor(v + 0.5)); }
+PINT(sset, ss_get2, ss_set2) PINT(afl, af_get, af_set) PINT(pal, pm_get, pm_set) PINT(fad, fm_get, fm_set) PINT(asp, a_get, a_set)
+#define PB(k, g, s) { k, 0, g, s, NULL, NULL }
+#define PN(k, g, s) { k, 1, NULL, NULL, g, s }
+static const PEnt PE[] = {
+    /* base: Atari o Amiga */
+    PN("sound_set", pg_sset, ps_sset), PN("amiga_filter", pg_afl, ps_afl), PB("amiga_16_channels", g_poly, s_poly), PN("palette_mode", pg_pal, ps_pal), PN("fade_mode", pg_fad, ps_fad),
+    /* imagen */
+    PB("smooth_video", g_svid, s_svid), PN("smooth_scale", g_ssc, s_ssc), PB("wide_16_9", g_wide, s_wide), PN("wide_zoom", g_zoom, s_zoom), PB("smooth_vertical", g_svv, s_svv),
+    PB("force_raster", g_fraster, s_fraster), PB("gems_any_time", g_gems, s_gems), PB("score_integer_scale", ovi_get, ovi_set), PB("shots_original", g_sho, s_sho),
+    PB("smooth_turn", g_stn, s_stn), PB("dragon_fire_smooth", g_fire, s_fire), PB("hero_gradient", hg_get, hg_set), PN("aspect", pg_asp, ps_asp),
+    /* sombras */
+    PB("sprite_shadows", g_shad, s_shad), PN("shadow_x", g_shx, s_shx), PN("shadow_y", g_shy, s_shy), PN("shadow_alpha", g_sha, s_sha),
+    PB("text_shadows", g_tsh, s_tsh), PN("text_shadow_x", g_tsx, s_tsx), PN("text_shadow_y", g_tsy, s_tsy), PN("story_shadow_x", g_hsx, s_hsx), PN("story_shadow_y", g_hsy, s_hsy),
+    /* sonido */
+    PB("smooth_audio", g_smooth, s_smooth), PB("bg_music", g_bgm, s_bgm), PN("bg_music_volume", g_bgmv, s_bgmv),
+    PB("positional_audio", g_posa, s_posa), PN("pos_edge_volume", g_pos_edge_vol, s_pos_edge_vol), PN("pos_edge_pan", g_pos_edge_pan, s_pos_edge_pan), PN("pos_margin", g_pos_margin, s_pos_margin),
+    PN("pos_far_volume", g_pos_far_vol, s_pos_far_vol), PN("pos_death_volume", g_pos_death, s_pos_death),
+    PB("reverb", g_rev, s_rev), PB("reverb_shots", g_revs, s_revs), PN("reverb_level", g_rv_level, s_rv_level), PN("reverb_music", g_rv_music, s_rv_music), PN("reverb_size", g_rv_size, s_rv_size),
+    PN("reverb_damping", g_rv_damp, s_rv_damp), PN("reverb_predelay", g_rv_pre, s_rv_pre), PN("reverb_early", g_rv_er, s_rv_er), PN("reverb_lowcut", g_rv_lowcut, s_rv_lowcut), PN("reverb_highcut", g_rv_highcut, s_rv_highcut),
+    /* juego */
+    PB("cpu_original", g_cpuo, s_cpuo), PB("rapid_fire", g_rfire, s_rfire),
+};
+#define NPE ((int)(sizeof PE / sizeof *PE))
+static const char *pkey(const char *name, const char *key) { static char k[2][160]; static int n; n ^= 1; snprintf(k[n], sizeof k[n], "profiles.%s.%s", name, key); return k[n]; }
+static void profile_save(const char *name)
+{
+    char pre[100]; snprintf(pre, sizeof pre, "profiles.%s.", name); cfg_remove_prefix(pre);
+    for (int i = 0; i < NPE; i++) { if (PE[i].kind == 0) cfg_set_bool(pkey(name, PE[i].key), PE[i].gb()); else cfg_set_num(pkey(name, PE[i].key), PE[i].gd()); }
+    cfg_set_str(pkey(name, "skin_tiles"), skin_name(skin_mode));
+    cfg_set_str(pkey(name, "skin_map"), skin_map ? skin_name(skin_map - 1) : "same");
+    save_options();
+}
+static void profile_apply(const char *name)
+{
+    for (int i = 0; i < NPE; i++) {
+        const char *k = pkey(name, PE[i].key);
+        if (!cfg_has(k)) continue;
+        if (PE[i].kind == 0) PE[i].sb(cfg_bool(k, 0)); else PE[i].sd(cfg_num(k, 0));
+    }
+    if (cfg_has(pkey(name, "skin_tiles"))) skin_mode = skin_find(cfg_str(pkey(name, "skin_tiles"), "Atari"));
+    if (cfg_has(pkey(name, "skin_map"))) { const char *m = cfg_str(pkey(name, "skin_map"), "same"); skin_map = _stricmp(m, "same") ? skin_find(m) + 1 : 0; }
+    menu_drawn_sig[0] = 0;
+}
+static int profile_matches(const char *name)
+{
+    for (int i = 0; i < NPE; i++) {
+        const char *k = pkey(name, PE[i].key);
+        if (!cfg_has(k)) continue;
+        double cur = PE[i].kind == 0 ? PE[i].gb() : PE[i].gd(), sv = PE[i].kind == 0 ? cfg_bool(k, 0) : cfg_num(k, 0);
+        if (fabs(cur - sv) > 0.0006) return 0;
+    }
+    if (cfg_has(pkey(name, "skin_tiles")) && _stricmp(skin_name(skin_mode), cfg_str(pkey(name, "skin_tiles"), ""))) return 0;
+    if (cfg_has(pkey(name, "skin_map")) && _stricmp(skin_map ? skin_name(skin_map - 1) : "same", cfg_str(pkey(name, "skin_map"), ""))) return 0;
+    return 1;
+}
+static char pf_names[32][48]; static int pf_n, pf_sel;
+static void pf_refresh(void) { pf_n = cfg_group_names("profiles.", pf_names, 32); }
+static int pf_nch(void) { pf_refresh(); return pf_n + 1; }
+static const char *pf_txt(int i) { return i <= 0 || i > pf_n ? "val.profile_custom" : pf_names[i - 1]; }
+static int pf_get(void)
+{
+    pf_refresh();
+    if (pf_sel >= 1 && pf_sel <= pf_n && profile_matches(pf_names[pf_sel - 1])) return pf_sel;
+    for (int i = 0; i < pf_n; i++) if (profile_matches(pf_names[i])) return i + 1;
+    return 0;
+}
+static void pf_set(int i)
+{
+    pf_refresh();
+    if (i < 1 || i > pf_n) return;
+    pf_sel = i; profile_apply(pf_names[i - 1]);
+    char t[160]; trf(t, sizeof t, "msg.profile_applied", pf_names[i - 1]); say(t);
+}
+static const char *pf_entry_text(void) { static char t[64]; if (!profile_entry) return ""; snprintf(t, sizeof t, "%s_", profile_name); return t; }
+static void act_profile_save(void) { profile_entry = 1; profile_name[0] = 0; say(tr("msg.profile_name")); }
+/* letra que da una tecla al escribir el nombre de un perfil (solo letras, cifras, espacio, - y _) */
+static int pf_char(int vk)
+{
+    int sh = (GetKeyState(VK_SHIFT) & 0x8000) != 0, caps = GetKeyState(VK_CAPITAL) & 1;
+    if (vk >= 'A' && vk <= 'Z') return (sh ^ caps) ? vk : vk + 32;
+    if (vk >= '0' && vk <= '9') return vk;
+    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) return '0' + vk - VK_NUMPAD0;
+    if (vk == VK_SPACE) return ' ';
+    if (vk == VK_OEM_MINUS || vk == VK_SUBTRACT) return sh ? '_' : '-';
+    return 0;
+}
+/* una tecla mientras se escribe el nombre: Intro graba, Esc cancela, Retroceso borra */
+static void pf_entry_key(int vk)
+{
+    if (vk == VK_ESCAPE) { profile_entry = 0; say(tr("msg.cancelled")); return; }
+    if (vk == VK_RETURN || vk == 0x10D) {
+        int n = (int)strlen(profile_name); while (n > 0 && profile_name[n - 1] == ' ') profile_name[--n] = 0;
+        if (!n) { say(tr("msg.profile_empty")); return; }
+        profile_save(profile_name); profile_entry = 0;
+        pf_refresh(); for (int i = 0; i < pf_n; i++) if (!strcmp(pf_names[i], profile_name)) pf_sel = i + 1;
+        char t[160]; trf(t, sizeof t, "msg.profile_saved", profile_name); say(t);
+        return;
+    }
+    size_t n = strlen(profile_name);
+    if (vk == VK_BACK) { if (n) profile_name[n - 1] = 0; }
+    else { int c = pf_char(vk); if (c && n < 24 && !(c == ' ' && !n)) { profile_name[n] = (char)c; profile_name[n + 1] = 0; } }
+    menu_drawn_sig[0] = 0;
+}
+static int g_dev(void) { return dev_mode; }
+static void s_dev(int v) { dev_mode = v; menu_rebuild_pending = 1; rb_tab = "tab.system"; rb_item = "menu.dev_mode"; }
+
 /* ================================================================================================ construccion del menu */
 static void add_item(MItem *it) { menu_add(menu_cur, it); }
 static void add_bool(const char *l, const char *h, int (*g)(void), void (*s)(int))
@@ -728,107 +848,70 @@ static void build_controls_menu(void)
     add_action("menu.back", "menu.back.hint", act_ctl_back);
 }
 
-static void menu_build(int have_gl)
+/* El menu de opciones, por pestanas: PERFIL, IMAGEN, SONIDO, JUEGO, CONTROLES, SISTEMA y (solo con el modo desarrollo) PRUEBAS. Lo de desarrollo
+ * (trucos, nivel inicial, estados, ajustes finos...) solo aparece, en su pestana, con el modo desarrollo encendido. */
+static void fill_options(int have_gl)
 {
-    menu_cur = menu_options = menu_new("title.options");
-    add_tab("tab.sound", "tab.sound.hint");
-    add_bool("menu.sound", "menu.sound.hint", g_snd, s_snd);
-    add_slider("menu.volume", "menu.volume.hint", 0.0, 1.0, 0.1, NULL, g_vol, s_vol);
-    add_choice("menu.sound_set", "menu.sound_set.hint", ss_nch2, ss_txt2, ss_get2, ss_set2);
-    menu_last_valhint(menu_cur, ss_hint2);
-    add_choice("  menu.amiga_filter", "menu.amiga_filter.hint", af_nch, af_txt, af_get, af_set);
-    last_enabled(af_enabled);
-    add_bool("menu.amiga_16_channels", "menu.amiga_16_channels.hint", g_poly, s_poly);
-    last_enabled(poly_enabled);
-    add_bool("menu.positional_audio", "menu.positional_audio.hint", g_posa, s_posa);
-    last_enabled(poly_enabled);
-    add_slider("  menu.pos_edge_volume", "menu.pos_edge_volume.hint", 0, 1, 0.05, NULL, g_pos_edge_vol, s_pos_edge_vol); last_enabled(posa_enabled);
-    add_slider("  menu.pos_edge_pan", "menu.pos_edge_pan.hint", 0, 1, 0.05, NULL, g_pos_edge_pan, s_pos_edge_pan); last_enabled(posa_enabled);
-    add_slider("  menu.pos_margin", "menu.pos_margin.hint", 0, 0.5, 0.05, NULL, g_pos_margin, s_pos_margin); last_enabled(posa_enabled);
-    add_slider("  menu.pos_far_volume", "menu.pos_far_volume.hint", 0, 1, 0.05, NULL, g_pos_far_vol, s_pos_far_vol); last_enabled(posa_enabled);
-    add_slider("  menu.pos_death_volume", "menu.pos_death_volume.hint", 0, 1, 0.05, NULL, g_pos_death, s_pos_death); last_enabled(posa_enabled);
-    add_bool("menu.reverb", "menu.reverb.hint", g_rev, s_rev);
-    add_bool("  menu.reverb_shots", "menu.reverb_shots.hint", g_revs, s_revs);
-    last_enabled(revs_enabled);
-    add_slider("  menu.reverb_level", "menu.reverb_level.hint", 0, 2, 0.05, NULL, g_rv_level, s_rv_level); last_enabled(rev_on);
-    add_slider("  menu.reverb_music", "menu.reverb_music.hint", 0, 1, 0.05, NULL, g_rv_music, s_rv_music); last_enabled(revs_enabled);
-    add_slider("  menu.reverb_size", "menu.reverb_size.hint", 0, 1, 0.05, NULL, g_rv_size, s_rv_size); last_enabled(rev_on);
-    add_slider("  menu.reverb_damping", "menu.reverb_damping.hint", 0, 1, 0.05, NULL, g_rv_damp, s_rv_damp); last_enabled(rev_on);
-    add_slider("  menu.reverb_predelay", "menu.reverb_predelay.hint", 0, 150, 2, "%.0f ms", g_rv_pre, s_rv_pre); last_enabled(rev_on);
-    add_slider("  menu.reverb_early", "menu.reverb_early.hint", 0, 2, 0.1, NULL, g_rv_er, s_rv_er); last_enabled(rev_on);
-    add_slider("  menu.reverb_lowcut", "menu.reverb_lowcut.hint", 20, 1000, 20, "%.0f Hz", g_rv_lowcut, s_rv_lowcut); last_enabled(rev_on);
-    add_slider("  menu.reverb_highcut", "menu.reverb_highcut.hint", 1000, 18000, 500, "%.0f Hz", g_rv_highcut, s_rv_highcut); last_enabled(rev_on);
-    add_action("  menu.audio_fx_defaults", "menu.audio_fx_defaults.hint", act_afx_defaults);
-    add_bool("menu.bg_music", "menu.bg_music.hint", g_bgm, s_bgm);
-    add_slider("  menu.bg_music_volume", "menu.bg_music_volume.hint", 0, 1, 0.05, NULL, g_bgmv, s_bgmv); last_enabled(bgm_enabled);
-    add_action("  menu.bg_music_folder", "menu.bg_music_folder.hint", act_bgm_folder);
-    add_bool("menu.smooth_audio", "menu.smooth_audio.hint", g_smooth, s_smooth);
-    add_tab("tab.game", "tab.game.hint");
-    add_bool("menu.original_cpu", "menu.original_cpu.hint", g_cpuo, s_cpuo);
-    add_bool("menu.copy_punishment", "menu.copy_punishment.hint", g_eorig, s_eorig);
+    /* ---------------------------------------------------------------- PERFIL */
+    add_tab("tab.profile", "tab.profile.hint");
+    add_choice("menu.profile", "menu.profile.hint", pf_nch, pf_txt, pf_get, pf_set);
+    add_action("menu.profile_save", "menu.profile_save.hint", act_profile_save);
+    menu_last_valtext(menu_cur, pf_entry_text);
+
+    /* ---------------------------------------------------------------- IMAGEN */
+    add_tab("tab.image", "tab.image.hint");
+    add_sep("sep.screen", 0);
+    add_bool("menu.fullscreen_f11", "menu.fullscreen_f11.hint", g_fs, s_fs);
     add_choice("menu.video_hz", "menu.video_hz.hint", hz_nch, hz_txt, hz_get, hz_set);
     menu_last_valhint(menu_cur, hz_hint);
-    add_bool("menu.world_x", "menu.world_x.hint", g_wxm, s_wxm);
-    add_choice("menu.start_level", "menu.start_level.hint", lv_nch, lv_txt, lv_get, lv_set);
-    add_bool("menu.start_weapon", "menu.start_weapon.hint", g_weap, s_weap);
-    add_bool("menu.rapid_fire", "menu.rapid_fire.hint", g_rfire, s_rfire);
-    add_bool("menu.cheat_lives", "menu.cheat_lives.hint", g_chl, s_chl);
-    add_bool("menu.cheat_energy", "menu.cheat_energy.hint", g_che, s_che);
-    add_bool("menu.cheat_money", "menu.cheat_money.hint", g_chm, s_chm);
-    add_choice("menu.state_slot", "menu.state_slot.hint", sl_nch, sl_txt, sl_get, sl_set);
-    add_action("menu.state_save", "menu.state_save.hint", act_state_save);
-    add_action("menu.state_load", "menu.state_load.hint", act_state_load);
-    add_tab("tab.soundtest", "tab.soundtest.hint");
-    add_choice("menu.test_set", "menu.test_set.hint", ts_nch, ts_txt, ts_get, ts_set);
-    add_slider("menu.test_effect", "menu.test_effect.hint", 0, 72, 1, "%.0f", g_tid, s_tid);
-    menu_last_activate(menu_cur, act_play_fx);
-    add_choice("menu.test_jingle", "menu.test_jingle.hint", tj_nch, tj_txt, tj_get, tj_set);
-    menu_last_activate(menu_cur, act_play_jingle);
-    add_action("menu.test_stop_effects", "menu.test_stop_effects.hint", act_stop_fx);
-    add_slider("menu.test_music_pos", "menu.test_music_pos.hint", 0, 39, 1, "%.0f", g_tpos, s_tpos);
-    add_action("menu.test_play_music", "menu.test_play_music.hint", act_play_music);
-    add_action("menu.test_stop_music", "menu.test_stop_music.hint", act_stop_music);
-    add_tab("tab.video", "tab.video.hint");
-    add_bool("menu.fullscreen_f11", "menu.fullscreen_f11.hint", g_fs, s_fs);
-    add_bool("menu.smooth_video", "menu.smooth_video.hint", g_svid, s_svid);
+    if (have_gl) {
+        add_choice("menu.aspect_ratio", "menu.aspect_ratio.hint", a_nch, a_txt, a_get, a_set);
+        menu_last_valhint(menu_cur, a_hint);
+    }
+    add_sep("sep.wide", 0);
     add_bool("menu.wide", "menu.wide.hint", g_wide, s_wide);
     menu_last_enabled(menu_cur, sub_enabled);
     add_slider("menu.zoom", "menu.zoom.hint", 1.0, 3.0, 0.25, "%.2f", g_zoom, s_zoom);
     menu_last_enabled(menu_cur, sub_enabled);
     add_bool("menu.force_raster", "menu.force_raster.hint", g_fraster, s_fraster);
+    if (have_gl) add_bool("menu.score_int_scale", "menu.score_int_scale.hint", ovi_get, ovi_set);
+    add_sep("sep.smooth", 0);
+    add_bool("menu.smooth_video", "menu.smooth_video.hint", g_svid, s_svid);
     add_bool("menu.smooth_vertical", "menu.smooth_vertical.hint", g_svv, s_svv);
     add_bool("menu.smooth_turn", "menu.smooth_turn.hint", g_stn, s_stn);
     add_bool("menu.fire_smooth", "menu.fire_smooth.hint", g_fire, s_fire);
-    add_bool("menu.gems_any", "menu.gems_any.hint", g_gems, s_gems);
-    add_bool("menu.shadows", "menu.shadows.hint", g_shad, s_shad);
-    add_slider("menu.shadow_x", "menu.shadow_x.hint", -16.0, 16.0, 1.0, "%.0f", g_shx, s_shx);
-    add_slider("menu.shadow_y", "menu.shadow_y.hint", -16.0, 16.0, 1.0, "%.0f", g_shy, s_shy);
-    add_slider("menu.shadow_alpha", "menu.shadow_alpha.hint", 0.0, 1.0, 0.05, "%.2f", g_sha, s_sha);
-    add_bool("menu.text_shadows", "menu.text_shadows.hint", g_tsh, s_tsh);
-    add_slider("menu.text_shadow_x", "menu.shadow_x.hint", -16.0, 16.0, 1.0, "%.0f", g_tsx, s_tsx);
-    add_slider("menu.text_shadow_y", "menu.shadow_y.hint", -16.0, 16.0, 1.0, "%.0f", g_tsy, s_tsy);
-    add_slider("menu.story_shadow_x", "menu.shadow_x.hint", -16.0, 16.0, 1.0, "%.0f", g_hsx, s_hsx);
-    add_slider("menu.story_shadow_y", "menu.shadow_y.hint", -16.0, 16.0, 1.0, "%.0f", g_hsy, s_hsy);
-    add_bool("menu.shots_orig", "menu.shots_orig.hint", g_sho, s_sho);
-    add_bool("menu.fixed_delay", "menu.fixed_delay.hint", g_fxd, s_fxd);
-    add_choice("menu.skin_tiles", "menu.skin_tiles.hint", sk_nch, sk_txt, sk_get, sk_set);
-    menu_last_enabled(menu_cur, sub_enabled);
-    add_choice("menu.skin_map", "menu.skin_map.hint", skm_nch, skm_txt, skm_get, skm_set);
-    menu_last_enabled(menu_cur, sub_enabled);
     add_choice("menu.smooth_scale", "menu.smooth_scale.hint", sub_nch, sub_txt, sub_get, sub_set);
     menu_last_enabled(menu_cur, sub_enabled);
     if (have_gl) {
+        add_sep("sep.colour", 0);
         add_choice("menu.palette_mode", "menu.palette_mode.hint", pm_nch, pm_txt, pm_get, pm_set);
         menu_last_valhint(menu_cur, pm_hint);
         add_choice("menu.fade_mode", "menu.fade_mode.hint", fm_nch, fm_txt, fm_get, fm_set);
         menu_last_valhint(menu_cur, fm_hint);
-        add_choice("menu.aspect_ratio", "menu.aspect_ratio.hint", a_nch, a_txt, a_get, a_set);
-        menu_last_valhint(menu_cur, a_hint);
-        add_bool("menu.crt_average", "menu.crt_average.hint", crt_get, crt_set);
         add_bool("menu.hero_gradient", "menu.hero_gradient.hint", hg_get, hg_set);
-        add_bool("menu.score_int_scale", "menu.score_int_scale.hint", ovi_get, ovi_set);
+    }
+    add_sep("sep.graphics", 0);
+    add_choice("menu.skin_tiles", "menu.skin_tiles.hint", sk_nch, sk_txt, sk_get, sk_set);
+    menu_last_enabled(menu_cur, sub_enabled);
+    add_choice("menu.skin_map", "menu.skin_map.hint", skm_nch, skm_txt, skm_get, skm_set);
+    menu_last_enabled(menu_cur, sub_enabled);
+    add_sep("sep.shadows", 0);
+    add_bool("menu.shadows", "menu.shadows.hint", g_shad, s_shad);
+    add_slider("menu.shadow_alpha", "menu.shadow_alpha.hint", 0.0, 1.0, 0.05, "%.2f", g_sha, s_sha);
+    add_bool("menu.text_shadows", "menu.text_shadows.hint", g_tsh, s_tsh);
+    if (dev_mode) {
+        add_slider("  menu.shadow_x", "menu.shadow_x.hint", -16.0, 16.0, 1.0, "%.0f", g_shx, s_shx);
+        add_slider("  menu.shadow_y", "menu.shadow_y.hint", -16.0, 16.0, 1.0, "%.0f", g_shy, s_shy);
+        add_slider("  menu.text_shadow_x", "menu.shadow_x.hint", -16.0, 16.0, 1.0, "%.0f", g_tsx, s_tsx);
+        add_slider("  menu.text_shadow_y", "menu.shadow_y.hint", -16.0, 16.0, 1.0, "%.0f", g_tsy, s_tsy);
+        add_slider("  menu.story_shadow_x", "menu.shadow_x.hint", -16.0, 16.0, 1.0, "%.0f", g_hsx, s_hsx);
+        add_slider("  menu.story_shadow_y", "menu.shadow_y.hint", -16.0, 16.0, 1.0, "%.0f", g_hsy, s_hsy);
+    }
+    if (have_gl) {
+        add_sep("sep.crt", 0);
         add_choice("menu.scaling_filter", "menu.scaling_filter.hint", f_nch, f_txt, f_get, f_set);
         menu_last_valhint(menu_cur, f_hint);
+        add_bool("menu.crt_average", "menu.crt_average.hint", crt_get, crt_set);
         add_choice("menu.shader_crt_effect", "menu.shader_crt_effect.hint", sh_count, sh_txt, sh_get, sh_set);
         menu_last_valhint(menu_cur, sh_hint);
         add_slider("  menu.scanlines", "menu.scanlines.hint", 0, 1, 0.05, NULL, g_scan, s_scan); last_enabled(sh_internal);
@@ -838,20 +921,120 @@ static void menu_build(int have_gl)
         add_slider("  menu.vignette", "menu.vignette.hint", 0, 1, 0.05, NULL, g_vig, s_vig); last_enabled(sh_internal);
         add_slider("  menu.glow", "menu.glow.hint", 0, 1, 0.05, NULL, g_bloom, s_bloom); last_enabled(sh_internal);
     }
+    if (dev_mode) {
+        add_sep("sep.dev", 0);
+        add_bool("menu.fixed_delay", "menu.fixed_delay.hint", g_fxd, s_fxd);
+    }
+
+    /* ---------------------------------------------------------------- SONIDO */
+    add_tab("tab.sound", "tab.sound.hint");
+    add_bool("menu.sound", "menu.sound.hint", g_snd, s_snd);
+    add_slider("menu.volume", "menu.volume.hint", 0.0, 1.0, 0.1, NULL, g_vol, s_vol);
+    add_choice("menu.sound_set", "menu.sound_set.hint", ss_nch2, ss_txt2, ss_get2, ss_set2);
+    menu_last_valhint(menu_cur, ss_hint2);
+    add_bool("menu.smooth_audio", "menu.smooth_audio.hint", g_smooth, s_smooth);
+    add_sep("sep.amiga", 0);
+    add_choice("menu.amiga_filter", "menu.amiga_filter.hint", af_nch, af_txt, af_get, af_set);
+    last_enabled(af_enabled);
+    add_bool("menu.amiga_16_channels", "menu.amiga_16_channels.hint", g_poly, s_poly);
+    last_enabled(poly_enabled);
+    add_sep("sep.music", 0);
+    add_bool("menu.bg_music", "menu.bg_music.hint", g_bgm, s_bgm);
+    add_slider("  menu.bg_music_volume", "menu.bg_music_volume.hint", 0, 1, 0.05, NULL, g_bgmv, s_bgmv); last_enabled(bgm_enabled);
+    add_action("  menu.bg_music_folder", "menu.bg_music_folder.hint", act_bgm_folder);
+    add_sep("sep.spatial", 0);
+    add_bool("menu.positional_audio", "menu.positional_audio.hint", g_posa, s_posa);
+    last_enabled(poly_enabled);
+    add_bool("menu.reverb", "menu.reverb.hint", g_rev, s_rev);
+    add_bool("  menu.reverb_shots", "menu.reverb_shots.hint", g_revs, s_revs);
+    last_enabled(revs_enabled);
+    add_slider("  menu.reverb_level", "menu.reverb_level.hint", 0, 2, 0.05, NULL, g_rv_level, s_rv_level); last_enabled(rev_on);
+    add_slider("  menu.reverb_music", "menu.reverb_music.hint", 0, 1, 0.05, NULL, g_rv_music, s_rv_music); last_enabled(revs_enabled);
+    if (dev_mode) {
+        add_sep("sep.dev", 0);
+        add_slider("  menu.pos_edge_volume", "menu.pos_edge_volume.hint", 0, 1, 0.05, NULL, g_pos_edge_vol, s_pos_edge_vol); last_enabled(posa_enabled);
+        add_slider("  menu.pos_edge_pan", "menu.pos_edge_pan.hint", 0, 1, 0.05, NULL, g_pos_edge_pan, s_pos_edge_pan); last_enabled(posa_enabled);
+        add_slider("  menu.pos_margin", "menu.pos_margin.hint", 0, 0.5, 0.05, NULL, g_pos_margin, s_pos_margin); last_enabled(posa_enabled);
+        add_slider("  menu.pos_far_volume", "menu.pos_far_volume.hint", 0, 1, 0.05, NULL, g_pos_far_vol, s_pos_far_vol); last_enabled(posa_enabled);
+        add_slider("  menu.pos_death_volume", "menu.pos_death_volume.hint", 0, 1, 0.05, NULL, g_pos_death, s_pos_death); last_enabled(posa_enabled);
+        add_slider("  menu.reverb_size", "menu.reverb_size.hint", 0, 1, 0.05, NULL, g_rv_size, s_rv_size); last_enabled(rev_on);
+        add_slider("  menu.reverb_damping", "menu.reverb_damping.hint", 0, 1, 0.05, NULL, g_rv_damp, s_rv_damp); last_enabled(rev_on);
+        add_slider("  menu.reverb_predelay", "menu.reverb_predelay.hint", 0, 150, 2, "%.0f ms", g_rv_pre, s_rv_pre); last_enabled(rev_on);
+        add_slider("  menu.reverb_early", "menu.reverb_early.hint", 0, 2, 0.1, NULL, g_rv_er, s_rv_er); last_enabled(rev_on);
+        add_slider("  menu.reverb_lowcut", "menu.reverb_lowcut.hint", 20, 1000, 20, "%.0f Hz", g_rv_lowcut, s_rv_lowcut); last_enabled(rev_on);
+        add_slider("  menu.reverb_highcut", "menu.reverb_highcut.hint", 1000, 18000, 500, "%.0f Hz", g_rv_highcut, s_rv_highcut); last_enabled(rev_on);
+        add_action("  menu.audio_fx_defaults", "menu.audio_fx_defaults.hint", act_afx_defaults);
+    }
+
+    /* ---------------------------------------------------------------- JUEGO */
+    add_tab("tab.game", "tab.game.hint");
+    add_sep("sep.gameplay", 0);
+    add_bool("menu.original_cpu", "menu.original_cpu.hint", g_cpuo, s_cpuo);
+    add_bool("menu.rapid_fire", "menu.rapid_fire.hint", g_rfire, s_rfire);
+    add_bool("menu.gems_any", "menu.gems_any.hint", g_gems, s_gems);
+    add_bool("menu.shots_orig", "menu.shots_orig.hint", g_sho, s_sho);
+    if (dev_mode) {
+        add_sep("sep.dev", 0);
+        add_bool("menu.copy_punishment", "menu.copy_punishment.hint", g_eorig, s_eorig);
+        add_bool("menu.world_x", "menu.world_x.hint", g_wxm, s_wxm);
+        add_choice("menu.start_level", "menu.start_level.hint", lv_nch, lv_txt, lv_get, lv_set);
+        add_bool("menu.start_weapon", "menu.start_weapon.hint", g_weap, s_weap);
+        add_bool("menu.cheat_lives", "menu.cheat_lives.hint", g_chl, s_chl);
+        add_bool("menu.cheat_energy", "menu.cheat_energy.hint", g_che, s_che);
+        add_bool("menu.cheat_money", "menu.cheat_money.hint", g_chm, s_chm);
+        add_choice("menu.state_slot", "menu.state_slot.hint", sl_nch, sl_txt, sl_get, sl_set);
+        add_action("menu.state_save", "menu.state_save.hint", act_state_save);
+        add_action("menu.state_load", "menu.state_load.hint", act_state_load);
+    }
+
+    /* ---------------------------------------------------------------- CONTROLES */
     add_tab("tab.controls", "tab.controls.hint");
     add_action("menu.keys_and_gamepad_buttons", "menu.keys_and_gamepad_buttons.hint", open_controls);
     add_image("@padmap");                                         /* la imagen del mando, dibujada con los controles actuales */
+
+    /* ---------------------------------------------------------------- SISTEMA */
     add_tab("tab.system", "tab.system.hint");
     add_choice("menu.language", "menu.language.hint", lg_nch, lg_txt, lg_get, lg_set);
     add_action("menu.restore_default_options", "menu.restore_default_options.hint", act_restore);
+    add_bool("menu.dev_mode", "menu.dev_mode.hint", g_dev, s_dev);
     add_sep("sep.credits", 0);
     add_sep("Claude Sonnet 5.5 & VooD", 1);
     add_sep("", 0);
     add_action("menu.continue", "menu.continue.hint", act_close);
     add_action("menu.to_title", "menu.to_title.hint", act_to_title);
     add_action("menu.quit", "menu.quit.hint", act_quit);
+
+    /* ---------------------------------------------------------------- PRUEBAS (solo modo desarrollo) */
+    if (dev_mode) {
+        add_tab("tab.soundtest", "tab.soundtest.hint");
+        add_choice("menu.test_set", "menu.test_set.hint", ts_nch, ts_txt, ts_get, ts_set);
+        add_slider("menu.test_effect", "menu.test_effect.hint", 0, 72, 1, "%.0f", g_tid, s_tid);
+        menu_last_activate(menu_cur, act_play_fx);
+        add_choice("menu.test_jingle", "menu.test_jingle.hint", tj_nch, tj_txt, tj_get, tj_set);
+        menu_last_activate(menu_cur, act_play_jingle);
+        add_action("menu.test_stop_effects", "menu.test_stop_effects.hint", act_stop_fx);
+        add_slider("menu.test_music_pos", "menu.test_music_pos.hint", 0, 39, 1, "%.0f", g_tpos, s_tpos);
+        add_action("menu.test_play_music", "menu.test_play_music.hint", act_play_music);
+        add_action("menu.test_stop_music", "menu.test_stop_music.hint", act_stop_music);
+    }
+}
+
+static void menu_build(int have_gl)
+{
+    menu_have_gl = have_gl;
+    menu_cur = menu_options = menu_new("title.options");
+    fill_options(have_gl);
     build_controls_menu();
     menu_cur = menu_options;
+}
+/* Reconstruye el menu (al cambiar el modo desarrollo): el mismo objeto, vaciado y vuelto a llenar, con el cursor en la fila indicada */
+static void menu_rebuild(void)
+{
+    menu_reset(menu_options);
+    menu_cur = menu_options;
+    fill_options(menu_have_gl);
+    if (rb_tab && rb_item) menu_focus(menu_options, rb_tab, rb_item);
+    menu_drawn_sig[0] = 0;
 }
 
 /* ================================================================================================ abrir y cerrar el menu */
@@ -868,7 +1051,7 @@ static void open_menu(void)
 }
 static void close_menu(void)
 {
-    rebind_kind = 0;
+    rebind_kind = 0; profile_entry = 0;
     if (test_music) { amiga_music_stop(); test_music = 0; }
     amiga_test_active = 0; atari_test_frames = 0;
     menu_hide(menu_controls);
@@ -908,6 +1091,11 @@ static int menu_prev_dirs[2];
 static void key_in_menu(const VEvent *ev)
 {
     int vk = ev->vk, down = ev->down;
+    if (profile_entry) {                                          /* escribiendo el nombre de un perfil */
+        key_held[vk & 511] = (uint8_t)down;
+        if (down) pf_entry_key(vk);
+        return;
+    }
     if (rebind_kind && (down || ev->rep)) {                       /* redefinir una tecla o un boton */
         if (!ev->rep) {
             key_held[vk & 511] = 1;
@@ -1734,7 +1922,8 @@ static void draw_menu_overlay(int menu_open)
     int rx, ry, rw, rh;
     video_rect(&rx, &ry, &rw, &rh);
     if (menu_open) {
-        char sig[600];
+        char sig[1600];
+        if (menu_rebuild_pending) { menu_rebuild_pending = 0; if (menu_cur == menu_options) menu_rebuild(); }
         menu_signature(menu_cur, rw, rh, sig, sizeof sig);
         if (strcmp(sig, menu_drawn_sig)) {
             snprintf(menu_drawn_sig, sizeof menu_drawn_sig, "%s", sig);

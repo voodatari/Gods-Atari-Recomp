@@ -7,12 +7,13 @@
 
 /* type: 0 num, 1 bool, 2 string, 3 null */
 typedef struct {
-    char key[48];
+    char key[96];
     int type;
     double num;
     char str[200];
 } Ent;
-static Ent ents[96];
+#define MAXENTS 1024               /* las opciones (unas 90) y los perfiles grabados (unas 55 por perfil) */
+static Ent ents[MAXENTS];
 static int nents = 0;
 
 /* Skips white space. */
@@ -75,14 +76,14 @@ static const char *parse_obj(const char *p, const char *prefix) {
         char full[96];
         snprintf(full, sizeof full, "%s%s", prefix, key);
         if (*p == '{') {
-            char np[96];
+            char np[100];
             snprintf(np, sizeof np, "%s.", full);
             p = parse_obj(p, np);
             if (!p)
                 return NULL;
             continue;
         }
-        Ent *e = nents < 96 ? &ents[nents++] : NULL;
+        Ent *e = nents < MAXENTS ? &ents[nents++] : NULL;
         if (!e)
             return NULL;
         memset(e, 0, sizeof *e);
@@ -156,7 +157,7 @@ const char *cfg_str(const char *key, const char *def) {
 /* Sets a number option. */
 void cfg_set_num(const char *key, double v) {
     Ent *e = find(key);
-    if (!e && nents < 96) {
+    if (!e && nents < MAXENTS) {
         e = &ents[nents++];
         memset(e, 0, sizeof *e);
         snprintf(e->key, sizeof e->key, "%s", key);
@@ -176,7 +177,7 @@ void cfg_set_bool(const char *key, int v) {
 /* Sets a text option. */
 void cfg_set_str(const char *key, const char *v) {
     Ent *e = find(key);
-    if (!e && nents < 96) {
+    if (!e && nents < MAXENTS) {
         e = &ents[nents++];
         memset(e, 0, sizeof *e);
         snprintf(e->key, sizeof e->key, "%s", key);
@@ -189,6 +190,47 @@ void cfg_set_str(const char *key, const char *v) {
 /* Forgets every option. */
 void cfg_clear(void) {
     nents = 0;
+}
+/* Forgets every option except the ones whose key starts with keep (the saved profiles survive "restore defaults"). */
+void cfg_clear_keep(const char *keep) {
+    int k = 0;
+    size_t n = strlen(keep);
+    for (int i = 0; i < nents; i++)
+        if (!strncmp(ents[i].key, keep, n))
+            ents[k++] = ents[i];
+    nents = k;
+}
+/* Forgets every option whose key starts with prefix. */
+void cfg_remove_prefix(const char *prefix) {
+    int k = 0;
+    size_t n = strlen(prefix);
+    for (int i = 0; i < nents; i++)
+        if (strncmp(ents[i].key, prefix, n))
+            ents[k++] = ents[i];
+    nents = k;
+}
+/* The distinct names that follow prefix in the keys ("profiles." -> "Extra", "Original Atari"...), in the order they
+ * first appear. Returns how many (at most max; each name at most 40 characters). */
+int cfg_group_names(const char *prefix, char (*out)[48], int max) {
+    int n = 0;
+    size_t pl = strlen(prefix);
+    for (int i = 0; i < nents && n < max; i++) {
+        if (strncmp(ents[i].key, prefix, pl))
+            continue;
+        const char *r = ents[i].key + pl;
+        const char *dot = strchr(r, '.');
+        if (!dot || dot == r || dot - r > 40)
+            continue;
+        char nm[48];
+        snprintf(nm, sizeof nm, "%.*s", (int)(dot - r), r);
+        int dup = 0;
+        for (int j = 0; j < n; j++)
+            if (!strcmp(out[j], nm))
+                dup = 1;
+        if (!dup)
+            snprintf(out[n++], 48, "%s", nm);
+    }
+    return n;
 }
 /* Forgets one option. */
 void cfg_remove(const char *key) {
@@ -209,6 +251,49 @@ static void put_str(FILE *f, const char *s) {
     }
     fputc('"', f);
 }
+/* Writes the entries whose key starts with prefix as the members of one JSON object: first the leaves (the keys with no more
+ * dots after the prefix), then each sub-object ("params", "profiles", "profiles.Extra"...) in the order it first appears. */
+static void put_obj(FILE *f, const char *prefix, int depth) {
+    size_t pl = strlen(prefix);
+    int first = 1;
+    char pad[16];
+    snprintf(pad, sizeof pad, "%*s", depth, "");
+    for (int i = 0; i < nents; i++) {
+        Ent *e = &ents[i];
+        if (strncmp(e->key, prefix, pl) || strchr(e->key + pl, '.'))
+            continue;
+        fprintf(f, "%s%s \"%s\": ", first ? "" : ",\n", pad, e->key + pl);
+        first = 0;
+        if (e->type == 1)
+            fputs(e->num != 0 ? "true" : "false", f);
+        else if (e->type == 2)
+            put_str(f, e->str);
+        else if (e->type == 3)
+            fputs("null", f);
+        else
+            fprintf(f, "%g", e->num);
+    }
+    for (int i = 0; i < nents; i++) {
+        if (strncmp(ents[i].key, prefix, pl))
+            continue;
+        const char *r = ents[i].key + pl;
+        const char *dot = strchr(r, '.');
+        if (!dot)
+            continue;
+        int seen = 0;
+        for (int j = 0; j < i; j++)
+            if (!strncmp(ents[j].key, ents[i].key, pl + (size_t)(dot - r) + 1))
+                seen = 1;
+        if (seen)
+            continue;
+        char sub[200];
+        snprintf(sub, sizeof sub, "%.*s", (int)(pl + (size_t)(dot - r) + 1), ents[i].key);
+        fprintf(f, "%s%s \"%.*s\": {\n", first ? "" : ",\n", pad, (int)(dot - r), r);
+        first = 0;
+        put_obj(f, sub, depth + 1);
+        fprintf(f, "\n%s }", pad);
+    }
+}
 /* Writes the table as JSON (written to a temporary file first and then moved over the old one, so a crash cannot
  * leave half a file). */
 int cfg_save(const char *path) {
@@ -218,43 +303,7 @@ int cfg_save(const char *path) {
     if (!f)
         return 0;
     fprintf(f, "{\n");
-    int first = 1;
-    /* first the flat keys, then "params" */
-    for (int pass = 0; pass < 2; pass++) {
-        if (pass == 1) {
-            int any = 0;
-            for (int i = 0; i < nents; i++)
-                if (!strncmp(ents[i].key, "params.", 7))
-                    any = 1;
-            if (!any)
-                break;
-            fprintf(f, "%s \"params\": {\n", first ? "" : ",\n");
-            first = 0;
-            int fp = 1;
-            for (int i = 0; i < nents; i++)
-                if (!strncmp(ents[i].key, "params.", 7)) {
-                    fprintf(f, "%s  \"%s\": %g", fp ? "" : ",\n", ents[i].key + 7, ents[i].num);
-                    fp = 0;
-                }
-            fprintf(f, "\n }");
-            continue;
-        }
-        for (int i = 0; i < nents; i++) {
-            Ent *e = &ents[i];
-            if (!strncmp(e->key, "params.", 7))
-                continue;
-            fprintf(f, "%s \"%s\": ", first ? "" : ",\n", e->key);
-            first = 0;
-            if (e->type == 1)
-                fputs(e->num != 0 ? "true" : "false", f);
-            else if (e->type == 2)
-                put_str(f, e->str);
-            else if (e->type == 3)
-                fputs("null", f);
-            else
-                fprintf(f, "%g", e->num);
-        }
-    }
+    put_obj(f, "", 0);
     fprintf(f, "\n}\n");
     fclose(f);
 #ifdef _WIN32

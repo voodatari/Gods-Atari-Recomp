@@ -534,4 +534,32 @@
   <string id="menu.score_int_scale">Integer-scaled score screens</string>
   <string id="menu.score_int_scale.hint">Wide area: the score text (end of level and world) and the password text are enlarged by a whole factor (the next one down if the zoom is not whole) and aligned with the level pixels: all their pixels the same size. OFF: at the zoom size.</string>
   <string id="menu.crt_average.hint">ON: the CRT filters start from the image averaged down to 320x200, so scanlines, mask and blur look exactly as with 1x precision while the motion keeps its sub-pixel smoothness (the fractions of a pixel become soft edges). OFF: the filters work on the high-precision image: sharper pixels, thinner scanlines.</string>
+  <!-- Profiles, development mode and reorganised menu -->
+  <string id="tab.profile">PROFILE</string>
+  <string id="tab.profile.hint">PROFILE: choose a saved set of options (picture, sound, enhancements) or save the current ones under a name. Left / Right change tab, Down goes into it.</string>
+  <string id="tab.image">IMAGE</string>
+  <string id="tab.image.hint">IMAGE: screen, wide view, smoothing, colour, graphics, shadows, scaling filter and CRT effect. Left / Right change tab, Down goes into it.</string>
+  <string id="menu.profile">Profile</string>
+  <string id="menu.profile.hint">Applies a saved profile: all its options at once (Atari or Amiga base, picture, sound and enhancements). "Custom" means the current options match no saved profile. A profile does NOT include: language, controls, volume, full screen, video mode (50 / 60 Hz), CRT effect and scaling filter, music folder, cheats or development options.</string>
+  <string id="val.profile_custom">Custom</string>
+  <string id="menu.profile_save">Save profile...</string>
+  <string id="menu.profile_save.hint">Saves the current options as a profile in options.json. Press Enter / fire, type a name (letters, digits, space, - and _; up to 24 characters), then Enter to save or Esc to cancel. A profile with the same name is replaced.</string>
+  <string id="msg.profile_name">Type the profile name. Enter saves, Esc cancels.</string>
+  <string id="msg.profile_saved">Profile %s saved in options.json</string>
+  <string id="msg.profile_applied">Profile %s applied</string>
+  <string id="msg.profile_empty">Type a name first</string>
+  <string id="menu.dev_mode">Development mode</string>
+  <string id="menu.dev_mode.hint">Shows the development options (cheats, start level, save states, sound test, shadow offsets, fine audio adjustments...) in their own tabs. Meant for testing: leave it OFF to play.</string>
+  <string id="sep.dev">DEVELOPMENT</string>
+  <string id="sep.screen">SCREEN</string>
+  <string id="sep.wide">WIDE VIEW</string>
+  <string id="sep.smooth">SMOOTHING</string>
+  <string id="sep.colour">COLOUR</string>
+  <string id="sep.graphics">GRAPHICS</string>
+  <string id="sep.shadows">SHADOWS</string>
+  <string id="sep.crt">FILTER AND CRT</string>
+  <string id="sep.amiga">AMIGA</string>
+  <string id="sep.music">MUSIC</string>
+  <string id="sep.spatial">SPATIAL AUDIO AND REVERB</string>
+  <string id="sep.gameplay">GAMEPLAY</string>
 </language>
