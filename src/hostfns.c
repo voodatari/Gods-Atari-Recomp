@@ -337,7 +337,9 @@ int host_pass_screen;
 /* Pantallas de texto entre niveles (puntuacion / mensaje a pantalla completa y codigo de nivel): no se graba ni se carga (do_save / do_load, host/gods_host.c). text_on: desde la espera previa al jingle de una pantalla
  * con texto ($13540, host_snd_wait_begin) hasta el siguiente paso de nivel, la tienda o el titulo. */
 static int text_on;
-void host_title_enter(void) { text_on = 0; }
+static int at_title; int host_at_title(void) { return at_title; }          /* en el titulo (tambien al volver de una partida) hasta el siguiente paso de nivel */
+void machine_raster_forget(void);
+void host_title_enter(void) { text_on = 0; at_title = 1; machine_raster_forget(); }
 int host_text_screen(void) { return host_pass_screen || (text_on && !rd16(0x508)); }
 void host_pass_begin(void) { extern uint64_t scene_pass_frame; scene_pass_frame = frame_count; host_pass_screen = 1; if (getenv("GODS_PASSLOG")) fprintf(stderr, "[f%llu] pantalla del codigo de nivel%c", (unsigned long long)frame_count, 10); }
 void host_pass_end(void) { if (host_pass_screen && getenv("GODS_PASSLOG")) fprintf(stderr, "[f%llu] fin de la pantalla del codigo de nivel%c", (unsigned long long)frame_count, 10); host_pass_screen = 0; }
@@ -1471,7 +1473,7 @@ uint32_t host_loop_tick(void)
           if (getenv("GODS_LACTTAB")) { fprintf(stderr, "[LT f%llu]", (unsigned long long)frame_count); for (int i = 0; i < 200; i++) fprintf(stderr, " %d,%d,%d", (int16_t)rd16(0x1AF62U + (uint32_t)i * 8), (int16_t)rd16(0x1AF62U + (uint32_t)i * 8 + 2), (int16_t)rd16(0x1AF62U + (uint32_t)i * 8 + 4)); fprintf(stderr, "%c", 10); } }
         { const char *eo = getenv("GODS_LACTOBJ"); if (eo) { uint32_t a = 0x1AF62U + (uint32_t)atoi(eo) * 8; fprintf(stderr, "[LO f%llu] obj x=%d y=%d tipo=%d marca=%d vis=%d,%d%c", (unsigned long long)frame_count, (int16_t)rd16(a), (int16_t)rd16(a + 2), (int16_t)rd16(a + 4), (int16_t)rd16(a + 6), (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), 10); } } } }
     { static int phx = -99999, phy; int hx = (int16_t)rd16(0x35E), hy = (int16_t)rd16(0x360); if (phx != -99999 && (abs(hx - phx) > 64 || abs(hy - phy) > 64)) host_hero_jump_frame = frame_count; phx = hx; phy = hy; }          /* teletransporte, puerta, reaparicion: el heroe salta de sitio (host_blk_ff) */
-    text_on = 0; last_loop_frame = frame_count; scene_loop_tick(); return shop_tick();
+    text_on = 0; at_title = 0; last_loop_frame = frame_count; scene_loop_tick(); return shop_tick();
 }
 /* marcas de orden en el registro de sprites (rutinas del marcador y del fondo) */
 void scene_mark(uint32_t addr);

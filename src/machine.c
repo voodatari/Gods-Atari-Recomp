@@ -300,7 +300,9 @@ static uint16_t st_pal[SCR_H][16]; static int st_ok, st_world; static unsigned s
 int host_offlevel(void);
 static int shop_rast0(void) { static int v = -1; if (v < 0) v = getenv("GODS_SHOPRAST0") != NULL; return v; }
 static int st_key(void) { return rd16(0x508) ? 100 + (int)rd16(0x352) : (int)rd16(0x352) * 2 + (rd16(0x3E4) ? 1 : 0); }          /* paleta estable propia de cada nivel y parte y de la tienda (su cielo es otro raster) */
-static int st_lvl(void) { return !host_offlevel() && (!rd16(0x508) || !shop_rast0()); }          /* en un nivel o en la tienda (GODS_SHOPRAST0=1: la tienda no, como antes: su cielo se fundia a escalones y daba un destello al final del fundido de salida) */          /* en un nivel (no menu ni tienda) */
+int host_at_title(void);
+void machine_raster_forget(void) { st_ok = 0; st_mask = 0; }          /* al entrar en el titulo: el raster del nivel que se deja no es suyo (un color del casco salia azul, el de las ventanas, hasta acabar el fundido) */
+static int st_lvl(void) { return !host_offlevel() && !host_at_title() && (!rd16(0x508) || !shop_rast0()); }          /* en un nivel o en la tienda (GODS_SHOPRAST0=1: la tienda no, como antes: su cielo se fundia a escalones y daba un destello al final del fundido de salida) */          /* en un nivel (no menu ni tienda) */
 static int st_same(void) { return st_ok && st_lvl() && st_world == st_key(); }          /* solo en el nivel: en la tienda el cielo es otro raster (salia verde y amarillo, el del nivel, durante su fundido de entrada) */          /* ultima paleta por linea estable (sin fundido y no negra): el raster de colores de verdad, para fundirlo como el resto */
 static void fade_update(void)                                                 /* una vez por fotograma emulado, con la paleta de la linea 100 */
 {
