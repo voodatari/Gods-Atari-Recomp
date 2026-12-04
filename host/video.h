@@ -54,6 +54,7 @@ int video_screenshot(const char *path);
 const char *video_take_error(void);
 int video_refresh_hz(void);
 void *video_hwnd(void);
+void video_rect_for(int lw, int lh, int *w, int *h);          /* el area de una imagen de ese tamano logico */
 void *video_gl_proc(const char *name);                 /* direccion de una funcion de OpenGL (wgl / SDL) */
 int video_key_down(int vk);                            /* esta pulsada la tecla (codigos VK_) */
 int video_caps_lock(void);                             /* bloqueo de mayusculas puesto */

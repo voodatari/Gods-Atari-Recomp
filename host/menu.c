@@ -106,8 +106,8 @@ typedef struct {
     uint8_t *rgba;
     int w, h, tried;
     unsigned sig;
-    uint8_t *fit; /* the picture resized to fw x fh over the panel colour (see blit_image) */
-    int fw, fh;
+    uint8_t *fit[2]; /* the picture resized to fw x fh over the panel colour (see blit_image): two sizes are kept, the */
+    int fw[2], fh[2], fnext; /* menu is not as wide over a 4:3 screen as over the widened level */
 } ImgCache;
 static ImgCache image_cache[4];
 /* Keep the English and translated controller illustrations warm across language changes. */
@@ -133,7 +133,8 @@ static ImgCache *get_image(const char *path) {
         if (slot < 0) {
             slot = (int)(padmap_cache_next++ % PADMAP_CACHE_SIZE);
             free(padmap_cache[slot].rgba);
-            free(padmap_cache[slot].fit);
+            free(padmap_cache[slot].fit[0]);
+            free(padmap_cache[slot].fit[1]);
             memset(&padmap_cache[slot], 0, sizeof padmap_cache[slot]);
         }
         ImgCache *pm = &padmap_cache[slot];
@@ -180,15 +181,21 @@ static void blit_image(Ui2d *u, const char *path, int x0, int y0, int bw, int bh
     int dw = (int)(c->w * sc), dh = (int)(c->h * sc);
     if (dw < 1 || dh < 1)
         return;
-    if (!c->fit || c->fw != dw || c->fh != dh) {
-        free(c->fit);
-        c->fit = (uint8_t *)malloc((size_t)dw * dh * 4);
-        if (!c->fit) {
-            c->fw = c->fh = 0;
+    int k = -1;
+    for (int i = 0; i < 2; i++)
+        if (c->fit[i] && c->fw[i] == dw && c->fh[i] == dh)
+            k = i;
+    if (k < 0) {
+        k = c->fnext;
+        c->fnext ^= 1;
+        free(c->fit[k]);
+        c->fit[k] = (uint8_t *)malloc((size_t)dw * dh * 4);
+        if (!c->fit[k]) {
+            c->fw[k] = c->fh[k] = 0;
             return;
         }
-        c->fw = dw;
-        c->fh = dh;
+        c->fw[k] = dw;
+        c->fh[k] = dh;
         for (int y = 0; y < dh; y++) {
             double sy0 = y / sc, sy1 = (y + 1) / sc;
             int iy0 = (int)sy0, iy1 = (int)ceil(sy1);
@@ -211,7 +218,7 @@ static void blit_image(Ui2d *u, const char *path, int x0, int y0, int bw, int bh
                         a += al;
                         wsum += 1;
                     }
-                uint8_t *d = c->fit + ((size_t)y * dw + x) * 4;
+                uint8_t *d = c->fit[k] + ((size_t)y * dw + x) * 4;
                 if (wsum <= 0 || a <= 0) {
                     d[0] = 10;
                     d[1] = 12;
@@ -241,7 +248,7 @@ static void blit_image(Ui2d *u, const char *path, int x0, int y0, int bw, int bh
         int yy = oy + y;
         if (yy < 0 || yy >= h)
             continue;
-        memcpy(px + ((size_t)yy * w + ox) * 4, c->fit + (size_t)y * dw * 4, (size_t)dw * 4);
+        memcpy(px + ((size_t)yy * w + ox) * 4, c->fit[k] + (size_t)y * dw * 4, (size_t)dw * 4);
     }
 }
 /* ---- moving through the menu ---- */
@@ -568,9 +575,16 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
         return NULL;
     /* the dimmed background and the panel are reused while the canvas and the panel geometry stay the same */
     {
-        static uint8_t *base = NULL;
-        static int bw = 0, bh = 0, bpy = 0, bph = 0;
-        if (!base || bw != W || bh != H || bpy != py || bph != ph) {
+        static struct {
+            uint8_t *px;
+            int w, h, py, ph;
+        } base[2];
+        static int next = 0;
+        int k = -1;
+        for (int i = 0; i < 2; i++)
+            if (base[i].px && base[i].w == W && base[i].h == H && base[i].py == py && base[i].ph == ph)
+                k = i;
+        if (k < 0) {
             Ui2d *b = ui2d_new(W, H);
             if (!b) {
                 ui2d_free(u);
@@ -579,12 +593,14 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
             ui2d_rect_fill(b, 0, 0, W, H, 0, 120); /* the game shows through, dimmed */
             ui2d_rrect_fill_alpha(b, px, py, pw, ph, 12, 0x0a0c18, 238);
             ui2d_rrect(b, px, py, pw, ph, 12, UI2D_NONE, 0xe6be46, 2);
-            free(base);
-            base = ui2d_take(b, &bw, &bh);
-            bpy = py;
-            bph = ph;
+            k = next;
+            next ^= 1;
+            free(base[k].px);
+            base[k].px = ui2d_take(b, &base[k].w, &base[k].h);
+            base[k].py = py;
+            base[k].ph = ph;
         }
-        memcpy(ui2d_px(u, NULL, NULL), base, (size_t)W * H * 4);
+        memcpy(ui2d_px(u, NULL, NULL), base[k].px, (size_t)W * H * 4);
     }
     {
         int tw = text_w(fb, tr(m->title));
@@ -720,4 +736,43 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
         text_at(u, ff, px + (pw - text_w(ff, ft)) / 2, py + ph - fhh - 30, ft, 0x828caa);
     }
     return ui2d_take(u, &W, &H);
+}
+
+/* Pre-renders the controls tab in every language for a menu of w x h (as in the Dogs of War port): the panel background,
+ * the letters and the controller picture are ready before the first visit. The menu is left as it was. */
+void menu_warmup(Menu *m, int w, int h) {
+    if (!m || !m->ntabs)
+        return;
+    int controls_tab = -1;
+    for (int i = 0, t = 0; i < m->n; i++)
+        if (m->it[i].kind == MK_TAB) {
+            if (!strcmp(m->it[i].label, "tab.controls")) {
+                controls_tab = t;
+                break;
+            }
+            t++;
+        }
+    if (controls_tab < 0)
+        return;
+    int old_tab = m->tab, old_cur = m->cur, old_top = m->top, old_focus = m->tabfocus;
+    int old_language = lang_index();
+    int languages = lang_count() < PADMAP_CACHE_SIZE ? lang_count() : PADMAP_CACHE_SIZE;
+    for (int pass = 0; pass <= languages; pass++) { /* the current language last, so its pictures are the newest */
+        int language = pass < languages ? pass : old_language;
+        if (pass < languages && language == old_language)
+            continue;
+        if (language >= 0 && language < lang_count())
+            lang_set(lang_code(language));
+        m->tab = controls_tab;
+        m->tabfocus = 0;
+        int lo, end;
+        tab_range(m, &lo, &end);
+        m->top = lo;
+        m->cur = first_sel(m);
+        free(menu_draw(m, w, h));
+    }
+    m->tab = old_tab;
+    m->cur = old_cur;
+    m->top = old_top;
+    m->tabfocus = old_focus;
 }

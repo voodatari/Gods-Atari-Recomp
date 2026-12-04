@@ -2035,6 +2035,15 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
         }
         if (smooth_video) { memset(scaled_buf, 0, sizeof scaled_buf); upload_argb(scaled_buf, smooth_S); }          /* imagen suave a 1x (titulo, tienda): la textura y el bufer ya reservados y tocados */
         if (!getenv("GODS_NOPRELOAD")) { extern int amiga_available(void); extern const uint8_t *bg_owner_mask(int, int); amiga_available(); amsnd_init(); skin_scan(); bg_owner_mask(1, 0); }          /* sonido de Amiga, lista de pieles y mascara de duenos de tiles: ficheros y desempaquetados que si no se harian al primer nivel */
+        if (!getenv("GODS_NOPRELOAD")) {          /* menu predibujado (como en Dogs of War): sobre la pantalla 4:3 y, con el area ampliada, sobre el nivel */
+            int rw, rh, ww, wh;
+            video_rect_for(320, 192, &rw, &rh);
+            menu_warmup(menu_options, rw, rh);
+            if (opt_wide && smooth_video && !video_is_software()) {
+                video_rect_for((int)lrint(427.0 * opt_zoom), (int)lrint(200.0 * opt_zoom) - 8, &ww, &wh);
+                if (ww != rw || wh != rh) menu_warmup(menu_options, ww, wh);
+            }
+        }
         if (getenv("GODS_HITCH")) fprintf(stderr, "PRECARGA: %.1f ms%c", (now_s() - tw0) * 1000, 10);
     }
     double t_prev = now_s(), acc = 0, t0 = t_prev, last_title = t_prev;

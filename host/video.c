@@ -1066,6 +1066,14 @@ void video_rect(int *x, int *y, int *w, int *h) {
     *y = (wh - h2) / 2;
 }
 
+/* El rectangulo que ocuparia una imagen de tamano logico lw x lh (para preparar el menu antes de que aparezca). */
+void video_rect_for(int lw, int lh, int *w, int *h) {
+    int sw = vid_lw, sh = vid_lh, x, y;
+    vid_lw = lw; vid_lh = lh;
+    video_rect(&x, &y, w, h);
+    vid_lw = sw; vid_lh = sh;
+}
+
 #ifdef VIDEO_WIN
 /* Raton: posicion en el area cliente y boton izquierdo; devuelve 0 si la ventana no esta activa o el puntero queda fuera. */
 int video_mouse(int *x, int *y, int *left) {

@@ -63,4 +63,6 @@ void menu_status(Menu *m, const char *text);
 /* string that changes when the menu must be repainted */
 int menu_signature(Menu *m, int w, int h, char *out, size_t n);
 uint8_t *menu_draw(Menu *m, int w, int h); /* RGBA (malloc) w*h */
+/* draws the controls tab in advance for a menu of w x h, so that opening the menu does not stall */
+void menu_warmup(Menu *m, int w, int h);
 #endif
