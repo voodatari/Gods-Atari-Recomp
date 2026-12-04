@@ -104,11 +104,12 @@ static void cancel_step(void)
 #define SC_RECTS 1024
 static struct { int16_t x, y; uint16_t w, h; } sc_r[SC_RECTS]; static int sc_n;          /* rectangulos de las primitivas de dibujo de la pantalla de puntuacion / del codigo de nivel */
 static struct { int16_t x, y; uint16_t w, h; } sc_hist[1024]; static int sc_hn;          /* ultimo dibujo en cada posicion: al redibujar un digito en el mismo sitio se borra el anterior de la capa */
-static uint8_t icon_snap[2][72][24]; static int icon_snap_ok;          /* los cuadros de los tres iconos (x 48-71, y 60-131) en las dos paginas del juego al empezar la puntuacion */
+static uint8_t icon_snap[2][73][24]; static int icon_snap_ok;          /* los cuadros de los tres iconos (x 48-71, y 59-131) en las dos paginas del juego al empezar la puntuacion */
+static const int icon_top[3] = { 59, 84, 108 };          /* fila de arriba de cada cuadro (24 filas): entre el primero y el segundo queda la 83, que es fondo del juego (con 60..83 para el primero se pegaba sobre el mapa ampliado como una raya del color del cielo) */
 void scene_score_begin(void)                                                    /* hostfns.c: $3AE acaba de pasar a 1 (aun no se ha dibujado nada de la puntuacion) */
 {
     for (int p = 0; p < 2; p++) { uint32_t base = rd32(0x110A + 4u * (uint32_t)p) & 0xFFFFFF; if (base + 200 * 160 > RAMSZ) { icon_snap_ok = 0; return; }
-        for (int y = 0; y < 72; y++) for (int x = 0; x < 24; x++) { int px = 48 + x, g = px >> 4, b = 15 - (px & 15); const uint8_t *w = ram + base + (size_t)(60 + y) * 160 + (size_t)g * 8; int c = 0; for (int pl = 0; pl < 4; pl++) c |= (((w[2 * pl] << 8 | w[2 * pl + 1]) >> b) & 1) << pl; icon_snap[p][y][x] = (uint8_t)c; } }
+        for (int y = 0; y < 73; y++) for (int x = 0; x < 24; x++) { int px = 48 + x, g = px >> 4, b = 15 - (px & 15); const uint8_t *w = ram + base + (size_t)(59 + y) * 160 + (size_t)g * 8; int c = 0; for (int pl = 0; pl < 4; pl++) c |= (((w[2 * pl] << 8 | w[2 * pl + 1]) >> b) & 1) << pl; icon_snap[p][y][x] = (uint8_t)c; } }
     icon_snap_ok = 1;
 }
 /* Capa de texto: las primitivas de dibujo de la pantalla de puntuacion y de la del codigo de nivel se pintan TAMBIEN aqui, a 1x y con fondo transparente (0xFF), ademas de en la pagina del juego.
@@ -1005,11 +1006,25 @@ const uint8_t *machine_line_indices(int y);
 #define PR 8
 static struct { double t; uint16_t pal[SC_H][16]; } palring[PR]; static int pr_n;
 static int tick_bg(const uint8_t *row) { int cnt[16] = { 0 }, bg = 0; for (int x = 0; x < SC_W; x++) cnt[row[x] & 15]++; for (int v = 1; v < 16; v++) if (cnt[v] > cnt[bg]) bg = v; return bg; }          /* fondo de la barra en esa linea: el valor mas frecuente */
+/* barra del rotulo sin texto: cada linea de un solo color */
+static int tick_flat(const uint8_t *px) { for (int y = 0; y < 8; y++) for (int x = 1; x < SC_W; x++) if (px[y * SC_W + x] != px[y * SC_W]) return 0; return 1; }
+/* al terminar de imprimir un mensaje de mas de 40 caracteres ($172D0) la pagina que se ensena lleva un VBL la barra vacia: el rotulo parpadeaba y daba un salto (el suavizado media mal el desplazamiento y en la vista ancha
+ * se pegaba el hueco en el centro). Si el anterior se estaba desplazando y, desplazado, aun tendria texto, ese fotograma se rehace con el (un solo fotograma seguido: un borrado de verdad sale uno despues; GODS_TICKBLINK=1: como antes) */
+static void tick_unblink(uint8_t *px, const TickRow *p)
+{
+    static int held;
+    if (held || !p || !p->shift || !rd16(0x472) || !tick_flat(px) || getenv("GODS_TICKBLINK")) { held = 0; return; }
+    static uint8_t w[8 * SC_W]; int s = p->shift;
+    for (int y = 0; y < 8; y++) for (int x = 0; x < SC_W; x++) w[y * SC_W + x] = x + s >= 0 && x + s < SC_W ? p->px[y * SC_W + x + s] : px[y * SC_W + x];
+    if (tick_flat(w)) return;
+    memcpy(px, w, sizeof w); held = 1;
+}
 void scene_ticker_push(double t)
 {
     { int k = pr_n % PR; palring[k].t = t; machine_get_line_pal(palring[k].pal); pr_n++; }
     TickRow n; n.t = t; n.shift = 0; long best_sad = 0; (void)best_sad;
     for (int y = 0; y < 8; y++) memcpy(n.px + y * SC_W, machine_line_indices(192 + y), SC_W);
+    tick_unblink(n.px, tk_n ? &tk[tk_n - 1] : NULL);
     if (tk_n) {                                                       /* desplazamiento horizontal respecto al anterior: n(x) = prev(x + s) */
         const TickRow *p = &tk[tk_n - 1];
         long best = -1; int bs = 0;
@@ -1264,9 +1279,9 @@ int scene_text_overlay(uint8_t *ix)
     int score = prev ? sc_prev_score : sc_lay_score; scene_overlay_score = score;          /* con la capa anterior, si era la de la puntuacion: sus iconos siguen en la pagina que se ve (faltaba el del medio, el escudo, mientras se fundia) */          /* (no $3AE: en el ultimo fotograma de la puntuacion ya vale 0 y esa imagen se mantiene unos fotogramas; salia sin el icono del medio) */
     if (score && icon_snap_ok)
         for (int k = 0; k < 3; k++) {
-            int dn = 0; for (int y = 60 + 24 * k; y < 84 + 24 * k; y++) for (int x = 48; x < 72; x++) { uint8_t v = machine_line_indices(y)[x]; dn += v != icon_snap[0][y - 60][x - 48] && v != icon_snap[1][y - 60][x - 48]; }
+            int dn = 0; for (int y = icon_top[k]; y < icon_top[k] + 24; y++) for (int x = 48; x < 72; x++) { uint8_t v = machine_line_indices(y)[x]; dn += v != icon_snap[0][y - 59][x - 48] && v != icon_snap[1][y - 59][x - 48]; }
             { static int il = -1; if (il < 0) il = getenv("GODS_ICONLOG") != NULL; if (il) fprintf(stderr, "ICON f%llu k=%d dn=%d pag=%06X%c", (unsigned long long)frame_count, k, dn, machine_display_base(), 10); }
-            if (dn > 20) for (int y = 60 + 24 * k; y < 84 + 24 * k; y++) for (int x = 48; x < 72; x++) ix[y * 320 + x] = machine_line_indices(y)[x];
+            if (dn > 20) for (int y = icon_top[k]; y < icon_top[k] + 24; y++) for (int x = 48; x < 72; x++) ix[y * 320 + x] = machine_line_indices(y)[x];
         }
     if (score && ov_scene) for (int y = 0; y < 192; y++) for (int x = 0; x < 320; x++) if (ov_scene->hud[y * SC_W + x] != 0xFF) ix[y * 320 + x] = machine_line_indices(y)[x];
     return 1;
