@@ -138,6 +138,7 @@ static GLuint tex_main, tex_ov, vbo, vao;
 static int cursor_shown;                                                          /* 1 = se ve el puntero del raton sobre el juego (modo marcar tiles) */
 static GLuint ext_tex; static int ext_w, ext_h, vid_lw = 320, vid_lh = 192;   /* origen en una textura de la GPU (area ampliada): la textura, su tamano y el ancho logico del juego (320 normal) */
 static int ov_w = 0, ov_h = 0, ov_on = 0;
+static float fade_a = 0;                                     /* video_set_fade */
 static int fullscreen = 0;
 #ifdef VIDEO_WIN
 static RECT win_rect;
@@ -762,7 +763,7 @@ static void soft_draw(void) {
     if (ww < 1 || wh < 1)
         return;
     /* no menu: straight to the window (faster); nearest-neighbor adjustment if the magnification is an integer */
-    if (!(ov_on && soft_ovl) && !shot_path[0]) {
+    if (!(ov_on && soft_ovl) && !shot_path[0] && fade_a <= 0) {
         int x, y, w, h;
         video_rect(&x, &y, &w, &h);
         if (x > 0 || y > 0 || w < ww || h < wh) {
@@ -831,6 +832,12 @@ static void soft_draw(void) {
                 d[2] = (uint8_t)(d[2] + ((o[0] - d[0 + 2]) * a) / 255);
             }
         }
+    }
+    if (fade_a > 0) {
+        int k = (int)((1.0f - fade_a) * 256.0f + 0.5f);
+        uint8_t *d = (uint8_t *)soft_bits;
+        for (size_t i = 0, n = (size_t)ww * wh * 4; i < n; i++)
+            d[i] = (uint8_t)((d[i] * k) >> 8);
     }
     if (shot_path[0]) {
         uint8_t *px = (uint8_t *)malloc((size_t)ww * wh * 3);
@@ -1007,6 +1014,8 @@ void video_upload(const uint8_t *rgb) {
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, source_w, source_h, GL_RGB, GL_UNSIGNED_BYTE, rgb);
 }
 
+void video_set_fade(float a) { fade_a = a < 0 ? 0 : a > 1 ? 1 : a; }
+
 /* Sends the image of the menu (RGBA the size of the picture area), drawn AFTER the shader so the CRT effect does not
  * touch it. NULL hides it. */
 void video_overlay(const uint8_t *rgba, int w, int h) {
@@ -1177,6 +1186,36 @@ static void draw_overlay(void) {
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     p_glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, tex_ov);
+    p_glUseProgram(prog_ov);
+    u1i(prog_ov, "tex", 0);
+    draw_quad_builtin(prog_ov);
+    glDisable(GL_BLEND);
+}
+
+/* Black over the whole window with opacity fade_a (a one-pixel texture drawn with the menu's program). */
+static void draw_fade(int ww, int wh) {
+    static GLuint tex;
+    if (fade_a <= 0)
+        return;
+    if (!prog_ov)
+        prog_ov = make_program(VERT_SRC, OV_FRAG);
+    if (!prog_ov)
+        return;
+    uint8_t px[4] = {0, 0, 0, (uint8_t)(fade_a * 255.0f + 0.5f)};
+    p_glActiveTexture(GL_TEXTURE0);
+    if (!tex) {
+        glGenTextures(1, &tex);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    } else {
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    }
+    glViewport(0, 0, ww, wh);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     p_glUseProgram(prog_ov);
     u1i(prog_ov, "tex", 0);
     draw_quad_builtin(prog_ov);
@@ -1383,6 +1422,7 @@ void video_draw(void) {
     }
     glViewport(x, y, w, h);
     draw_overlay();
+    draw_fade(ww, wh);
     if (shot_path[0]) {
         uint8_t *px = (uint8_t *)malloc((size_t)ww * wh * 3), *fl = (uint8_t *)malloc((size_t)ww * wh * 3);
         glReadBuffer(GL_BACK);

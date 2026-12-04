@@ -112,6 +112,14 @@ static char options_path[700], app_dir_path[600];
 static int rebind_kind = 0, rebind_action = -1, rebind_prev_ok = 0, rebind_wait_release = 0;
 static uint8_t key_held[512];
 static int pad_fire_blocked[2];
+/* «Salir al menu principal»: el juego sigue parado mientras toda la pantalla, menu incluido, se funde a negro (LEAVE_OUT); a oscuras corre lo que tarde en saltar al titulo (los fotogramas de partida
+ * que quedan, alguno con graficos rotos, no se ven ni se oyen, y el montaje y el fundido propio del titulo) y, ya con su menu en marcha, el titulo entra desde negro. */
+enum { LEAVE_NO, LEAVE_OUT, LEAVE_DARK, LEAVE_IN };
+static int leave_state, leave_after; static double leave_t; static unsigned leave_seq;
+unsigned host_title_seq(void), host_title_draws(void);
+int machine_fade_busy(void);
+static int leave_mute(void) { return leave_state == LEAVE_DARK && host_title_seq() == leave_seq; }          /* los fotogramas de partida que quedan, mudos */
+static int leave_busy(void) { return leave_state == LEAVE_OUT || leave_state == LEAVE_DARK; }          /* sin entradas mientras tanto */
 
 static void save_options(void);
 static void wide_action(int what);
@@ -715,7 +723,28 @@ static void hz_set(int i) { machine_set_video_hz(i ? 60 : 50); }
 static void act_close(void) { close_menu(); }
 static void act_quit(void) { app_running = 0; }
 int host_exit_to_title(void);
-static void act_to_title(void) { if (host_exit_to_title() == 0) close_menu(); else say(tr("msg.title_notengine")); }
+static void act_to_title(void) { if (!host_in_engine()) { say(tr("msg.title_notengine")); return; } leave_state = LEAVE_OUT; leave_t = 0; }
+/* avanza el fundido de salida y devuelve la opacidad del negro de este fotograma */
+static float leave_tick(double dt)
+{
+    const double T_OUT = 0.4, T_IN = 0.4;
+    if (leave_state == LEAVE_NO) return 0;
+    leave_t += dt > 0.05 ? 0.05 : dt;          /* una parada (guardar las opciones) no salta el fundido */
+    if (leave_state == LEAVE_OUT) {
+        if (leave_t < T_OUT) return (float)(leave_t / T_OUT);
+        leave_seq = host_title_seq(); leave_after = 0; leave_t = 0;
+        if (host_exit_to_title() == 0) leave_state = LEAVE_DARK; else leave_state = LEAVE_IN;
+        close_menu();
+        return 1;
+    }
+    if (leave_state == LEAVE_DARK) {
+        if (host_title_seq() != leave_seq && host_title_draws() >= 3 && !machine_fade_busy()) leave_after++; else leave_after = 0;          /* con la CPU original el titulo tarda en montarse: hasta entonces se ve aun el nivel */
+        if (leave_after >= 2 || leave_t > 5.0) { leave_state = LEAVE_IN; leave_t = 0; }
+        return 1;
+    }
+    if (leave_t >= T_IN) { leave_state = LEAVE_NO; return 0; }
+    return (float)(1.0 - leave_t / T_IN);
+}
 
 /* ================================================================================================ perfiles
  * Un perfil es una foto de TODAS las opciones del menu, guardada en options.json bajo "profiles": { "<nombre>": { clave: valor, ... } }.
@@ -1127,7 +1156,7 @@ static int kbd_state = 0;                       /* bits del joystick que dan las
 
 static void open_menu(void)
 {
-    rebind_kind = 0;
+    rebind_kind = 0; leave_state = LEAVE_NO;
     menu_cur = menu_options;
     menu_open_flag = 1;
     menu_show(menu_cur);
@@ -1843,12 +1872,12 @@ static void window_events(void)
     VEvent ev;
     { static long it; static const char *hk = (const char *)1; if (hk == (const char *)1) hk = getenv("GODS_HOSTKEYS"); it++;          /* prueba: teclas en la ventana (vuelta:tecla virtual,...), por el mismo camino que el teclado (menu incluido) */
       if (hk) for (const char *p = hk; *p; ) { long fr = 0; int vk = 0; if (sscanf(p, "%ld:%i", &fr, &vk) == 2 && fr == it) { VEvent k; memset(&k, 0, sizeof k); k.type = VE_KEY; k.vk = vk;
-              for (k.down = 1; k.down >= 0; k.down--) { if (menu_open_flag) key_in_menu(&k); else if (mark_mode) key_in_mark(&k); else if (sd_mode) key_in_side(&k); else key_in_game(&k); }
+              for (k.down = 1; k.down >= 0; k.down--) { if (leave_busy() && k.down) {} else if (menu_open_flag) key_in_menu(&k); else if (mark_mode) key_in_mark(&k); else if (sd_mode) key_in_side(&k); else key_in_game(&k); }
               fprintf(stderr, "tecla %d en la vuelta %ld (menu %d)%c", vk, it, menu_open_flag, 10); }
           p = strchr(p, ','); if (!p) break; p++; } }
     while (video_poll(&ev)) {
         if (ev.type == VE_QUIT) app_running = 0;
-        else if (ev.type == VE_KEY) { if (menu_open_flag) key_in_menu(&ev); else if (mark_mode) key_in_mark(&ev); else if (sd_mode) key_in_side(&ev); else key_in_game(&ev); }
+        else if (ev.type == VE_KEY) { if (leave_busy() && ev.down) {} else if (menu_open_flag) key_in_menu(&ev); else if (mark_mode) key_in_mark(&ev); else if (sd_mode) key_in_side(&ev); else key_in_game(&ev); }
         else if (ev.type == VE_FOCUS) { if (!ev.down) kbd_state = 0; }
         else if (ev.type == VE_RESIZE) menu_drawn_sig[0] = 0;
     }
@@ -1921,9 +1950,10 @@ static int input_frame(double now, int *joy)
     static int was_menu[2];
     for (int i = 0; i < npads && i < 2; i++) {                    /* boton Start = abrir / cerrar el menu */
         int mb = !!(pr[i].acts & PA_MENU);
-        if (mb && !was_menu[i]) { if (mark_mode) mark_leave(); else if (sd_mode) sd_leave(); else if (menu_open_flag) close_menu(); else { open_menu(); kbd_state = 0; } }
+        if (mb && !was_menu[i] && !leave_busy()) { if (mark_mode) mark_leave(); else if (sd_mode) sd_leave(); else if (menu_open_flag) close_menu(); else { open_menu(); kbd_state = 0; } }
         was_menu[i] = mb;
     }
+    if (leave_busy()) { for (int i = 0; i < 2; i++) pad_fire_blocked[i] = 1; *joy = 0; return menu_open_flag; }
     for (int i = 0; i < npads && i < 2; i++) { static int was_mk[2]; int mk = !!(pr[i].acts & PA_MARK); if (mk && !was_mk[i] && !menu_open_flag) mark_toggle_mode(); was_mk[i] = mk; }
     for (int i = 0; i < npads && i < 2; i++) {                    /* boton Select/Back (ranura "exit") = siguiente piel de graficos */
         static int was_skin[2]; int sb = !!(pr[i].acts & PA_EXIT);
@@ -2165,7 +2195,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
             extern int machine_fade_block(void); int held = machine_fade_block();          /* fundidos largos fuera del nivel: el juego espera a que termine el que se ensena; su sonido sigue */
             scene_frame_dur = 1.0 / rate;
             while (acc >= 1.0 / rate) {
-                if (held) { machine_run_held_frame(); audio_frame_ex(master_volume, !sound_on); acc -= 1.0 / rate; continue; }
+                if (held) { machine_run_held_frame(); audio_frame_ex(master_volume, !sound_on || leave_mute()); acc -= 1.0 / rate; continue; }
                 scene_vtime = vtime;
                 int j = joy;
                 { static int hr = -2; if (hr == -2) hr = getenv("GODS_HOSTREPLAY") ? atoi(getenv("GODS_HOSTREPLAY")) : -1; if (hr >= 0 && game_frames == hr) rec_play(); }          /* prueba: R3 (cargar la ranura 6 y reproducir) en ese fotograma, por el mismo camino que el juego */
@@ -2191,7 +2221,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
                       if (!on) { on = 1; k = v; c = 0; } else if (++c >= (int)lrint(0.1 * rate)) { k = v; c = 0; } else { ram[0xD4E] = (uint8_t)(k >> 8); ram[0xD4F] = (uint8_t)k; } }
                   else on = 0; }
                 scene_ticker_push(scene_vtime + 1.0 / rate);
-                audio_frame_ex(master_volume, !sound_on);
+                audio_frame_ex(master_volume, !sound_on || leave_mute());
                 game_frames++; acc -= 1.0 / rate; ran = 1; vtime += 1.0 / rate;
             }
         } else {
@@ -2302,6 +2332,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
         uploaded:
         if (perf_on) { pf_t[2] = now_s(); if (pf_t[2] - pf_t[1] > pf_pres) pf_pres = pf_t[2] - pf_t[1]; }
         draw_menu_overlay(menu_open);
+        { static double fh = -2; if (fh == -2) fh = getenv("GODS_FIXEDHZ") ? atof(getenv("GODS_FIXEDHZ")) : -1; video_set_fade(leave_tick(fh > 0 ? 1.0 / fh : dt)); }
         if (shotdir && seconds > 0 && now - t0 > seconds - 0.2) { char pth[800]; snprintf(pth, sizeof pth, "%s/gods.png", shotdir); video_screenshot(pth); shotdir = NULL; }
         { static long lastshot = -1; const char *sf = getenv("GODS_SHOTFRAMES"), *sd = getenv("GODS_SHOTDIR");                    /* prueba: GODS_SHOTFRAMES=f1,f2,.. + GODS_SHOTDIR=dir: una captura de la ventana tras ese fotograma de juego */
           if (sf && sd) { long last = 0; for (const char *q = sf; q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL) last = atol(q); if (game_frames > last + 2 || (game_frames >= last && lastshot >= last)) app_running = 0; }          /* tras la ultima captura de la lista (o pasado su fotograma aunque se haya saltado) la prueba termina sola: no dejar la ventana abierta */

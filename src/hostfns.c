@@ -108,6 +108,7 @@ static void select_prog(int p)
     if (p == cur_prog) return;
     if (getenv("GODS_PROGLOG")) fprintf(stderr, "[f%llu] programa: %s%c", (unsigned long long)frame_count, pname[p], 10);
     if (p == P_ENG) amiga_leave_intro();
+    if (p == P_ENG && cur_prog == P_FE) { extern void ym_declick(void); ym_declick(); }          /* la musica de la intro se corta aqui: sin chasquido (ym.c) */
     cur_prog = p; prog_epoch++;
     if (p == P_ENG) machine_set_video_hz(machine_video_force);
 }
@@ -339,7 +340,9 @@ int host_pass_screen;
 static int text_on;
 static int at_title; int host_at_title(void) { return at_title; }          /* en el titulo (tambien al volver de una partida) hasta el siguiente paso de nivel */
 void machine_raster_forget(void);
-void host_title_enter(void) { text_on = 0; at_title = 1; machine_raster_forget(); }
+static unsigned title_seq, title_draws; unsigned host_title_seq(void) { return title_seq; }          /* veces que se ha entrado en el titulo */
+unsigned host_title_draws(void) { return title_draws; }          /* veces que se ha dibujado su menu desde la ultima entrada */
+void host_title_enter(void) { text_on = 0; at_title = 1; title_seq++; title_draws = 0; machine_raster_forget(); }
 int host_text_screen(void) { return host_pass_screen || (text_on && !rd16(0x508)); }
 void host_pass_begin(void) { extern uint64_t scene_pass_frame; scene_pass_frame = frame_count; host_pass_screen = 1; if (getenv("GODS_PASSLOG")) fprintf(stderr, "[f%llu] pantalla del codigo de nivel%c", (unsigned long long)frame_count, 10); }
 void host_pass_end(void) { if (host_pass_screen && getenv("GODS_PASSLOG")) fprintf(stderr, "[f%llu] fin de la pantalla del codigo de nivel%c", (unsigned long long)frame_count, 10); host_pass_screen = 0; }
@@ -952,7 +955,7 @@ int host_title_menu(void) { return !machine_cpu_original && menu_draw_frame && f
 void host_wx_menu_draw(void)
 {
     wx_item = -1;
-    menu_draw_frame = frame_count;
+    menu_draw_frame = frame_count; title_draws++;
     int last = rd16(0x6364);
     if (!worldx_menu || !worldx_present() || last > 2) { if (rd16(0x50C) > last) wr16(0x50C, (uint16_t)last); return; }
     uint8_t keep[12]; memcpy(keep, ram + 0x633A, sizeof keep); memcpy(ram + 0x633A, "WORLD X", 8);

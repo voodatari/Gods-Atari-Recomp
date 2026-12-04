@@ -19,6 +19,8 @@ YM *ym_new(int fs);
 void ym_set_state(YM *y, const uint8_t *regs16);
 int ym_samples_for(YM *y, double seconds);
 void ym_render(YM *y, int n, const YmEvent *ev, int nev, float *out /* n mono */);
+void ym_declick(void);                                   /* bajada sin chasquido del nivel que deja sostenido la musica de la intro */
+int ym_declicking(void);
 const float *ym_dac16(void);
 void ym_set_channel_gains(YM *y, const float *g /* 3 */);
 void ym_set_sample_gain(YM *y, double g);

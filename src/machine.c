@@ -449,6 +449,7 @@ int machine_fade_tick(double dt)
     return ch;
 }
 /* el juego espera (no se emulan fotogramas) mientras el fundido ensenado va por detras y el juego ya ha terminado el suyo */
+int machine_fade_busy(void) { return xf_on || (fd_act && fd_a < 1.0); }          /* hay un fundido ensenandose */
 int machine_fade_block(void) { return fd_slow() && (xf_on || (fd_act && fd_fin_get() && fd_a < 1.0)); }
 /* indices de una linea del ultimo fotograma (para el rotulo inferior, que el juego mueve en cada VBL) */
 const uint8_t *machine_line_indices(int y) { return line_idx[y]; }

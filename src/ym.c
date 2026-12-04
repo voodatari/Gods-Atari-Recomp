@@ -151,6 +151,30 @@ static int step(YM *y)
     return y->pwm_y;
 }
 
+/* Final de la intro: su musica muestreada usa los tres volumenes como un conversor, asi que "su silencio" no es el nivel cero del chip. Al parar, el
+ * chip se queda sosteniendo un nivel alto (el filtro subsonico lo esconde) y al arrancar el motor los volumenes pasan a 0 de golpe: un chasquido.
+ * Desde el cambio de programa, en 20 ms se apaga lo que suene quedandose en su nivel medio, y ese nivel baja suavemente (0,4 s) hasta el cero del
+ * chip. El chip emulado sigue recibiendo sus escrituras; se vuelve a oir cuando el motor ya ha puesto los volumenes a 0. */
+#define DK_IN 0.02
+#define DK_DOWN 0.4
+static int dk_req, dk_on;
+static double dk_t, dk_mean, dk_from;
+void ym_declick(void) { dk_req = 1; }
+int ym_declicking(void) { return dk_req || dk_on; }
+
+static double declick(const YM *y, double x0)
+{
+    double zero = ymout5[0], out;
+    if (dk_req) { dk_req = 0; dk_on = 1; dk_t = 0; dk_from = dk_mean; }
+    dk_mean += (x0 - dk_mean) / 1024.0;
+    if (!dk_on) return x0;
+    if (dk_t < DK_IN) { double g = dk_t / DK_IN; out = x0 + (dk_from - x0) * g; }
+    else if (dk_t < DK_IN + DK_DOWN) out = zero + (dk_from - zero) * (0.5 + 0.5 * cos(3.14159265358979 * (dk_t - DK_IN) / DK_DOWN));
+    else { out = zero; if (!(y->regs[8] | y->regs[9] | y->regs[10]) || dk_t > 3.0) dk_on = 0; }
+    dk_t += 1.0 / y->fs;
+    return out;
+}
+
 /* Genera n muestras mono (float, +-1) a la frecuencia de salida a partir de las escrituras de registros (ph = instante dentro del fotograma, 0..1). */
 void ym_render(YM *y, int n, const YmEvent *ev, int nev, float *out)
 {
@@ -172,7 +196,7 @@ void ym_render(YM *y, int n, const YmEvent *ev, int nev, float *out)
         double a = i * r, b = (i + 1) * r;
         int ia = (int)a, ib = (int)b;
         double pa = pre[ia] + (a - ia) * (ia < total ? buf[ia] : 0), pb = pre[ib] + (b - ib) * (ib < total ? buf[ib] : 0);
-        double x0 = (pb - pa) / (b - a);
+        double x0 = declick(y, (pb - pa) / (b - a));
         y->hp_y1 += (x0 - y->hp_x1) * 32768.0 - y->hp_y0 * 64.0;                /* subsonico: Subsonic_IIR_HPF_Left de Hatari */
         y->hp_y0 = floor(y->hp_y1 / 32768.0);
         y->hp_x1 = x0;

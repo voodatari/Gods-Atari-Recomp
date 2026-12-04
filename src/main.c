@@ -178,7 +178,7 @@ void audio_frame_ex(double gain, int mute)
     ym_render(g_ym, n, ev, nev, mono);
     int lp = audio_lowpass;
 #ifdef NATIVE
-    { extern int host_in_engine(void); if (host_in_engine()) lp = 0; }          /* solo la musica muestreada de la intro: con el motor del juego cargado, el sonido del Atari va como sale del chip */
+    { extern int host_in_engine(void); if (host_in_engine() && !ym_declicking()) lp = 0; }          /* solo la musica muestreada de la intro (y su bajada final): con el motor del juego cargado, el sonido del Atari va como sale del chip */
 #endif
     if (lp) { lp_init(); for (int i = 0; i < n; i++) mono[i] = lp_run(mono[i]); }
     int am = 0, ymoff = 0;

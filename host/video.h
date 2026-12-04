@@ -40,6 +40,7 @@ void video_set_source(int sw, int sh);                 /* size of the image vide
 int video_upload_bgra(const uint32_t *px);          /* from 0xAARRGGBB pixels (faster); 0 = not available, use video_upload */
 void video_upload(const uint8_t *rgb);                 /* (src_h, src_w, 3) */
 void video_overlay(const uint8_t *rgba, int w, int h); /* NULL removes it */
+void video_set_fade(float a);                          /* black over the whole window, menu included: 0 = none, 1 = black */
 void video_rect(int *x, int *y, int *w, int *h);       /* rectangle of the image inside the window */
 void video_draw(void);                                 /* draws and presents (with vsync) */
 void video_size(int *w, int *h);
