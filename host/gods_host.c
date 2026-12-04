@@ -11,10 +11,19 @@
  *   menu      Esc o Start; pausa la maquina; flechas / cruceta mueven, Intro / Ctrl / X aceptan, Esc / B vuelven
  *   raton     el menu del juego se maneja con los botones del raton del IKBD: el fuego del joystick los emula
  */
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <mmsystem.h>
+#else
+#include "vk.h"
+#endif
+#if !defined(_WIN32) || defined(GODS_SDL)
+#define GODS_GPUWAIT 1                          /* solo con la ventana SDL (Linux): esperar a la GPU tras cada fotograma */
+#endif
 #include "host.h"
+#include "port.h"
+#include "ui2d.h"
 #include "video.h"
 #include "menu.h"
 #include "scene.h"
@@ -131,6 +140,9 @@ static void load_options(void)
     if (!getenv("GODS_PALMODE")) machine_palette_mode = (int)cfg_num("palette_mode", 0);
     if (!getenv("GODS_FADEMODE")) machine_fade_mode = (int)cfg_num("fade_mode", 0);
     dev_mode = cfg_bool("dev_mode", 0);
+#ifdef GODS_GPUWAIT
+    video_set_glfinish(cfg_bool("gpu_wait", 0));
+#endif
 }
 
 static void apply_video_cfg(void)
@@ -205,6 +217,9 @@ static void save_options(void)
     cfg_set_num("params.p_vig", vcfg.p.p_vig);
     cfg_set_num("params.p_bloom", vcfg.p.p_bloom);
     cfg_set_bool("dev_mode", dev_mode);
+#ifdef GODS_GPUWAIT
+    cfg_set_bool("gpu_wait", video_get_glfinish());
+#endif
     input_cfg_save();
     cfg_save(options_path);
 }
@@ -552,8 +567,8 @@ static void inf_apply(long f, int *joy)
 static const char *slot_path(int i)
 {
     static char p[900];
-    snprintf(p, sizeof p, "%s/saves", app_dir()); CreateDirectoryA(p, NULL);
-    snprintf(p, sizeof p, "%s/saves/gods_%d.sav", app_dir(), i + 1);
+    snprintf(p, sizeof p, "%s/saves", user_dir()); port_mkdir(p);
+    snprintf(p, sizeof p, "%s/saves/gods_%d.sav", user_dir(), i + 1);
     { const char *e = getenv("GODS_RECFILES"); if (e && i == 5) { snprintf(p, sizeof p, "%s", e); char *q = strchr(p, ';'); if (q) *q = 0; } }          /* prueba: GODS_RECFILES=partida;entradas en vez de la ranura 6 */
     return p;
 }
@@ -610,7 +625,7 @@ static void toast(const char *t);
 /* ---- grabar y reproducir entradas (L3 / R3): ranura 6 = partida + fichero de entradas (ver hostfns.c) ---- */
 int host_rec_mode(void); int host_rec_have(void); int host_rec_frames(void); int host_rec_start(const char *sav, const char *inp); int host_rec_stop(void);
 int host_rec_load(const char *inp); void host_rep_begin(void); void host_rec_abort(void); int host_rec_filter(int *joy); int host_rec_key(uint8_t sc, int down);
-static const char *rec_inp_path(void) { static char p[800]; snprintf(p, sizeof p, "%s/saves/gods_6.inp", app_dir()); { const char *e = getenv("GODS_RECFILES"), *q = e ? strchr(e, ';') : NULL; if (q) snprintf(p, sizeof p, "%s", q + 1); } return p; }
+static const char *rec_inp_path(void) { static char p[800]; snprintf(p, sizeof p, "%s/saves/gods_6.inp", user_dir()); { const char *e = getenv("GODS_RECFILES"), *q = e ? strchr(e, ';') : NULL; if (q) snprintf(p, sizeof p, "%s", q + 1); } return p; }
 static void rec_toggle(void)                                          /* L3 */
 {
     char t[160];
@@ -631,26 +646,19 @@ static void rec_play(void)                                            /* R3 */
 }
 
 /* ---- aviso breve en pantalla (guardar / cargar con F5 / F7): se dibuja con GDI en una capa RGBA sobre el juego ---- */
-static char toast_text[160]; static ULONGLONG toast_until; static int toast_shown; static int toast_bottom;              /* toast_bottom: el aviso se dibuja abajo en vez de arriba */
-static void toast(const char *t) { snprintf(toast_text, sizeof toast_text, "%s", t); toast_until = GetTickCount64() + 2500; toast_shown = 0; }
+static char toast_text[160]; static double toast_until; static int toast_shown; static int toast_bottom;              /* toast_bottom: el aviso se dibuja abajo en vez de arriba */
+static void toast(const char *t) { snprintf(toast_text, sizeof toast_text, "%s", t); toast_until = now_s() * 1000.0 + 2500; toast_shown = 0; }
 static uint8_t *toast_render(const char *t, int rw, int rh)
 {
-    wchar_t wt[160]; int n = MultiByteToWideChar(CP_UTF8, 0, t, -1, wt, 160) - 1;
-    if (n < 0) n = 0;
-    HDC dc = CreateCompatibleDC(NULL);
     int scale = rh / 18; if (scale < 22) scale = 22; if (scale > 40) scale = 40;
-    HFONT f = CreateFontW(-scale, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe UI");
-    HGDIOBJ of = SelectObject(dc, f);
-    SIZE sz; GetTextExtentPoint32W(dc, wt, n, &sz);
-    int bw = sz.cx + 28, bh = sz.cy + 14;
-    BITMAPINFO bi; memset(&bi, 0, sizeof bi);
-    bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = bw; bi.bmiHeader.biHeight = -bh; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
-    uint8_t *px = NULL; HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void **)&px, NULL, 0);
-    HGDIOBJ ob = SelectObject(dc, bm);
-    SetBkColor(dc, RGB(0, 0, 0)); SetTextColor(dc, RGB(255, 255, 255));
-    memset(px, 0, (size_t)bw * bh * 4);
-    TextOutW(dc, 14, 7, wt, n);
+    Ui2dFont f = ui2d_font_gdi(scale, 1);
+    int bw = (int)ceil(ui2d_text_w(f, t)) + 28, bh = ui2d_font_height(f) + 14;
+    Ui2d *b = ui2d_new(bw, bh);
     uint8_t *out = (uint8_t *)calloc((size_t)rw * rh, 4);
+    if (!b || !out) { if (b) ui2d_free(b); return out; }
+    ui2d_rect_fill(b, 0, 0, bw, bh, 0x000000, 255);
+    ui2d_text_top(b, f, t, 14, 7, 0xffffff);
+    int cw = 0, ch = 0; const uint8_t *px = ui2d_px(b, &cw, &ch);
     int ox = 16, oy = toast_bottom ? rh - bh - 16 : 16;
     for (int y = 0; y < bh && oy + y < rh; y++)
         for (int x = 0; x < bw && ox + x < rw; x++) {
@@ -658,7 +666,7 @@ static uint8_t *toast_render(const char *t, int rw, int rh)
             uint8_t *o = out + ((size_t)(oy + y) * rw + (ox + x)) * 4;
             o[0] = (uint8_t)(20 + (235 * v) / 255); o[1] = (uint8_t)(20 + (235 * v) / 255); o[2] = (uint8_t)(40 + (215 * v) / 255); o[3] = 220;
         }
-    SelectObject(dc, ob); SelectObject(dc, of); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
+    ui2d_free(b);
     return out;
 }
 
@@ -758,7 +766,7 @@ static void act_profile_save(void) { profile_entry = 1; profile_name[0] = 0; say
 /* letra que da una tecla al escribir el nombre de un perfil (solo letras, cifras, espacio, - y _) */
 static int pf_char(int vk)
 {
-    int sh = (GetKeyState(VK_SHIFT) & 0x8000) != 0, caps = GetKeyState(VK_CAPITAL) & 1;
+    int sh = video_key_down(VK_SHIFT), caps = video_caps_lock();
     if (vk >= 'A' && vk <= 'Z') return (sh ^ caps) ? vk : vk + 32;
     if (vk >= '0' && vk <= '9') return vk;
     if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) return '0' + vk - VK_NUMPAD0;
@@ -783,6 +791,10 @@ static void pf_entry_key(int vk)
     else { int c = pf_char(vk); if (c && n < 24 && !(c == ' ' && !n)) { profile_name[n] = (char)c; profile_name[n + 1] = 0; } }
     menu_drawn_sig[0] = 0;
 }
+#ifdef GODS_GPUWAIT
+static int g_gpuw(void) { return video_get_glfinish(); }
+static void s_gpuw(int v) { video_set_glfinish(v); }
+#endif
 static int g_dev(void) { return dev_mode; }
 static void s_dev(int v) { dev_mode = v; menu_rebuild_pending = 1; rb_tab = "tab.system"; rb_item = "menu.dev_mode"; }
 
@@ -882,6 +894,9 @@ static void fill_options(int have_gl)
     add_bool("menu.fire_smooth", "menu.fire_smooth.hint", g_fire, s_fire);
     add_choice("menu.smooth_scale", "menu.smooth_scale.hint", sub_nch, sub_txt, sub_get, sub_set);
     menu_last_enabled(menu_cur, sub_enabled);
+#ifdef GODS_GPUWAIT
+    add_bool("menu.gpu_wait", "menu.gpu_wait.hint", g_gpuw, s_gpuw);
+#endif
     if (have_gl) {
         add_sep("sep.colour", 0);
         add_choice("menu.palette_mode", "menu.palette_mode.hint", pm_nch, pm_txt, pm_get, pm_set);
@@ -1117,7 +1132,7 @@ static void key_in_menu(const VEvent *ev)
     if (!down) return;
     if (vk == VK_PRIOR) menu_nav(menu_cur, "tabprev");
     else if (vk == VK_NEXT) menu_nav(menu_cur, "tabnext");
-    else if (vk == VK_TAB) menu_nav(menu_cur, (GetKeyState(VK_SHIFT) & 0x8000) ? "tabprev" : "tabnext");
+    else if (vk == VK_TAB) menu_nav(menu_cur, video_key_down(VK_SHIFT) ? "tabprev" : "tabnext");
     else if (vk == VK_UP) menu_nav(menu_cur, "up");
     else if (vk == VK_DOWN) menu_nav(menu_cur, "down");
     else if (vk == VK_LEFT) menu_nav(menu_cur, "left");
@@ -1144,7 +1159,7 @@ extern int scene_free_view(int cx, int cy, int Sc, int lw, WidePlan *pl);
 static int mark_mode, mark_free, mark_center = 1, mark_free_used, mark_col = 64, mark_row = 32, mark_lb, mark_mx = -1, mark_my = -1, mark_drawn_rw, mark_drawn_rh, mark_keys, mark_drawn_vx = -1, mark_drawn_vy = -1;
 static double view_x, view_y, mark_hold, mark_last_t; static unsigned mark_rev = 1, mark_drawn_rev;
 #define MARK_DIRS (J_UP | J_DOWN | J_LEFT | J_RIGHT)
-static const char *mark_path(void) { static char p[900]; snprintf(p, sizeof p, "%s/tiles_marcados.txt", app_dir()); return p; }
+static const char *mark_path(void) { static char p[900]; snprintf(p, sizeof p, "%s/tiles_marcados.txt", user_dir()); return p; }
 static void mark_origin(double *ox, double *oy)                       /* esquina superior izquierda de lo que se ve, en coordenadas del mundo */
 {
     if (mark_free) { *ox = floor(view_x); *oy = floor(view_y); return; }
@@ -1306,7 +1321,7 @@ static int32_t sd_clip[200 * SD_EW]; static int sd_clip_w, sd_clip_h;
 static int sd_rgn, sd_float, sd_fx, sd_fy, sd_gx, sd_gy, sd_sel, sd_sx0, sd_sy0, sd_sx1, sd_sy1, sd_drag, sd_rlb, sd_rrb, sd_rpx = -1, sd_rpy = -1;          /* sd_fx/fy: esquina de lo flotante en el lienzo; sd_gx/gy: donde se cogio */
 #define SD_UNDO 16
 static int32_t sd_undo_px[SD_UNDO][200][128]; static int sd_undo_scr[SD_UNDO], sd_undo_n;
-static const char *sd_path(void) { static char p[900]; if (getenv("GODS_SIDEFILE")) return getenv("GODS_SIDEFILE"); snprintf(p, sizeof p, "%s/laterales.txt", app_dir()); return p; }          /* GODS_SIDEFILE: otro fichero (pruebas) */
+static const char *sd_path(void) { static char p[900]; if (getenv("GODS_SIDEFILE")) return getenv("GODS_SIDEFILE"); snprintf(p, sizeof p, "%s/laterales.txt", user_dir()); return p; }          /* GODS_SIDEFILE: otro fichero (pruebas) */
 static void sd_load(void)
 {
     if (sd_have >= 0) return;
@@ -1323,7 +1338,8 @@ static void sd_load(void)
         }
     }
     memset(sd_cell, 0xFF, sizeof sd_cell); memset(sd_px, 0xFF, sizeof sd_px);
-    FILE *f = fopen(sd_path(), "r");
+    char sdr[900]; if (getenv("GODS_SIDEFILE")) snprintf(sdr, sizeof sdr, "%s", getenv("GODS_SIDEFILE")); else user_or_app_path(sdr, sizeof sdr, "laterales.txt");
+    FILE *f = fopen(sdr, "r");
     if (f) { char ln[200], k[40]; int r, x, b, len, sx, sy;                       /* pantalla fila x(en bloques: -4..-1 y 20..23) bloque */
         while (fgets(ln, sizeof ln, f)) if (!strncmp(ln, "px ", 3)) {           /* px pantalla fila x(pixeles: -64..-1 y 320..383) largo x_origen fila_origen */
             if (sscanf(ln + 3, "%39s %d %d %d %d %d", k, &r, &x, &len, &sx, &sy) == 6) for (int s = 0; s < SD_N; s++) if (!strcmp(k, sd_key[s]) && r >= 0 && r < 200 && sy >= 0 && sy < 200)
@@ -1354,7 +1370,7 @@ static void sd_decode(const uint8_t *src, uint8_t (*out)[320])           /* 3200
         for (int i = 0; i < 16; i++) { int b = 15 - i; out[y][g * 16 + i] = (uint8_t)(((w[0] >> b) & 1) | (((w[1] >> b) & 1) << 1) | (((w[2] >> b) & 1) << 2) | (((w[3] >> b) & 1) << 3)); }
     }
 }
-static const char *sd_mask_path(void) { static char p[900]; if (getenv("GODS_SIDEFILE")) { snprintf(p, sizeof p, "%s.mascara", getenv("GODS_SIDEFILE")); return p; } snprintf(p, sizeof p, "%s/mascara_heroe.txt", app_dir()); return p; }
+static const char *sd_mask_path(void) { static char p[900]; if (getenv("GODS_SIDEFILE")) { snprintf(p, sizeof p, "%s.mascara", getenv("GODS_SIDEFILE")); return p; } snprintf(p, sizeof p, "%s/mascara_heroe.txt", user_dir()); return p; }
 static void sd_sky_bands(void)                                          /* franjas del cielo: filas donde un color ocupa >= 75 % de la mascara; su fila central y su color */
 {
     sd_band_n = 0; int ba[16], bb[16];                                  /* las filas de tramado (ningun color >= 75 %) no cortan una franja: se unen los trozos del mismo color */
@@ -1391,7 +1407,8 @@ static void sd_sky_auto(void)
 }
 static void sd_sky_init(void)                                           /* al tener la imagen limpia: la mascara guardada o la automatica */
 {
-    FILE *f = fopen(sd_mask_path(), "r"); int ok = 0;
+    char smr[900]; if (getenv("GODS_SIDEFILE")) snprintf(smr, sizeof smr, "%s", sd_mask_path()); else user_or_app_path(smr, sizeof smr, "mascara_heroe.txt");
+    FILE *f = fopen(smr, "r"); int ok = 0;
     if (f) { char ln[400]; int y = 0; while (y < 200 && fgets(ln, sizeof ln, f)) { if (ln[0] == '#') continue; if ((int)strlen(ln) < 320) break; for (int x = 0; x < 320; x++) sd_sky[y][x] = ln[x] == '1'; y++; } ok = y == 200; fclose(f); }
     if (!ok) sd_sky_auto();
     sd_sky_bands(); sd_sky_dirty = 0;
@@ -1585,7 +1602,7 @@ static void sd_rgn_clear(void)                                          /* quita
 static void sd_rgn_toggle(void) { sd_rgn = !sd_rgn; sd_mask_mode = 0; sd_paint = -1; sd_float = sd_drag = 0; sd_rev++; }
 static void key_in_rgn(const VEvent *ev)
 {
-    int vk = ev->vk, jb = kbd_joy_bit(vk), ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+    int vk = ev->vk, jb = kbd_joy_bit(vk), ctrl = video_key_down(VK_CONTROL);
     if (ev->rep && !(jb & MARK_DIRS)) return;
     if (vk == 'Z' && ctrl) { sd_undo_pop(); return; }
     if (vk == 'C') { sd_rgn_copy(); return; }
@@ -1635,7 +1652,7 @@ static void sd_update(const PadRead *pr, int npads, double now)
 {
     int mx = -1, my = -1, lb = 0;
     if (sd_rgn) {                                                       /* regiones: arrastrar elige; con algo flotando, sigue al raton, clic pega, clic derecho lo suelta */
-        int ok = video_mouse(&mx, &my, &lb), rb = ok && (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0, rx, ry, rw, rh; video_rect(&rx, &ry, &rw, &rh);
+        int ok = video_mouse(&mx, &my, &lb), rb = ok && video_mouse_right(), rx, ry, rw, rh; video_rect(&rx, &ry, &rw, &rh);
         int px = -1, py = -1;
         if (ok && rw > 0 && rh > 0 && mx >= rx && my >= ry && mx < rx + rw && my < ry + rh) { px = (int)((mx - rx) * (double)SD_EW / rw); py = (int)((my - ry) * 200.0 / rh); if (px > SD_EW - 1) px = SD_EW - 1; if (py > 199) py = 199; }
         int moved = px >= 0 && (px != sd_rpx || py != sd_rpy);
@@ -1725,10 +1742,10 @@ static void key_in_game(const VEvent *ev)
     if (down && !ev->rep && vk == VK_F8) { scene_smooth_vert = !scene_smooth_vert; char t[160]; snprintf(t, sizeof t, "%s: %s", tr("menu.smooth_vertical"), scene_smooth_vert ? "ON" : "OFF"); toast(t); save_options(); }
     if (down && !ev->rep && vk == VK_F5) { int r = do_save(); char t[96]; if (r == -4) toast(tr("msg.state_textscreen")); else { snprintf(t, sizeof t, "%s %d", tr(r == 0 ? "msg.state_saved" : r == -1 ? "msg.state_notengine" : "msg.state_error"), state_slot + 1); toast(t); } }
     if (down && !ev->rep && vk == VK_F9) {                                /* diagnostico: partida guardada + ultimos pasos del movimiento suave, en la carpeta saves */
-        char pth[900]; snprintf(pth, sizeof pth, "%s/saves", app_dir()); CreateDirectoryA(pth, NULL);
-        snprintf(pth, sizeof pth, "%s/saves/diag.sav", app_dir()); int r = host_state_save(pth) == 0 ? 0 : -1;
+        char pth[900]; snprintf(pth, sizeof pth, "%s/saves", user_dir()); port_mkdir(pth);
+        snprintf(pth, sizeof pth, "%s/saves/diag.sav", user_dir()); int r = host_state_save(pth) == 0 ? 0 : -1;
         for (int i = 0; i < 12 && r == 0 && host_state_save_pending(); i++) { machine_set_joy(0); machine_run_frame(); }
-        snprintf(pth, sizeof pth, "%s/saves/diag_scene.txt", app_dir()); scene_dump_ring(pth);
+        snprintf(pth, sizeof pth, "%s/saves/diag_scene.txt", user_dir()); scene_dump_ring(pth);
         toast(r == 0 ? "Diagnostico guardado (saves/diag.sav)" : "Diagnostico: solo durante un nivel");
     }
     if (down && !ev->rep && vk == VK_F7) { int r = do_load(); toast(tr(r == 0 ? "msg.state_loaded" : r == -3 ? "msg.state_none" : r == -4 ? "msg.state_textscreen" : "msg.state_error")); }
@@ -1932,7 +1949,7 @@ static void draw_menu_overlay(int menu_open)
             free(overlay);
             overlay_on = 1;
         }
-    } else if (GetTickCount64() < toast_until) {
+    } else if (now_s() * 1000.0 < toast_until) {
         if (!toast_shown) { uint8_t *o = toast_render(toast_text, rw, rh); video_overlay(o, rw, rh); free(o); toast_shown = 1; overlay_on = 1; }
     } else if (overlay_on) {
         overlay_on = 0; toast_shown = 0;
@@ -1969,7 +1986,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
 {
     (void)go1; (void)go2;
     snprintf(app_dir_path, sizeof app_dir_path, "%s", app_dir());
-    snprintf(options_path, sizeof options_path, "%s/options.json", app_dir_path);
+    snprintf(options_path, sizeof options_path, "%s/options.json", user_dir());
     {
         char langs[800];
         snprintf(langs, sizeof langs, "%s/data/languages", app_dir_path);
@@ -1981,7 +1998,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
     snprintf(shaders_dir, sizeof shaders_dir, "%s/shaders", app_dir_path);
     int win_w = 960, win_h = 600; { const char *e = getenv("GODS_WINSIZE"); int a, b; if (e && sscanf(e, "%dx%d", &a, &b) == 2 && a >= 320 && b >= 200) { win_w = a; win_h = b; } }          /* prueba: GODS_WINSIZE=3840x2160 para capturas a resolucion real */
     int gl_ok = video_open(win_w, win_h, SCR_W, SCR_H, "");
-    if (!gl_ok) { MessageBoxA(NULL, "OpenGL is not available.", "Gods", MB_OK | MB_ICONERROR); return 1; }
+    if (!gl_ok) { port_alert("Gods", "OpenGL is not available."); return 1; }
     video_close();
     gl_ok = video_open(win_w, win_h, SCR_W, SCR_H, shaders_dir);
     if (!gl_ok) return 1;
@@ -1993,6 +2010,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
     if (!audio_out) sound_on = 0;
     menu_build(!video_is_software());
     menu_cur = menu_options;
+#ifdef _WIN32
     timeBeginPeriod(1);
     {   /* como el hilo de emulacion del port de Dogs of War: prioridad mayor, sin el ahorro de energia de Windows (EcoQoS, que retrasa el hilo en ventana y da tirones de 30-60 ms) y registrado como tarea de juego */
         SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
@@ -2006,6 +2024,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
         PFN_AV avset = av ? (PFN_AV)GetProcAddress(av, "AvSetMmThreadCharacteristicsA") : NULL;
         if (avset) { DWORD ti = 0; avset("Games", &ti); }
     }
+#endif
 
     {   /* precarga: todo lo que se haria de forma perezosa durante el juego (compilar/crear recursos de la GPU del area ampliada, abrir el sonido de Amiga y la musica de la intro) se hace antes del primer fotograma, para que no cuesten fotogramas */
         double tw0 = now_s();
@@ -2221,6 +2240,8 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
     if (audio_out) audio_close(audio_out);
     video_close();
     wav_close();
+#ifdef _WIN32
     timeEndPeriod(1);
+#endif
     return 0;
 }

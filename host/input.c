@@ -1,6 +1,6 @@
 /*
- * input.c - Keyboard and XInput pads -> joystick and Atari ST keys, with redefinable keys and buttons ("Controls"
- * window of the menu).
+ * input.c - Keyboard and pads (XInput on Windows, SDL game controllers elsewhere) -> joystick and Atari ST keys, with
+ * redefinable keys and buttons ("Controls" window of the menu).
  *
  * Pads: left stick or D-pad = directions (dead zone, 8 directions; not redefinable). The remaining buttons are assigned
  * to actions; by default: A = fire (in "1 OR 2 PLAYER GAME?" = key 1 / 2), RT = fire, LT = hold position, RB / LB =
@@ -10,11 +10,18 @@
 #include "input.h"
 #include "lang.h"
 #include "cfg.h"
+#if defined(_WIN32) && !defined(GODS_SDL)          /* GODS_SDL: los mandos por SDL tambien en Windows (pruebas del port) */
+#define INPUT_XINPUT 1
+#endif
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include "vk.h"
+#endif
+#ifndef INPUT_XINPUT
+#include <SDL.h>
 #endif
 
-#ifdef _WIN32
 /* ---- teclas redefinibles ---- */
 int key_bind[KA_COUNT];
 static const struct {
@@ -159,11 +166,14 @@ void key_name(int vk, char *out, size_t n) {
         return;
     }
     char b[64] = "";
+#ifdef _WIN32
     UINT sc = MapVirtualKeyA((UINT)vk, MAPVK_VK_TO_VSC);
     if (sc && GetKeyNameTextA((LONG)(sc << 16), b, sizeof b) > 0)
         snprintf(out, n, "%s", b);
     else
+#endif
         snprintf(out, n, "Key %d", vk);
+    (void)b;
 }
 int kbd_scancode(int vk) {
     if (vk >= '1' && vk <= '9')
@@ -383,6 +393,12 @@ void input_cfg_save(void) {
     }
 }
 
+/* ---- mandos ---- */
+static int pad_connected[4];
+static double pad_last_poll[4];
+static int n_connected = 0;
+
+#ifdef INPUT_XINPUT
 /* ---- XInput (carga dinamica) ---- */
 typedef struct {
     WORD wButtons;
@@ -396,9 +412,7 @@ typedef struct {
 typedef DWORD(WINAPI *PFN_XGetState)(DWORD, XState *);
 static PFN_XGetState xinput_get_state = NULL;
 static int xinput_tried = 0;
-static int pad_connected[4];
-static double pad_last_poll[4];
-static int n_connected = 0;
+#endif
 
 /* ---- XInput (loaded when first used) ---- */
 /* Right stick -> one of 8 directions (45-degree sectors, so the diagonals are as easy to hit as the main directions); 0
@@ -419,6 +433,46 @@ static int stick_dir8(int x, int y) {
     return r;
 }
 
+/* Lo comun a los dos sistemas: de los botones y las direcciones de un mando al joystick y las acciones del jugador idx. */
+static void pad_map(PadRead *o, int idx, int raw, int up, int down, int left, int right) {
+        int st = 0;
+        if (up)
+            st |= J_UP;
+        if (down)
+            st |= J_DOWN;
+        if (left)
+            st |= J_LEFT;
+        if (right)
+            st |= J_RIGHT;
+        if ((pad_bind[PBA_FIRE] && (raw & pad_bind[PBA_FIRE])) || (pad_bind[PBA_FIRE2] && (raw & pad_bind[PBA_FIRE2])))
+            st |= J_FIRE;
+        if ((st & J_UP) && (st & J_DOWN))
+            st &= ~(J_UP | J_DOWN);
+        if ((st & J_LEFT) && (st & J_RIGHT))
+            st &= ~(J_LEFT | J_RIGHT);
+        (*o).aim = 0;
+        pad_jump_only[idx] = pad_bind[PBA_ROCKET] && (raw & pad_bind[PBA_ROCKET]) && !(st & J_UP);          /* arriba solo del boton de salto: el heroe salta pero no sube escaleras (host_ladder_rd) */
+        if (pad_bind[PBA_ROCKET] && (raw & pad_bind[PBA_ROCKET])) st |= J_UP;
+        if ((st & J_UP) && (st & J_DOWN)) st &= ~(J_UP | J_DOWN);
+        (*o).st = st;
+        (*o).raw = raw;
+        (*o).acts = 0;
+        (*o).wnext = pad_bind[PBA_WNEXT] && (raw & pad_bind[PBA_WNEXT]) ? 1 : 0;
+        (*o).hold = pad_bind[PBA_HOLD] && (raw & pad_bind[PBA_HOLD]) ? 1 : 0;
+        if (pad_bind[PBA_GRENADE] && (raw & pad_bind[PBA_GRENADE]))
+            (*o).acts |= PA_GRENADE;
+        if (pad_bind[PBA_WPREV] && (raw & pad_bind[PBA_WPREV]))
+            (*o).acts |= PA_WBACK;
+        if (pad_bind[PBA_MENU] && (raw & pad_bind[PBA_MENU]))
+            (*o).acts |= PA_MENU;
+        if (pad_bind[PBA_EXIT] && (raw & pad_bind[PBA_EXIT]))
+            (*o).acts |= PA_EXIT;
+        if (pad_bind[PBA_WIDE] && (raw & pad_bind[PBA_WIDE])) (*o).acts |= PA_WIDE;
+        if (pad_bind[PBA_ZOOMIN] && (raw & pad_bind[PBA_ZOOMIN])) (*o).acts |= PA_ZOOMIN;
+        if (pad_bind[PBA_ZOOMOUT] && (raw & pad_bind[PBA_ZOOMOUT])) (*o).acts |= PA_ZOOMOUT;
+        if (pad_bind[PBA_MARK] && (raw & pad_bind[PBA_MARK])) (*o).acts |= PA_MARK;
+}
+
 int pads_count(void) {
     return n_connected;
 }
@@ -426,6 +480,7 @@ void pads_names(char *out, size_t n) {
     snprintf(out, n, "%d", n_connected);
 }
 
+#ifdef INPUT_XINPUT
 /* Reads the XInput pads (the first two are the players): joystick state from the left stick and D-pad, buttons, the
  * actions pressed and the right stick's direction. Disconnected slots are polled once per second only. Returns how
  * many pads (0..2). */
@@ -458,160 +513,98 @@ int pads_read(PadRead out[2]) {
         n_connected++;
         if (idx >= 2)
             continue;
-        const float DZ = 0.35f * 32768.0f;
-        int st = 0;
         XPad *p = &s.Gamepad;
+        const float DZ = 0.35f * 32768.0f;
         /* buttons without the D-pad; the triggers count as buttons */
         int raw = p->wButtons & ~0x000F;
         if (p->bLeftTrigger > 0.30f * 255)
             raw |= PB_LT;
         if (p->bRightTrigger > 0.30f * 255)
             raw |= PB_RT;
-        if ((p->wButtons & XB_UP) || p->sThumbLY > DZ)
-            st |= J_UP;
-        if ((p->wButtons & XB_DOWN) || p->sThumbLY < -DZ)
-            st |= J_DOWN;
-        if ((p->wButtons & XB_LEFT) || p->sThumbLX < -DZ)
-            st |= J_LEFT;
-        if ((p->wButtons & XB_RIGHT) || p->sThumbLX > DZ)
-            st |= J_RIGHT;
-        if ((pad_bind[PBA_FIRE] && (raw & pad_bind[PBA_FIRE])) || (pad_bind[PBA_FIRE2] && (raw & pad_bind[PBA_FIRE2])))
-            st |= J_FIRE;
-        if ((st & J_UP) && (st & J_DOWN))
-            st &= ~(J_UP | J_DOWN);
-        if ((st & J_LEFT) && (st & J_RIGHT))
-            st &= ~(J_LEFT | J_RIGHT);
-        out[idx].aim = 0;
-        pad_jump_only[idx] = pad_bind[PBA_ROCKET] && (raw & pad_bind[PBA_ROCKET]) && !(st & J_UP);          /* arriba solo del boton de salto: el heroe salta pero no sube escaleras (host_ladder_rd) */
-        if (pad_bind[PBA_ROCKET] && (raw & pad_bind[PBA_ROCKET])) st |= J_UP;
-        if ((st & J_UP) && (st & J_DOWN)) st &= ~(J_UP | J_DOWN);
-        out[idx].st = st;
-        out[idx].raw = raw;
-        out[idx].acts = 0;
-        out[idx].wnext = pad_bind[PBA_WNEXT] && (raw & pad_bind[PBA_WNEXT]) ? 1 : 0;
-        out[idx].hold = pad_bind[PBA_HOLD] && (raw & pad_bind[PBA_HOLD]) ? 1 : 0;
-        if (pad_bind[PBA_GRENADE] && (raw & pad_bind[PBA_GRENADE]))
-            out[idx].acts |= PA_GRENADE;
-        if (pad_bind[PBA_WPREV] && (raw & pad_bind[PBA_WPREV]))
-            out[idx].acts |= PA_WBACK;
-        if (pad_bind[PBA_MENU] && (raw & pad_bind[PBA_MENU]))
-            out[idx].acts |= PA_MENU;
-        if (pad_bind[PBA_EXIT] && (raw & pad_bind[PBA_EXIT]))
-            out[idx].acts |= PA_EXIT;
-        if (pad_bind[PBA_WIDE] && (raw & pad_bind[PBA_WIDE])) out[idx].acts |= PA_WIDE;
-        if (pad_bind[PBA_ZOOMIN] && (raw & pad_bind[PBA_ZOOMIN])) out[idx].acts |= PA_ZOOMIN;
-        if (pad_bind[PBA_ZOOMOUT] && (raw & pad_bind[PBA_ZOOMOUT])) out[idx].acts |= PA_ZOOMOUT;
-        if (pad_bind[PBA_MARK] && (raw & pad_bind[PBA_MARK])) out[idx].acts |= PA_MARK;
+        pad_map(&out[idx], idx, raw, (p->wButtons & XB_UP) || p->sThumbLY > DZ, (p->wButtons & XB_DOWN) || p->sThumbLY < -DZ,
+                (p->wButtons & XB_LEFT) || p->sThumbLX < -DZ, (p->wButtons & XB_RIGHT) || p->sThumbLX > DZ);
         idx++;
     }
     return idx;
 }
 #else
-int key_bind[KA_COUNT];
-int pad_bind[PBA_COUNT];
-int pad_jump_only[2];
-/* ---- redefinable keys ---- */
-/* The translated name of a key action ("Move up", "Fire"...). */
-const char *key_act_label(int a) {
-    (void)a;
-    return "";
+/* ---- mandos por SDL (Linux) ---- */
+static SDL_GameController *controllers[4];
+static SDL_JoystickID controller_ids[4] = {-1, -1, -1, -1};
+
+static int controller_buttons(SDL_GameController *c) {
+    static const struct {
+        SDL_GameControllerButton button;
+        int mask;
+    } map[] = {{SDL_CONTROLLER_BUTTON_A, XB_A},
+               {SDL_CONTROLLER_BUTTON_B, XB_B},
+               {SDL_CONTROLLER_BUTTON_X, XB_X},
+               {SDL_CONTROLLER_BUTTON_Y, XB_Y},
+               {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, XB_LB},
+               {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, XB_RB},
+               {SDL_CONTROLLER_BUTTON_BACK, XB_BACK},
+               {SDL_CONTROLLER_BUTTON_START, XB_START},
+               {SDL_CONTROLLER_BUTTON_LEFTSTICK, XB_L3},
+               {SDL_CONTROLLER_BUTTON_RIGHTSTICK, XB_R3}};
+    int raw = 0;
+    for (size_t i = 0; i < sizeof map / sizeof map[0]; i++)
+        if (SDL_GameControllerGetButton(c, map[i].button))
+            raw |= map[i].mask;
+    if (SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 9830)
+        raw |= PB_LT;
+    if (SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 9830)
+        raw |= PB_RT;
+    return raw;
 }
-/* The text id of the name (the menu translates it every time it draws). */
-const char *key_act_label_id(int a) {
-    (void)a;
-    return "";
-}
-/* The text id of the explanation of a key action. */
-const char *key_act_hint(int a) {
-    (void)a;
-    return "";
-}
-/* The action a key is assigned to, or -1. */
-int kbd_action(int vk) {
-    (void)vk;
-    return -1;
-}
-/* Treats the right Ctrl as the left one (they are one key for the controls). */
-int kbd_norm_vk(int vk) {
-    return vk;
-}
-/* Assigns a key to an action, taking it away from the action that had it; vk = 0 leaves the action unassigned. */
-void kbd_set_bind(int a, int vk) {
-    (void)a;
-    (void)vk;
-}
-/* The text of a key ("Up", "Ctrl", "Z", "Num 5", "(none)"). */
-void key_name(int vk, char *o, size_t n) {
-    (void)vk;
-    snprintf(o, n, "");
-}
-/* The joystick bit (J_*) a key stands for, or 0: the four direction keys and the two fire keys. */
-int kbd_joy_bit(int vk) {
-    (void)vk;
-    return 0;
-}
-/* The Atari ST scancode of a Windows key (letters, digits, function keys, punctuation, Backspace...), or 0 if the
- * game has no such key. */
-int kbd_scancode(int vk) {
-    (void)vk;
-    return 0;
-}
-/* The keys the fast-input thread must poll (the direction and fire keys; Ctrl with both variants). */
-int kbd_joy_keys(int *v) {
-    (void)v;
-    return 0;
-}
-/* ---- redefinable gamepad buttons ---- */
-/* The translated name of a pad action. */
-const char *pad_act_label(int a) {
-    (void)a;
-    return "";
-}
-/* The text id of the name. */
-const char *pad_act_label_id(int a) {
-    (void)a;
-    return "";
-}
-/* The text id of the explanation. */
-const char *pad_act_hint(int a) {
-    (void)a;
-    return "";
-}
-/* Assigns a pad button to an action (taking it from the one that had it); mask = 0 leaves the action unassigned. */
-void pad_set_bind(int a, int m) {
-    (void)a;
-    (void)m;
-}
-/* The name of a button ("A", "LB", "LT", "Start"...). */
-void pad_button_name(int m, char *o, size_t n) {
-    (void)m;
-    snprintf(o, n, "");
-}
-/* Can this button be assigned? (not the D-pad nor the sticks) */
-int pad_assignable(int m) {
-    (void)m;
-    return 0;
-}
-/* ---- defaults and saving into the options ---- */
-/* Puts the factory keys and buttons. */
-void input_defaults(void) {}
-void input_cfg_load(void) {}
-void input_cfg_save(void) {}
+
+/* Reads the pads (the first two are the players): the same result as the XInput path. */
 int pads_read(PadRead out[2]) {
-    (void)out;
-    return 0;
-}
-/* The action assigned to a pad button, or -1. */
-int pad_action_of(int m) {
-    (void)m;
-    return -1;
-}
-/* How many pads were found by the last read. */
-int pads_count(void) {
-    return 0;
-}
-/* The number of pads as text. */
-void pads_names(char *o, size_t n) {
-    snprintf(o, n, "0");
+    SDL_GameControllerUpdate();
+    for (int slot = 0; slot < 4; slot++)
+        if (controllers[slot] && !SDL_GameControllerGetAttached(controllers[slot])) {
+            SDL_GameControllerClose(controllers[slot]);
+            controllers[slot] = NULL;
+            controller_ids[slot] = -1;
+        }
+    int devices = SDL_NumJoysticks();
+    for (int device = 0; device < devices; device++) {
+        if (!SDL_IsGameController(device))
+            continue;
+        SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(device);
+        int known = 0;
+        for (int slot = 0; slot < 4; slot++)
+            if (controller_ids[slot] == id)
+                known = 1;
+        if (known)
+            continue;
+        for (int slot = 0; slot < 4; slot++)
+            if (!controllers[slot]) {
+                controllers[slot] = SDL_GameControllerOpen(device);
+                if (controllers[slot]) {
+                    controller_ids[slot] = id;
+                    break;
+                }
+            }
+    }
+    int idx = 0;
+    n_connected = 0;
+    for (int slot = 0; slot < 4; slot++) {
+        SDL_GameController *c = controllers[slot];
+        if (!c || !SDL_GameControllerGetAttached(c))
+            continue;
+        n_connected++;
+        if (idx >= 2)
+            continue;
+        const int DZ = (int)(0.35f * 32768.0f);
+        int lx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX);
+        int ly = -SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY);
+        pad_map(&out[idx], idx, controller_buttons(c),
+                SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_DPAD_UP) || ly > DZ,
+                SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_DPAD_DOWN) || ly < -DZ,
+                SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_DPAD_LEFT) || lx < -DZ,
+                SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_DPAD_RIGHT) || lx > DZ);
+        idx++;
+    }
+    return idx;
 }
 #endif

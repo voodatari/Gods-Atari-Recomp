@@ -8,15 +8,19 @@
  * ultimas muestras se funden con las primeras). Suena mientras corre el bucle del nivel; fuera de el (puntuacion,
  * tienda, menus) se apaga en 1,5 s y al volver sigue por donde iba. El guardian ($3B8 != 0) cambia a su pista.
  */
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <shellapi.h>
+#else
+#include <sys/stat.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
 #include <stdint.h>
 #include "host.h"
+#include "port.h"
 #define MINIMP3_IMPLEMENTATION
 #include "../third_party/audio/minimp3.h"
 
@@ -148,22 +152,30 @@ static int16_t *decode_file(const char *path, int *frames)
 
 /* ---------------------------------------------------------------------------------------------- pistas */
 #define NT 8                                                     /* 0..3 = world1..4, 4..7 = boss1..4 */
-typedef struct { volatile LONG state; int16_t *pcm; int frames; long pos; char path[700]; } Track;   /* state: 0 nada, 1 decodificando, 2 lista, 3 no hay o no se pudo leer */
+typedef struct { volatile int state; int16_t *pcm; int frames; long pos; char path[700]; } Track;   /* state: 0 nada, 1 decodificando, 2 lista, 3 no hay o no se pudo leer */
 static Track tr[NT];
 static const char *EXT[] = { ".mp3", ".ogg", ".wav" };
-static void track_dir(char *out, size_t n) { if (bgm_dir[0]) snprintf(out, n, "%s", bgm_dir); else snprintf(out, n, "%s/music", app_dir()); }
+static void track_dir(char *out, size_t n) { if (bgm_dir[0]) snprintf(out, n, "%s", bgm_dir); else snprintf(out, n, "%s/music", user_dir()); }          /* (la carpeta que se abre y donde el usuario pone las suyas) */
+/* un fichero de la carpeta de la musica: en la del usuario; sin opcion bg_music_dir, tambien en la que viene con el programa (si son distintas: AppImage) */
+static int track_file(const char *name, char *out, size_t n)
+{
+    char d[700]; track_dir(d, sizeof d); snprintf(out, n, "%s/%s", d, name);
+    if (file_exists(out)) return 1;
+    if (bgm_dir[0] || !strcmp(user_dir(), app_dir())) return 0;
+    snprintf(out, n, "%s/music/%s", app_dir(), name);
+    return file_exists(out);
+}
 const char *bgm_folder(void) { static char d[700]; track_dir(d, sizeof d); return d; }
 static int find_file(int t, char *out, size_t n)
 {
-    char d[700]; track_dir(d, sizeof d);
-    for (int e = 0; e < 3; e++) { snprintf(out, n, "%s/%s%d%s", d, t < 4 ? "world" : "boss", t % 4 + 1, EXT[e]); if (GetFileAttributesA(out) != INVALID_FILE_ATTRIBUTES) return 1; }
+    for (int e = 0; e < 3; e++) { char nm[40]; snprintf(nm, sizeof nm, "%s%d%s", t < 4 ? "world" : "boss", t % 4 + 1, EXT[e]); if (track_file(nm, out, n)) return 1; }
     return 0;
 }
-static DWORD WINAPI dec_thread(LPVOID p)
+static void *dec_thread(void *p)
 {
     Track *t = (Track *)p; int fr = 0; int16_t *pcm = decode_file(t->path, &fr);
-    if (pcm) { t->pcm = pcm; t->frames = fr; t->pos = 0; host_log("Musica de fondo: %s (%.1f s)", t->path, fr / (double)FS); InterlockedExchange(&t->state, 2); }
-    else { host_log("Musica de fondo: no se pudo leer %s", t->path); InterlockedExchange(&t->state, 3); }
+    if (pcm) { t->pcm = pcm; t->frames = fr; t->pos = 0; host_log("Musica de fondo: %s (%.1f s)", t->path, fr / (double)FS); __atomic_store_n(&t->state, 2, __ATOMIC_SEQ_CST); }
+    else { host_log("Musica de fondo: no se pudo leer %s", t->path); __atomic_store_n(&t->state, 3, __ATOMIC_SEQ_CST); }
     return 0;
 }
 static void request(int t)
@@ -171,7 +183,7 @@ static void request(int t)
     if (t < 0 || tr[t].state) return;
     if (!find_file(t, tr[t].path, sizeof tr[t].path)) { tr[t].state = 3; return; }
     tr[t].state = 1;
-    HANDLE h = CreateThread(NULL, 0, dec_thread, &tr[t], 0, NULL); if (h) CloseHandle(h); else tr[t].state = 3;
+    if (!port_thread_start(dec_thread, &tr[t], NULL)) tr[t].state = 3;
 }
 static void release(int t) { if (tr[t].state == 2) { free(tr[t].pcm); tr[t].pcm = NULL; tr[t].frames = 0; tr[t].pos = 0; tr[t].state = 0; } else if (tr[t].state == 3) tr[t].state = 0; }
 /* Al cambiar de carpeta o al activar la opcion se vuelve a buscar todo (lo que se esta decodificando termina y se suelta despues) */
@@ -181,13 +193,19 @@ void bgm_rescan(void) { rescan = 1; }
 /* ---------------------------------------------------------------------------------------------- volumen de cada pista */
 /* volumenes.txt en la carpeta de la musica: "world1 = -3.5" (dB; 0 = como viene el fichero). Se relee si cambia, aunque se este jugando. */
 static float tgain[NT] = { 1, 1, 1, 1, 1, 1, 1, 1 };
-static FILETIME vol_ft; static long vol_chk;
+static uint64_t vol_ft; static long vol_chk;                 /* fecha del fichero de volumenes */
 static void load_vols(void)
 {
-    char d[700], p[760]; track_dir(d, sizeof d); snprintf(p, sizeof p, "%s/volumenes.txt", d);
-    WIN32_FILE_ATTRIBUTE_DATA fa; FILETIME ft = { 0, 0 };
-    if (GetFileAttributesExA(p, GetFileExInfoStandard, &fa)) ft = fa.ftLastWriteTime;
-    if (ft.dwLowDateTime == vol_ft.dwLowDateTime && ft.dwHighDateTime == vol_ft.dwHighDateTime) return;
+    char p[760]; track_file("volumenes.txt", p, sizeof p);
+    uint64_t ft = 0;
+#ifdef _WIN32
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    if (GetFileAttributesExA(p, GetFileExInfoStandard, &fa)) ft = ((uint64_t)fa.ftLastWriteTime.dwHighDateTime << 32) | fa.ftLastWriteTime.dwLowDateTime;
+#else
+    struct stat st;
+    if (!stat(p, &st)) ft = (uint64_t)st.st_mtim.tv_sec * 1000000000ull + (uint64_t)st.st_mtim.tv_nsec;
+#endif
+    if (ft == vol_ft) return;
     vol_ft = ft; for (int t = 0; t < NT; t++) tgain[t] = 1;
     FILE *f = fopen(p, "r"); if (!f) return;
     char ln[256];
@@ -260,6 +278,6 @@ int bgm_mix(float *out, int n)
 /* Abre la carpeta de la musica en el explorador (la crea si no existe) */
 void bgm_open_folder(void)
 {
-    char d[700]; track_dir(d, sizeof d); CreateDirectoryA(d, NULL);
-    ShellExecuteA(NULL, "open", d, NULL, NULL, SW_SHOWNORMAL);
+    char d[700]; track_dir(d, sizeof d); port_mkdir(d);
+    port_open_folder(d);
 }

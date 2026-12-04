@@ -1,0 +1,40 @@
+name: Linux build
+
+# Compila el port para Linux x64 y crea la AppImage (se descarga como artefacto del run). No hay datos del juego en el
+# repositorio ni en el paquete: el jugador pone sus discos. Se lanza a mano:  gh workflow run linux.yml
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libsdl2-dev libgl-dev squashfs-tools zstd curl
+
+      - name: Build
+        run: bash build-linux.sh
+
+      - name: Package
+        run: bash package-linux.sh
+
+      - name: Check the AppImage
+        run: |
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/dist/Gods-Atari-Recomp-for-Linux-x64.appimage" --appimage-extract >/dev/null
+          test -x squashfs-root/gods && test -f squashfs-root/usr/lib/libSDL2-2.0.so.0
+          test -z "$(find squashfs-root \( -iname GO1 -o -iname GO2 -o -iname 'Disk.*' \) -print)"
+          if LD_LIBRARY_PATH=squashfs-root/usr/lib ldd squashfs-root/gods | grep -i "not found"; then exit 1; fi
+          sha256sum "$GITHUB_WORKSPACE/dist/"*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gods-linux
+          path: dist/*

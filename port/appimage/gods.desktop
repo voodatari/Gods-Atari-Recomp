@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Gods
+Comment=Gods (Atari ST) native port
+Exec=gods
+Icon=gods
+Categories=Game;
+Terminal=false

@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Empaqueta build-linux/ (build-linux.sh) en una AppImage en dist/, con SDL2 dentro. Necesita curl y squashfs-tools. Como en el
+# port de Dogs of War: appimagetool 1.9.1 y runtime verificados por SHA-256.
+set -euo pipefail
+
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+build_dir="${BUILD:-$root/build-linux}"
+out_dir="${OUT:-$root/dist}"
+name="Gods-Atari-Recomp-for-Linux-x64"
+tool_url="https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage"
+tool_sha256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
+runtime_url="https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64"
+runtime_sha256="617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46"
+
+for path in "$build_dir/gods" "$build_dir/data" "$build_dir/shaders" "$build_dir/music" "$build_dir/laterales.txt" \
+    "$root/port/appimage/AppRun" "$root/port/appimage/gods.desktop" "$root/port/appimage/gods.png" "$root/README.md" "$root/third_party/THIRD_PARTY.md"; do
+    [[ -e "$path" ]] || { printf 'Required file is missing: %s\n' "$path" >&2; exit 1; }
+done
+
+cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/gods-appimage"
+mkdir -p "$cache_dir"
+fetch() { # url sha256 destino modo
+    if [[ ! -f "$3" ]] || [[ "$(sha256sum "$3" | cut -d ' ' -f 1)" != "$2" ]]; then
+        curl -fL --retry 3 "$1" -o "$3.download"
+        printf '%s  %s\n' "$2" "$3.download" | sha256sum -c -
+        chmod "$4" "$3.download"
+        mv -f "$3.download" "$3"
+    fi
+}
+fetch "$tool_url" "$tool_sha256" "$cache_dir/appimagetool-x86_64.AppImage" 755
+fetch "$runtime_url" "$runtime_sha256" "$cache_dir/runtime-x86_64" 644
+
+sdl_library="$(ldd "$build_dir/gods" | awk '$1 == "libSDL2-2.0.so.0" { print $3; exit }')"
+[[ -n "$sdl_library" && -f "$sdl_library" ]] || { printf 'Could not locate the SDL2 runtime library used by gods.\n' >&2; exit 1; }
+
+stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT
+appdir="$stage/$name.AppDir"
+mkdir -p "$appdir/data" "$appdir/shaders" "$appdir/music" "$appdir/usr/lib" "$out_dir"
+install -m 755 "$build_dir/gods" "$appdir/gods"
+install -m 755 "$root/port/appimage/AppRun" "$appdir/AppRun"
+install -m 644 "$root/port/appimage/gods.desktop" "$appdir/gods.desktop"
+install -m 644 "$root/port/appimage/gods.png" "$appdir/gods.png"
+ln -s gods.png "$appdir/.DirIcon"
+install -m 755 "$sdl_library" "$appdir/usr/lib/libSDL2-2.0.so.0"
+cp -a "$build_dir/data/." "$appdir/data/"
+cp -a "$build_dir/shaders/." "$appdir/shaders/"
+cp -a "$build_dir/music/." "$appdir/music/"
+cp -a "$build_dir/laterales.txt" "$root/README.md" "$appdir/"
+cp -a "$root/third_party/THIRD_PARTY.md" "$appdir/"
+
+# ningun dato del juego dentro del paquete
+if [[ -n "$(find "$appdir" \( -iname 'GO1' -o -iname 'GO2' -o -iname 'Disk.*' \) -print)" ]]; then
+    printf 'The package contains game data.\n' >&2
+    exit 1
+fi
+
+env APPIMAGE_EXTRACT_AND_RUN=1 "$cache_dir/appimagetool-x86_64.AppImage" --no-appstream --comp zstd \
+    --runtime-file "$cache_dir/runtime-x86_64" "$appdir" "$stage/$name.AppImage"
+install -m 755 "$stage/$name.AppImage" "$out_dir/$name.appimage"
+printf 'Created %s\n' "$out_dir/$name.appimage"

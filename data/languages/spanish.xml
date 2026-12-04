@@ -562,4 +562,6 @@
   <string id="sep.music">MÚSICA</string>
   <string id="sep.spatial">AUDIO ESPACIAL Y REVERBERACIÓN</string>
   <string id="sep.gameplay">JUGABILIDAD</string>
+  <string id="menu.gpu_wait">Esperar a la GPU tras cada fotograma (Linux)</string>
+  <string id="menu.gpu_wait.hint">Espera a que la tarjeta gráfica termine cada fotograma antes de empezar el siguiente, lo que evita que el controlador acumule fotogramas en cola. Puede reducir el retardo entre pulsar un botón y ver el resultado, a cambio de algo más de CPU. Pruébalo si notas el juego con retardo.</string>
 </language>

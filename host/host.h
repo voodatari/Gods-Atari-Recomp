@@ -10,6 +10,12 @@
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
+#ifndef _WIN32
+#include <strings.h>
+#define _stricmp strcasecmp
+#define _strnicmp strncasecmp
+#define _strdup strdup
+#endif
 
 /* ---- utilidades (util.c) ---- */
 double now_s(void); /* segundos (reloj monotono de alta resolucion) */
@@ -19,6 +25,8 @@ int wait_event_ms(void *ev, double ms);
 void host_log(const char *fmt, ...);
 void host_log_file(const char *fmt, ...); /* solo a error.log */
 const char *app_dir(void);                /* carpeta del ejecutable */
+const char *user_dir(void);               /* carpeta donde el programa escribe: la del ejecutable salvo GODS_USER_DIR (AppImage) */
+void user_or_app_path(char *out, size_t n, const char *name);   /* el fichero de la carpeta del usuario si existe; si no, el que viene con el programa */
 void path_join(char *out, size_t n, const char *a, const char *b);
 int file_exists(const char *p);
 int dir_exists(const char *p);

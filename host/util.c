@@ -1,8 +1,15 @@
-/* util.c - host utilities (Windows): time, log, paths and files. */
+/* util.c - host utilities (Windows and POSIX): time, log, paths and files. Taken from the portable fork of Dogs of War. */
 #include "host.h"
+#include "port.h"
 #include <stdarg.h>
+#include <limits.h>
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <errno.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
 #endif
 
 /* Seconds on a high-resolution monotonic clock. */
@@ -15,7 +22,10 @@ double now_s(void) {
     QueryPerformanceCounter(&c);
     return (double)c.QuadPart / (double)f.QuadPart;
 #else
-    return 0.0;
+    struct timespec t;
+    if (clock_gettime(CLOCK_MONOTONIC, &t) != 0)
+        return 0.0;
+    return (double)t.tv_sec + (double)t.tv_nsec / 1000000000.0;
 #endif
 }
 
@@ -34,7 +44,7 @@ static HANDLE get_timer(void) {
     return hr_timer;
 }
 #endif
-/* 1 if the event (HANDLE) was signaled before ms; ev may be NULL = just sleep */
+/* 1 if the event (Windows HANDLE / PortEvent elsewhere) was signaled before ms; ev may be NULL = just sleep */
 int wait_event_ms(void *ev, double ms) {
 #ifdef _WIN32
     HANDLE t = get_timer();
@@ -56,8 +66,12 @@ int wait_event_ms(void *ev, double ms) {
     Sleep((DWORD)(ms + 0.5));
     return 0;
 #else
-    (void)ev;
-    (void)ms;
+    if (ms <= 0)
+        return ev ? port_event_wait((PortEvent *)ev, 0) : 0;
+    unsigned timeout = ms >= (double)UINT_MAX ? UINT_MAX : (unsigned)(ms + 0.999);
+    if (ev)
+        return port_event_wait((PortEvent *)ev, timeout);
+    sleep_ms(ms);
     return 0;
 #endif
 }
@@ -69,10 +83,25 @@ void sleep_ms(double ms) {
         return;
     }
     wait_event_ms(NULL, ms);
+#else
+    if (ms <= 0)
+        return;
+    struct timespec req;
+    req.tv_sec = (time_t)(ms / 1000.0);
+    req.tv_nsec = (long)((ms - (double)req.tv_sec * 1000.0) * 1000000.0);
+    while (nanosleep(&req, &req) != 0 && errno == EINTR) {
+    }
 #endif
 }
 
 static FILE *logf_ = NULL;
+static void log_open(void) {
+    if (!logf_) {
+        char p[900];
+        path_join(p, sizeof p, user_dir(), "error.log");
+        logf_ = fopen(p, "a");
+    }
+}
 /* to the error.log file only (informational notices that must not go to the console) */
 void host_log_file(const char *fmt, ...) {
     char buf[1024];
@@ -80,11 +109,7 @@ void host_log_file(const char *fmt, ...) {
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
-    if (!logf_) {
-        char p[600];
-        path_join(p, sizeof p, app_dir(), "error.log");
-        logf_ = fopen(p, "a");
-    }
+    log_open();
     if (logf_) {
         fprintf(logf_, "%s\n", buf);
         fflush(logf_);
@@ -99,11 +124,7 @@ void host_log(const char *fmt, ...) {
     va_end(ap);
     fprintf(stderr, "[dow] %s\n", buf);
     fflush(stderr);
-    if (!logf_) {
-        char p[600];
-        path_join(p, sizeof p, app_dir(), "error.log");
-        logf_ = fopen(p, "a");
-    }
+    log_open();
     if (logf_) {
         fprintf(logf_, "%s\n", buf);
         fflush(logf_);
@@ -123,12 +144,47 @@ const char *app_dir(void) {
             n--;
         p[n] = 0;
         snprintf(dir, sizeof dir, "%s", p);
+#else
+        ssize_t n = readlink("/proc/self/exe", dir, sizeof dir - 1);
+        if (n > 0) {
+            dir[n] = 0;
+            char *slash = strrchr(dir, '/');
+            if (slash)
+                *slash = 0;
+        } else
+            snprintf(dir, sizeof dir, ".");
 #endif
         for (char *c = dir; *c; c++)
             if (*c == 0x5C)
                 *c = '/';
     }
     return dir;
+}
+
+/* The folder where the program writes (options, saves, logs, extracted graphics, the user's music): the folder of the
+ * executable, unless GODS_USER_DIR says otherwise (the AppImage is read only and sets it to the user's config folder). */
+const char *user_dir(void) {
+    static char dir[600];
+    if (!dir[0]) {
+        const char *e = getenv("GODS_USER_DIR");
+        if (e && e[0]) {
+            snprintf(dir, sizeof dir, "%s", e);
+            port_mkdir(dir);
+        } else
+            snprintf(dir, sizeof dir, "%s", app_dir());
+    }
+    return dir;
+}
+/* Full path of a file the program reads and may rewrite (e.g. "laterales.txt"): the one in the user folder if it exists,
+ * else the one shipped next to the executable (in out). */
+void user_or_app_path(char *out, size_t n, const char *name) {
+    path_join(out, n, user_dir(), name);
+    if (file_exists(out) || dir_exists(out))
+        return;
+    char a[900];
+    path_join(a, sizeof a, app_dir(), name);
+    if (file_exists(a) || dir_exists(a))
+        snprintf(out, n, "%s", a);
 }
 
 /* Joins two parts of a path with a slash. */
@@ -142,7 +198,8 @@ int file_exists(const char *p) {
     DWORD a = GetFileAttributesA(p);
     return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
 #else
-    return 0;
+    struct stat st;
+    return stat(p, &st) == 0 && S_ISREG(st.st_mode);
 #endif
 }
 /* Is there a folder at that path? */
@@ -151,7 +208,8 @@ int dir_exists(const char *p) {
     DWORD a = GetFileAttributesA(p);
     return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
 #else
-    return 0;
+    struct stat st;
+    return stat(p, &st) == 0 && S_ISDIR(st.st_mode);
 #endif
 }
 

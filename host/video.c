@@ -1,12 +1,20 @@
 /*
- * video.c - Windows window + OpenGL: RGB texture at scale S, scaling with aspect and filter, built-in
- * CRT shaders (none, scanlines, crt) and external RetroArch ones (single-pass .glsl), and an overlaid RGBA layer (menu)
- * that is drawn AFTER the shader.
+ * video.c - Window + OpenGL: RGB texture at scale S, scaling with aspect and filter, built-in CRT shaders (none,
+ * scanlines, crt) and external RetroArch ones (single-pass .glsl), and an overlaid RGBA layer (menu) that is drawn AFTER
+ * the shader. The drawing is the same everywhere; the window is Win32 (this file, with a GDI fallback) or SDL
+ * (port/video_sdl.inc, Linux).
  */
 #include "video.h"
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(GODS_SDL)          /* GODS_SDL: la ventana SDL tambien en Windows (pruebas del port) */
+#define VIDEO_WIN 1
 #include <windows.h>
 #include <GL/gl.h>
+#else
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
+#include <SDL_opengl.h>
+#include <stddef.h>
+#include "port.h"
 #endif
 
 VidCfg vcfg = {"Soft CRT", 1, 0, "", {0.35f, 0.25f, 0.10f, 1.10f, 0.35f, 0.15f}, 0};
@@ -15,7 +23,6 @@ const char *VID_SOURCES[3] = {"Scaled", "320x200 averaged", "320x200 exact"};
 const char *VID_ASPECTS[4] = {"Original 4:3", "Square pixels 16:10", "Stretch", "Integer"};
 const char *VID_PRESETS[4] = {"None", "Scanlines", "Soft CRT", "Full CRT"};
 
-#ifdef _WIN32
 typedef char GLchar_;
 #ifndef GL_RGB8
 #define GL_RGB8 0x8051
@@ -29,17 +36,39 @@ typedef char GLchar_;
 #ifndef GL_CLAMP_TO_EDGE
 #define GL_CLAMP_TO_EDGE 0x812F
 #endif
+#ifndef GL_FRAGMENT_SHADER
 #define GL_FRAGMENT_SHADER 0x8B30
-#define GL_VERTEX_SHADER   0x8B31
-#define GL_COMPILE_STATUS  0x8B81
-#define GL_LINK_STATUS     0x8B82
+#endif
+#ifndef GL_VERTEX_SHADER
+#define GL_VERTEX_SHADER 0x8B31
+#endif
+#ifndef GL_COMPILE_STATUS
+#define GL_COMPILE_STATUS 0x8B81
+#endif
+#ifndef GL_LINK_STATUS
+#define GL_LINK_STATUS 0x8B82
+#endif
+#ifndef GL_INFO_LOG_LENGTH
 #define GL_INFO_LOG_LENGTH 0x8B84
-#define GL_ARRAY_BUFFER    0x8892
-#define GL_STATIC_DRAW     0x88E4
-#define GL_TEXTURE0        0x84C0
-#define GL_FRAMEBUFFER     0x8D40
+#endif
+#ifndef GL_ARRAY_BUFFER
+#define GL_ARRAY_BUFFER 0x8892
+#endif
+#ifndef GL_STATIC_DRAW
+#define GL_STATIC_DRAW 0x88E4
+#endif
+#ifndef GL_TEXTURE0
+#define GL_TEXTURE0 0x84C0
+#endif
+#ifndef GL_FRAMEBUFFER
+#define GL_FRAMEBUFFER 0x8D40
+#endif
+#ifndef GL_COLOR_ATTACHMENT0
 #define GL_COLOR_ATTACHMENT0 0x8CE0
+#endif
+#ifndef GL_FRAMEBUFFER_COMPLETE
 #define GL_FRAMEBUFFER_COMPLETE 0x8CD5
+#endif
 #define GLFN(ret, name, args)                                                                                          \
     typedef ret(APIENTRY *PFN_##name) args;                                                                            \
     static PFN_##name p_##name
@@ -76,6 +105,7 @@ GLFN(void, glDeleteProgram, (GLuint));
 GLFN(void, glDeleteShader, (GLuint));
 GLFN(void, glGenVertexArrays, (GLsizei, GLuint *));
 GLFN(void, glBindVertexArray, (GLuint));
+#ifdef VIDEO_WIN
 typedef BOOL(WINAPI *PFN_swapint)(int);
 static PFN_swapint p_swapint;
 static long(WINAPI *p_dwmflush)(void);
@@ -89,11 +119,19 @@ static void apply_sync(void) {
         p_swapint(getenv("DOW_SWAPINT") ? atoi(getenv("DOW_SWAPINT")) : (use_dwm ? 0 : 1));
 }
 #define LOADGL(n) p_##n = (PFN_##n)wglGetProcAddress(#n)
+#else
+#define LOADGL(n) p_##n = (PFN_##n)SDL_GL_GetProcAddress(#n)
+#endif
 
 /* size of the client area */
+#ifdef VIDEO_WIN
 static HWND hwnd;
 static HDC hdc;
 static HGLRC hrc;
+#else
+static SDL_Window *window;
+static SDL_GLContext gl_context;
+#endif
 static int client_w = 0, client_h = 0;
 static int source_w, source_h, texture_w, texture_h, texture_rgba;
 static GLuint tex_main, tex_ov, vbo, vao;
@@ -101,8 +139,10 @@ static int cursor_shown;                                                        
 static GLuint ext_tex; static int ext_w, ext_h, vid_lw = 320, vid_lh = 192;   /* origen en una textura de la GPU (area ampliada): la textura, su tamano y el ancho logico del juego (320 normal) */
 static int ov_w = 0, ov_h = 0, ov_on = 0;
 static int fullscreen = 0;
+#ifdef VIDEO_WIN
 static RECT win_rect;
 static LONG win_style;
+#endif
 static char shaders_dir_path[500];
 static char ext_names[64][64];
 static char ext_paths[64][520];
@@ -113,6 +153,7 @@ static int frame_n = 0;
 static char shot_path[600];
 static char ext_cur[64];
 
+#ifdef VIDEO_WIN
 /* ---- window events ---- */
 #define EVQ 512
 static VEvent event_queue[EVQ];
@@ -208,6 +249,7 @@ int video_poll(VEvent *e) {
     return 1;
 }
 
+#endif
 /* ---- shaders ---- */
 static const char *VERT_SRC = "#version 330\nin vec2 in_pos; in vec2 in_uv; out vec2 uv;\nvoid main() { gl_Position = "
                               "vec4(in_pos, 0.0, 1.0); uv = in_uv; }\n";
@@ -380,6 +422,7 @@ static GLuint load_external(const char *path) {
 }
 
 /* ---- external shaders and presets ---- */
+#ifdef VIDEO_WIN
 /* Lists the .glsl files of the shader folder. */
 static void scan_external(void) {
     n_ext = 0;
@@ -403,6 +446,30 @@ static void scan_external(void) {
     } while (FindNextFileA(h, &fd));
     FindClose(h);
 }
+#else
+static int ext_entry(const char *name, void *ctx) {
+    (void)ctx;
+    if (n_ext >= 64)
+        return 0;
+    snprintf(ext_names[n_ext], sizeof ext_names[0], "%.63s", name);
+    char *dot = strrchr(ext_names[n_ext], '.');
+    if (dot)
+        *dot = 0;
+    n_ext++;
+    return 1;
+}
+static int ext_cmp(const void *a, const void *b) { return _stricmp((const char *)a, (const char *)b); }
+/* Lists the .glsl files of the shader folder, in alphabetical order like Windows gives them. */
+static void scan_external(void) {
+    n_ext = 0;
+    if (!shaders_dir_path[0])
+        return;
+    port_list_files(shaders_dir_path, ".glsl", ext_entry, NULL);
+    qsort(ext_names, (size_t)n_ext, sizeof ext_names[0], ext_cmp);
+    for (int i = 0; i < n_ext; i++)
+        snprintf(ext_paths[i], sizeof ext_paths[0], "%.450s/%.63s.glsl", shaders_dir_path, ext_names[i]);
+}
+#endif
 /* How many external shaders were found. */
 int video_external_count(void) {
     return n_ext;
@@ -450,7 +517,7 @@ static int preset_shader(void) {
 }
 
 /* ---- window and context ---- */
-/* ---- window and context ---- */
+#ifdef VIDEO_WIN
 int video_refresh_hz(void) {
     DEVMODEA dm;
     memset(&dm, 0, sizeof dm);
@@ -479,8 +546,93 @@ const char *video_take_error(void) {
 void video_title(const char *t) {
     SetWindowTextA(hwnd, t);
 }
+#else
+/* A shader error to report, once; NULL if there is none. */
+const char *video_take_error(void) {
+    if (!error_pending)
+        return NULL;
+    error_pending = 0;
+    return error_text;
+}
+void video_size(int *w, int *h) {
+    *w = client_w;
+    *h = client_h;
+}
+#endif
 
 static int soft_mode = 0;
+static uint8_t *soft_src = NULL;                       /* modo sin OpenGL (solo Windows, GDI) */
+static uint8_t *soft_ovl = NULL;
+static int soft_ow = 0, soft_oh = 0;
+/* The OpenGL functions beyond 1.1 (the context must be current). */
+static void load_gl(void) {
+    LOADGL(glCreateShader);
+    LOADGL(glShaderSource);
+    LOADGL(glCompileShader);
+    LOADGL(glGetShaderiv);
+    LOADGL(glGetShaderInfoLog);
+    LOADGL(glCreateProgram);
+    LOADGL(glAttachShader);
+    LOADGL(glLinkProgram);
+    LOADGL(glGetProgramiv);
+    LOADGL(glGetProgramInfoLog);
+    LOADGL(glUseProgram);
+    LOADGL(glGetUniformLocation);
+    LOADGL(glGetAttribLocation);
+    LOADGL(glUniform1i);
+    LOADGL(glUniform1f);
+    LOADGL(glUniform2f);
+    LOADGL(glUniformMatrix4fv);
+    LOADGL(glGenBuffers);
+    LOADGL(glBindBuffer);
+    LOADGL(glBufferData);
+    LOADGL(glVertexAttribPointer);
+    LOADGL(glEnableVertexAttribArray);
+    LOADGL(glDisableVertexAttribArray);
+    LOADGL(glActiveTexture);
+    LOADGL(glDeleteProgram);
+    LOADGL(glDeleteShader);
+    LOADGL(glGenVertexArrays);
+    LOADGL(glBindVertexArray);
+    LOADGL(glGenFramebuffers);
+    LOADGL(glBindFramebuffer);
+    LOADGL(glFramebufferTexture2D);
+    LOADGL(glCheckFramebufferStatus);
+    LOADGL(glUniform1fv);
+}
+/* Textures, buffers and shader programs (0 if the built-in shaders do not compile: no OpenGL 3.3). */
+static int gl_objects(void) {
+    if (!p_glCreateShader || !p_glGenVertexArrays)
+        return 0;
+    glGenTextures(1, &tex_main);
+    glBindTexture(GL_TEXTURE_2D, tex_main);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    texture_rgba = 0, glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, source_w, source_h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+    texture_w = source_w;
+    texture_h = source_h;
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenTextures(1, &tex_ov);
+    glBindTexture(GL_TEXTURE_2D, tex_ov);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    static const float Q[16] = {-1, -1, 0, 1, 1, -1, 1, 1, -1, 1, 0, 0, 1, 1, 1, 0};
+    p_glGenVertexArrays(1, &vao);
+    p_glBindVertexArray(vao);
+    p_glGenBuffers(1, &vbo);
+    p_glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    p_glBufferData(GL_ARRAY_BUFFER, sizeof Q, Q, GL_STATIC_DRAW);
+    /* the program's shaders do not compile: the no-shader mode is used */
+    if (!builtin(0))
+        return 0;
+    builtin(1); builtin(2);                                           /* los otros programas integrados (scanlines, CRT) se compilan ahora y no al primer dibujo / al cambiar de preajuste (65 ms de parada) */
+    scan_external();
+    return 1;
+}
+
+#ifdef VIDEO_WIN
 /* Opens the window and an OpenGL context, loads the extension functions, makes the buffers and the overlay program.
  * Returns 0 if OpenGL 3.3 is not available (then the software mode is used). Also declares the process DPI-aware:
  * without it Windows stretches the window by hand on scaled screens, which made fullscreen run at 12 fps on a 4K
@@ -537,39 +689,7 @@ static int open_gl(int w, int h, int sw, int sh, const char *shaders_dir) {
     hrc = wglCreateContext(hdc);
     if (!hrc || !wglMakeCurrent(hdc, hrc))
         return 0;
-    LOADGL(glCreateShader);
-    LOADGL(glShaderSource);
-    LOADGL(glCompileShader);
-    LOADGL(glGetShaderiv);
-    LOADGL(glGetShaderInfoLog);
-    LOADGL(glCreateProgram);
-    LOADGL(glAttachShader);
-    LOADGL(glLinkProgram);
-    LOADGL(glGetProgramiv);
-    LOADGL(glGetProgramInfoLog);
-    LOADGL(glUseProgram);
-    LOADGL(glGetUniformLocation);
-    LOADGL(glGetAttribLocation);
-    LOADGL(glUniform1i);
-    LOADGL(glUniform1f);
-    LOADGL(glUniform2f);
-    LOADGL(glUniformMatrix4fv);
-    LOADGL(glGenBuffers);
-    LOADGL(glBindBuffer);
-    LOADGL(glBufferData);
-    LOADGL(glVertexAttribPointer);
-    LOADGL(glEnableVertexAttribArray);
-    LOADGL(glDisableVertexAttribArray);
-    LOADGL(glActiveTexture);
-    LOADGL(glDeleteProgram);
-    LOADGL(glDeleteShader);
-    LOADGL(glGenVertexArrays);
-    LOADGL(glBindVertexArray);
-    LOADGL(glGenFramebuffers);
-    LOADGL(glBindFramebuffer);
-    LOADGL(glFramebufferTexture2D);
-    LOADGL(glCheckFramebufferStatus);
-    LOADGL(glUniform1fv);
+    load_gl();
     p_swapint = (PFN_swapint)wglGetProcAddress("wglSwapIntervalEXT");
     /* With swap interval 1 the driver waits for the VBL SPINNING (one core at 100 %). Interval 0 is preferred, waiting
        for the DWM composition (DwmFlush, blocks without using CPU); DOW_VSYNC=1 goes back to the classic vsync. */
@@ -583,33 +703,8 @@ static int open_gl(int w, int h, int sw, int sh, const char *shaders_dir) {
     if (getenv("DOW_VSYNC"))
         force_vsync = 1;
     apply_sync();
-    if (!p_glCreateShader || !p_glGenVertexArrays)
+    if (!gl_objects())
         return 0;
-    glGenTextures(1, &tex_main);
-    glBindTexture(GL_TEXTURE_2D, tex_main);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    texture_rgba = 0, glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, source_w, source_h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
-    texture_w = source_w;
-    texture_h = source_h;
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glGenTextures(1, &tex_ov);
-    glBindTexture(GL_TEXTURE_2D, tex_ov);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    static const float Q[16] = {-1, -1, 0, 1, 1, -1, 1, 1, -1, 1, 0, 0, 1, 1, 1, 0};
-    p_glGenVertexArrays(1, &vao);
-    p_glBindVertexArray(vao);
-    p_glGenBuffers(1, &vbo);
-    p_glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    p_glBufferData(GL_ARRAY_BUFFER, sizeof Q, Q, GL_STATIC_DRAW);
-    /* the program's shaders do not compile: the no-shader mode is used */
-    if (!builtin(0))
-        return 0;
-    builtin(1); builtin(2);                                           /* los otros programas integrados (scanlines, CRT) se compilan ahora y no al primer dibujo / al cambiar de preajuste (65 ms de parada) */
-    scan_external();
     { RECT r0; GetClientRect(hwnd, &r0); glViewport(0, 0, r0.right, r0.bottom); glClearColor(0, 0, 0, 1); for (int k = 0; k < 2; k++) { glClear(GL_COLOR_BUFFER_BIT); SwapBuffers(hdc); } }          /* los dos buffers en negro antes de mostrar la ventana */
     if (getenv("GODS_HIDDEN")) ShowWindow(hwnd, SW_SHOWNOACTIVATE); else { ShowWindow(hwnd, SW_SHOW); SetForegroundWindow(hwnd); }
     RECT cr;
@@ -622,9 +717,6 @@ static int open_gl(int w, int h, int sw, int sh, const char *shaders_dir) {
 /* ------------------------------------------------------------------------------------------------ software mode (GDI,
  * no OpenGL or shaders) If there is no OpenGL 3.3 (missing driver, remote desktop, virtual machine...) or the shaders
  * do not compile, the image is scaled with GDI: same aspect, filter and menu, without CRT effects. */
-static uint8_t *soft_src = NULL;
-static uint8_t *soft_ovl = NULL;
-static int soft_ow = 0, soft_oh = 0;
 static HBITMAP soft_bm = NULL;
 static HDC soft_dc = NULL;
 static void *soft_bits = NULL;
@@ -754,12 +846,24 @@ static void soft_draw(void) {
     }
     BitBlt(hdc, 0, 0, ww, wh, soft_dc, 0, 0, SRCCOPY);
 }
+#endif
 
 /* ---- opening and closing ---- */
 /* Is the window in software mode (no shaders)? */
 int video_is_software(void) {
     return soft_mode;
 }
+/* forgets the shader programs and textures (the context goes away) */
+static void gl_forget(void) {
+    for (int i = 0; i < 3; i++)
+        prog_builtin[i] = 0;
+    prog_ov = 0;
+    prog_ext = 0;
+    prog_ext_name[0] = 0;
+    prog_blur = fbo_blur = tex_blur = 0;
+    blur_w = blur_h = blur_bad = 0;
+}
+#ifdef VIDEO_WIN
 void video_close(void);
 /* Opens the window: OpenGL if possible, else the software mode. w x h = the size of the client area, sw x sh = the
  * size of the game image that video_upload will send. */
@@ -772,13 +876,7 @@ int video_open(int w, int h, int sw, int sh, const char *shaders_dir) {
 
 /* Closes the window and frees everything. */
 void video_close(void) {
-    for (int i = 0; i < 3; i++)
-        prog_builtin[i] = 0;
-    prog_ov = 0;
-    prog_ext = 0;
-    prog_ext_name[0] = 0;
-    prog_blur = fbo_blur = tex_blur = 0;
-    blur_w = blur_h = blur_bad = 0;
+    gl_forget();
     if (soft_mode) {
         soft_mode = 0;
         free(soft_src);
@@ -807,6 +905,7 @@ void video_close(void) {
         hwnd = NULL;
     }
 }
+#endif
 
 /* ---- what is shown ---- */
 /* Changes the size of the game image that video_upload sends (320 S x 200 S: the same image drawn S times bigger, to move things by fractions of a pixel). */
@@ -967,6 +1066,7 @@ void video_rect(int *x, int *y, int *w, int *h) {
     *y = (wh - h2) / 2;
 }
 
+#ifdef VIDEO_WIN
 /* Raton: posicion en el area cliente y boton izquierdo; devuelve 0 si la ventana no esta activa o el puntero queda fuera. */
 int video_mouse(int *x, int *y, int *left) {
     POINT pt;
@@ -975,6 +1075,7 @@ int video_mouse(int *x, int *y, int *left) {
     return pt.x >= 0 && pt.y >= 0 && pt.x < client_w && pt.y < client_h;
 }
 void video_show_cursor(int on) { cursor_shown = on; }
+#endif
 void video_logical(int *lw, int *lh) { *lw = vid_lw; *lh = vid_lh; }     /* tamano logico de la imagen presentada (sin las 8 filas del rotulo) */
 
 /* ---- drawing a frame ---- */
@@ -1163,19 +1264,32 @@ static GLuint blur_pass(GLuint src, int sw, int sh, double var) {
     return tex_blur;
 }
 
+#ifdef VIDEO_WIN
+static void frame_begin(void) {}
+static void frame_swap(void) { SwapBuffers(hdc); }
+static void frame_wait(void) { if (use_dwm) p_dwmflush(); }
+static void frame_soft(void) { soft_draw(); }
+#else
+static void frame_begin(void);
+static void frame_swap(void);
+static void frame_wait(void);
+static void frame_soft(void) {}
+#endif
+
 /* Draws one frame: clears the window, picks the shader (external, or built-in by preset) and sets its uniforms, draws
  * the game image in its rectangle and then the menu, takes the screenshot if one was requested, swaps buffers and
  * waits for the screen. The uniforms follow the RetroArch convention (OutputSize, TextureSize, InputSize...). */
 void video_draw(void) {
     if (soft_mode) {
         frame_n++;
-        soft_draw();
+        frame_soft();
         return;
     }
     frame_n++;
+    frame_begin();
     int ww = client_w, wh = client_h;
     if (ww < 1 || wh < 1) {
-        SwapBuffers(hdc);
+        frame_swap();
         return;
     }
     GLuint src = ext_tex ? ext_tex : tex_main;
@@ -1273,9 +1387,8 @@ void video_draw(void) {
         free(fl);
         shot_path[0] = 0;
     }
-    SwapBuffers(hdc);
-    if (use_dwm)
-        p_dwmflush();
+    frame_swap();
+    frame_wait();
 }
 /* ---- screenshots and fullscreen ---- */
 /* Asks for a PNG of the window's contents to be written at the end of the next frame. */
@@ -1284,6 +1397,7 @@ int video_screenshot(const char *path) {
     return 1;
 }
 
+#ifdef VIDEO_WIN
 /* Switches between a window and fullscreen. Fullscreen is a borderless window one pixel taller than the monitor: it
  * covers the taskbar, and because it is not exactly the size of the screen Windows keeps it in composition instead of
  * "independent flip", where DwmFlush would not synchronise. */
@@ -1322,4 +1436,12 @@ void video_set_fullscreen(int on) {
 int video_is_fullscreen(void) {
     return fullscreen;
 }
+void *video_gl_proc(const char *name) { return (void *)wglGetProcAddress(name); }
+int video_key_down(int vk) { return (GetKeyState(vk) & 0x8000) != 0; }
+int video_caps_lock(void) { return GetKeyState(VK_CAPITAL) & 1; }
+int video_mouse_right(void) { return (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0; }
+void video_set_glfinish(int on) { (void)on; }          /* solo la ventana SDL */
+int video_get_glfinish(void) { return 0; }
+#else
+#include "../port/video_sdl.inc"
 #endif

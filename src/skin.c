@@ -9,8 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <direct.h>
-#include <windows.h>
+#include "port.h"
 #include "cpu.h"
 #include "tos.h"
 #include "depack.h"
@@ -83,7 +82,21 @@ const char *skin_name(int i) { return i >= 0 && i < nsk ? sk[i].name : ""; }
 int skin_find(const char *name) { skin_scan(); for (int i = 0; i < nsk; i++) if (!_stricmp(sk[i].name, name)) return i; return 0; }
 const char *skin_status(void) { return g_status; }
 
-static void skins_dir(char *out, size_t n) { snprintf(out, n, "%s/data/skins", app_dir()); }
+static void skins_dir(char *out, size_t n) { snprintf(out, n, "%s/data/skins", user_dir()); }          /* se extraen de los discos del usuario: en su carpeta */
+/* una carpeta de data/skins: es una piel si tiene skin.txt */
+static int skin_entry(const char *name, void *ctx)
+{
+    const char *base = (const char *)ctx;
+    if (nsk >= MAXSK || name[0] == '.') return 1;
+    for (int i = 1; i < nsk; i++) { const char *s = strrchr(sk[i].dir, '/'); if (s && !_stricmp(s + 1, name)) return 1; }
+    char txt[800]; snprintf(txt, sizeof txt, "%s/%s/skin.txt", base, name);
+    FILE *f = fopen(txt, "rb"); if (!f) return 1;
+    char line[200], nm[40]; snprintf(nm, sizeof nm, "%.39s", name);
+    while (fgets(line, sizeof line, f)) if (!strncmp(line, "name=", 5)) { size_t l = strcspn(line + 5, "\r\n"); if (l > 0 && l < sizeof nm) { memcpy(nm, line + 5, l); nm[l] = 0; } }
+    fclose(f);
+    snprintf(sk[nsk].name, sizeof sk[nsk].name, "%s", nm); snprintf(sk[nsk].dir, sizeof sk[nsk].dir, "%s/%s", base, name); nsk++;
+    return 1;
+}
 
 void skin_scan(void)
 {
@@ -94,20 +107,9 @@ void skin_scan(void)
     done = 1;
     snprintf(sk[0].name, sizeof sk[0].name, "Atari"); sk[0].dir[0] = 0; nsk = 1;
     if (!skin_amiga_present()) skin_extract_amiga();
-    char base[700]; skins_dir(base, sizeof base);
-    WIN32_FIND_DATAA fd; char pat[760]; snprintf(pat, sizeof pat, "%s/*", base);
-    HANDLE h = FindFirstFileA(pat, &fd);
-    if (h == INVALID_HANDLE_VALUE) return;
-    do {
-        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == '.' || nsk >= MAXSK) continue;
-        char txt[800]; snprintf(txt, sizeof txt, "%s/%s/skin.txt", base, fd.cFileName);
-        FILE *f = fopen(txt, "rb"); if (!f) continue;
-        char line[200], nm[40]; snprintf(nm, sizeof nm, "%s", fd.cFileName);
-        while (fgets(line, sizeof line, f)) if (!strncmp(line, "name=", 5)) { size_t l = strcspn(line + 5, "\r\n"); if (l > 0 && l < sizeof nm) { memcpy(nm, line + 5, l); nm[l] = 0; } }
-        fclose(f);
-        snprintf(sk[nsk].name, sizeof sk[nsk].name, "%s", nm); snprintf(sk[nsk].dir, sizeof sk[nsk].dir, "%s/%s", base, fd.cFileName); nsk++;
-    } while (FindNextFileA(h, &fd));
-    FindClose(h);
+    static char base[700], base2[700]; skins_dir(base, sizeof base);
+    port_list_dirs(base, skin_entry, base);
+    if (strcmp(user_dir(), app_dir())) { snprintf(base2, sizeof base2, "%s/data/skins", app_dir()); port_list_dirs(base2, skin_entry, base2); }
 }
 
 /* Cabecera de un clevNx.map desempaquetado: 2 * (w0 + 2) bytes con w0 = primera palabra (44 en los mundos 1 y 3, 46 en el 2, 10 en el 4 de Atari y 50 en el de Amiga); despues vienen las dos
@@ -144,7 +146,7 @@ static void ste_rgb(unsigned w, uint8_t *o)
 
 int skin_amiga_present(void)
 {
-    char p[800]; snprintf(p, sizeof p, "%s/data/skins/amiga/skin.txt", app_dir());
+    char p[800]; snprintf(p, sizeof p, "%s/data/skins/amiga/skin.txt", user_dir());
     FILE *f = fopen(p, "rb"); if (!f) return 0;
     char line[200]; int ok = 0; while (fgets(line, sizeof line, f)) if (!strncmp(line, "version=3", 9)) ok = 1;      /* la v1 cortaba los mapas con una cabecera fija de 44 bytes: se vuelve a extraer */
     fclose(f); return ok;
@@ -156,9 +158,9 @@ int skin_extract_amiga(void)
     size_t al = 0; uint32_t sl = 0;
     const uint8_t *ad = amiga_disk(2, &al), *sd = tos_disk(1, &sl);
     if (!ad || !sd) return 0;
-    char dir[800]; snprintf(dir, sizeof dir, "%s/data", app_dir()); _mkdir(dir);
-    snprintf(dir, sizeof dir, "%s/data/skins", app_dir()); _mkdir(dir);
-    snprintf(dir, sizeof dir, "%s/data/skins/amiga", app_dir()); _mkdir(dir);
+    char dir[800]; snprintf(dir, sizeof dir, "%s/data", user_dir()); port_mkdir(dir);
+    snprintf(dir, sizeof dir, "%s/data/skins", user_dir()); port_mkdir(dir);
+    snprintf(dir, sizeof dir, "%s/data/skins/amiga", user_dir()); port_mkdir(dir);
     static uint8_t pi1[40000], pi2[40000], tmp[MAPMAX], img[320 * 400];
     int sheets = 0;
     for (int w = 1; w <= 4; w++)
@@ -315,8 +317,8 @@ int skin_ram_part(void)
 static int load_all_in(int world, int part, int tiles_src, int map_src);
 static int load_all(int world, int part, int tiles_src, int map_src)
 {
-    LARGE_INTEGER q0, q1, qf; QueryPerformanceCounter(&q0); int r = load_all_in(world, part, tiles_src, map_src); QueryPerformanceCounter(&q1); QueryPerformanceFrequency(&qf);
-    if (getenv("GODS_HITCH")) fprintf(stderr, "CARGA piel: mundo %d parte %d tiles %d mapa %d: %.1f ms%c", world, part, tiles_src, map_src, (double)(q1.QuadPart - q0.QuadPart) * 1000.0 / (double)qf.QuadPart, 10);
+    double t0 = now_s(); int r = load_all_in(world, part, tiles_src, map_src);
+    if (getenv("GODS_HITCH")) fprintf(stderr, "CARGA piel: mundo %d parte %d tiles %d mapa %d: %.1f ms%c", world, part, tiles_src, map_src, (now_s() - t0) * 1000.0, 10);
     return r;
 }
 static int load_all_in(int world, int part, int tiles_src, int map_src)

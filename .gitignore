@@ -1,5 +1,7 @@
 # compilados, partidas y opciones locales
 /build/
+/build-linux/
+/dist/
 *.exe
 *.pdb
 *.o

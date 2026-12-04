@@ -54,6 +54,14 @@ int video_screenshot(const char *path);
 const char *video_take_error(void);
 int video_refresh_hz(void);
 void *video_hwnd(void);
+void *video_gl_proc(const char *name);                 /* direccion de una funcion de OpenGL (wgl / SDL) */
+int video_key_down(int vk);                            /* esta pulsada la tecla (codigos VK_) */
+int video_caps_lock(void);                             /* bloqueo de mayusculas puesto */
+int video_mouse_right(void);                           /* boton derecho del raton */
+/* Solo la ventana SDL (Linux): tras presentar cada fotograma, esperar a que la GPU lo termine (glFinish), para que el controlador no
+ * acumule fotogramas en cola y retrase la respuesta a las teclas (aprendido en el port de Dogs of War) */
+void video_set_glfinish(int on);
+int video_get_glfinish(void);
 
 /* window events */
 enum { VE_QUIT, VE_KEY, VE_CHAR, VE_FOCUS, VE_RESIZE };

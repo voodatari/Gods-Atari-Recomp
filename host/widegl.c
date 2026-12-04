@@ -9,9 +9,19 @@
  *   4. rotulo inferior (8 filas) centrado, con sus bordes extendidos a los lados.
  * El color sale de la paleta de CADA LINEA (tabla de 16 x 200 que da scene_wide_palette), que es lo que hace el raster de colores de las ventanas: el fragmento sabe su linea de juego.
  */
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(GODS_SDL)
 #include <windows.h>
 #include <GL/gl.h>
+#else
+#ifdef _WIN32
+#include <windows.h>
+#endif
+#include <SDL_opengl.h>          /* contexto de compatibilidad (glBegin, gl_Vertex) */
+#include <stddef.h>
+#endif
+#ifndef APIENTRY
+#define APIENTRY
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,20 +33,48 @@
 
 typedef char GLchar_;
 typedef ptrdiff_t GLsizeiptr_;
+#ifndef GL_FRAGMENT_SHADER
 #define GL_FRAGMENT_SHADER 0x8B30
-#define GL_VERTEX_SHADER   0x8B31
-#define GL_COMPILE_STATUS  0x8B81
-#define GL_LINK_STATUS     0x8B82
-#define GL_FRAMEBUFFER     0x8D40
+#endif
+#ifndef GL_VERTEX_SHADER
+#define GL_VERTEX_SHADER 0x8B31
+#endif
+#ifndef GL_COMPILE_STATUS
+#define GL_COMPILE_STATUS 0x8B81
+#endif
+#ifndef GL_LINK_STATUS
+#define GL_LINK_STATUS 0x8B82
+#endif
+#ifndef GL_FRAMEBUFFER
+#define GL_FRAMEBUFFER 0x8D40
+#endif
+#ifndef GL_COLOR_ATTACHMENT0
 #define GL_COLOR_ATTACHMENT0 0x8CE0
+#endif
+#ifndef GL_FRAMEBUFFER_COMPLETE
 #define GL_FRAMEBUFFER_COMPLETE 0x8CD5
-#define GL_TEXTURE0        0x84C0
-#define GL_TEXTURE1        0x84C1
-#define GL_R8              0x8229
-#define GL_RED             0x1903
-#define GL_CLAMP_TO_EDGE   0x812F
-#define GL_RGBA8           0x8058
-#define GL_BGRA            0x80E1
+#endif
+#ifndef GL_TEXTURE0
+#define GL_TEXTURE0 0x84C0
+#endif
+#ifndef GL_TEXTURE1
+#define GL_TEXTURE1 0x84C1
+#endif
+#ifndef GL_R8
+#define GL_R8 0x8229
+#endif
+#ifndef GL_RED
+#define GL_RED 0x1903
+#endif
+#ifndef GL_CLAMP_TO_EDGE
+#define GL_CLAMP_TO_EDGE 0x812F
+#endif
+#ifndef GL_RGBA8
+#define GL_RGBA8 0x8058
+#endif
+#ifndef GL_BGRA
+#define GL_BGRA 0x80E1
+#endif
 #define GLFN(ret, name, args) typedef ret(APIENTRY *PFN_##name) args; static PFN_##name p_##name
 GLFN(GLuint, glCreateShader, (GLenum));
 GLFN(void, glShaderSource, (GLuint, GLsizei, const GLchar_ **, const GLint *));
@@ -133,7 +171,7 @@ int widegl_init(void)
     if (ready >= 0) return ready;
     ready = 0;
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-#define LOAD(n) do { p_##n = (PFN_##n)wglGetProcAddress(#n); if (!p_##n) return 0; } while (0)
+#define LOAD(n) do { p_##n = (PFN_##n)video_gl_proc(#n); if (!p_##n) return 0; } while (0)
     LOAD(glCreateShader); LOAD(glShaderSource); LOAD(glCompileShader); LOAD(glGetShaderiv); LOAD(glGetShaderInfoLog); LOAD(glCreateProgram); LOAD(glAttachShader); LOAD(glLinkProgram);
     LOAD(glGetProgramiv); LOAD(glGetProgramInfoLog); LOAD(glUseProgram); LOAD(glGetUniformLocation); LOAD(glUniform1i); LOAD(glUniform1f); LOAD(glUniform2f); LOAD(glActiveTexture);
     LOAD(glGenFramebuffers); LOAD(glBindFramebuffer); LOAD(glFramebufferTexture2D); LOAD(glCheckFramebufferStatus); LOAD(glBindVertexArray);
@@ -438,4 +476,3 @@ unsigned widegl_render_rawpw(const uint32_t *px, int pw, int S, int vw, int vh, 
     p_glUseProgram(0);
     return finish(W, H, S, outw, outh);
 }
-#endif

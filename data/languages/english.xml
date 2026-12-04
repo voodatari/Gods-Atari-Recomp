@@ -562,4 +562,6 @@
   <string id="sep.music">MUSIC</string>
   <string id="sep.spatial">SPATIAL AUDIO AND REVERB</string>
   <string id="sep.gameplay">GAMEPLAY</string>
+  <string id="menu.gpu_wait">Wait for the GPU after each frame (Linux)</string>
+  <string id="menu.gpu_wait.hint">Waits until the graphics card has finished each frame before starting the next one, which stops the driver from queuing frames ahead. It can cut the delay between pressing a button and seeing the result, at a little more CPU. Try it if the game feels laggy.</string>
 </language>

@@ -7,8 +7,12 @@
 #include "machine.h"
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <ucontext.h>
+#endif
 
 uint32_t d0, d1, d2, d3, d4, d5, d6, d7;
 uint32_t a0, a1, a2, a3, a4, a5, a6, a7;
@@ -61,6 +65,7 @@ void wr_watch_hit(uint32_t a, int n)
     fprintf(stderr, "[f%llu] ESCRITURA %06X (%d bytes) val=%08X a7=%06X%c",
             (unsigned long long)frame_count, a, n,
             n == 1 ? rd8(a) : n == 2 ? rd16(a) : rd32(a), a7, 10);
+#ifdef _WIN32
     {
         static uintptr_t base;
         if (!base) base = (uintptr_t)GetModuleHandleA(NULL);
@@ -70,6 +75,7 @@ void wr_watch_hit(uint32_t a, int n)
         for (int i = 0; i < (int)nf; i++) fprintf(stderr, " %llX", (unsigned long long)((uintptr_t)stk[i] - base));
         fprintf(stderr, "%c", 10);
     }
+#endif
     fprintf(stderr, "  d0=%08X d1=%08X d2=%08X a0=%06X a1=%06X a2=%06X a3=%06X sr=%04X%c",
             d0, d1, d2, a0, a1, a2, a3, (unsigned)get_sr(), 10);
     fprintf(stderr, "  dst:"); for (int i = -8; i < 16; i++) fprintf(stderr, " %02X", rd8(a + (uint32_t)i));
@@ -157,7 +163,13 @@ uint32_t bcd_sub(uint32_t s, uint32_t d)
 }
 
 /* ------------------------------------------------------------------------------------------ fibra */
+#ifdef _WIN32
 static LPVOID host_fiber, game_fiber;
+#else
+#define GAME_STACK_SIZE (16u << 20)                     /* la pila de la fibra del juego (como en Dogs of War) */
+static ucontext_t host_context, game_context;
+static uint8_t *game_stack;
+#endif
 static int in_game;
 int in_game_ctx(void) { return in_game; }
 static uint32_t start_pc;
@@ -171,7 +183,11 @@ void yield_to_host(int rc)
 {
     (void)rc;
     if (!in_game) return;                            /* en una interrupcion no se cede */
+#ifdef _WIN32
     SwitchToFiber(host_fiber);
+#else
+    swapcontext(&game_context, &host_context);
+#endif
 }
 
 uint32_t fn_ring[64]; int fn_ri;
@@ -187,9 +203,14 @@ void rte_return(void)
     uint32_t sr = rd16(a7); ret_addr = rd32(a7 + 2); a7 += 6; set_sr(sr);
 }
 
+#ifdef _WIN32
 static VOID CALLBACK game_entry(LPVOID p)
 {
     (void)p;
+#else
+static void game_entry(void)
+{
+#endif
     static long toplog_from = -2;
     uint32_t pc = start_pc;
     for (;;) {
@@ -214,15 +235,31 @@ void native_start(uint32_t pc)
 {
     start_pc = pc;
     wr_watch_init();
+#ifdef _WIN32
     if (!host_fiber) host_fiber = IsThreadAFiber() ? GetCurrentFiber() : ConvertThreadToFiber(0);
     if (game_fiber) DeleteFiber(game_fiber);
     game_fiber = CreateFiber(8u << 20, game_entry, 0);
+#else
+    if (!game_stack) game_stack = (uint8_t *)malloc(GAME_STACK_SIZE);
+    if (!game_stack || getcontext(&game_context) != 0) { fprintf(stderr, "no se pudo crear la corrutina del juego%c", 10); exit(1); }
+    game_context.uc_stack.ss_sp = game_stack;            /* native_start solo se llama desde el anfitrion: la pila anterior se puede reutilizar */
+    game_context.uc_stack.ss_size = GAME_STACK_SIZE;
+    game_context.uc_stack.ss_flags = 0;
+    game_context.uc_link = &host_context;
+    makecontext(&game_context, game_entry, 0);
+#endif
 }
 
 void native_run(int32_t budget)
 {
     cpu_budget = budget + (cpu_budget < 0 ? cpu_budget : 0);          /* el exceso de la linea anterior se descuenta */
-    in_game = 1; SwitchToFiber(game_fiber); in_game = 0;
+    in_game = 1;
+#ifdef _WIN32
+    SwitchToFiber(game_fiber);
+#else
+    swapcontext(&host_context, &game_context);
+#endif
+    in_game = 0;
 }
 
 int native_irq_mask(void) { return (sr_sys >> 8) & 7; }
@@ -290,7 +327,11 @@ void host_miss(uint32_t pc)
 #endif
     fprintf(stderr, "salto a codigo no recompilado: %06X (a7=%06X ret=%06X)\n", pc, a7, rd32(a7));
     fprintf(stderr, "  d0=%08X d1=%08X d2=%08X a0=%06X a1=%06X a3=%06X a4=%06X a5=%06X a6=%06X fotograma %llu\n", d0, d1, d2, a0, a1, a3, a4, a5, a6, (unsigned long long)frame_count);
-    { FILE *lf = fopen("gods_error.txt", "a"); if (lf) { fprintf(lf, "fotograma %llu: salto a codigo no recompilado %06X (a7=%06X ret=%06X)\n", (unsigned long long)frame_count, pc, a7, rd32(a7)); fclose(lf); } }
+    { char ep[900] = "gods_error.txt";
+#ifndef _WIN32
+      { extern const char *user_dir(void); snprintf(ep, sizeof ep, "%s/gods_error.txt", user_dir()); }          /* la AppImage es de solo lectura */
+#endif
+      FILE *lf = fopen(ep, "a"); if (lf) { fprintf(lf, "fotograma %llu: salto a codigo no recompilado %06X (a7=%06X ret=%06X)\n", (unsigned long long)frame_count, pc, a7, rd32(a7)); fclose(lf); } }
 #ifdef FNTRACE
     fprintf(stderr, "ultimas rutinas:"); for (int i = 31; i >= 0; i--) fprintf(stderr, " %06X", fn_ring[(fn_ri - 1 - i) & 63]); fprintf(stderr, "\n");
 #endif

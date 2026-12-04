@@ -9,10 +9,10 @@ case $what in nat2|nat2t) ;; *) echo "uso: bash mk.sh [nat2|nat2t]"; exit 1;; es
 ob=build/objb; extra=""; exe=gods
 if [ $what = nat2t ]; then ob=build/objbt; extra="-DITRACE"; exe=godsboott; fi
 mkdir -p $ob
-for f in src/machine.c src/main.c src/rt.c src/tos.c src/hostfns.c src/amiga.c src/amsnd.c src/scene.c src/bgrender.c src/tilemark.c src/depack.c src/skin.c src/worldx.c src/ym.c src/audioout.c third_party/audio/stb_vorbis.c host/*.c gen/out_am/*.c gen/out_boot/*.c gen/out_s2/*.c gen/out_fe/*.c gen/out_l/*.c gen/out_ei/*.c gen/out_eng/*.c; do
+for f in src/machine.c src/main.c src/rt.c src/tos.c src/hostfns.c src/amiga.c src/amsnd.c src/scene.c src/bgrender.c src/tilemark.c src/depack.c src/skin.c src/worldx.c src/ym.c src/audioout.c third_party/audio/stb_vorbis.c host/*.c port/*.c gen/out_am/*.c gen/out_boot/*.c gen/out_s2/*.c gen/out_fe/*.c gen/out_l/*.c gen/out_ei/*.c gen/out_eng/*.c; do
   o=$ob/$(basename $(dirname $f))_$(basename $f .c).o
   amf=""; case $f in gen/out_am/*) amf="-DAMIGA_MEM";; esac
-  if [ ! -f $o ] || [ $f -nt $o ] || [ src/cpu.h -nt $o ] || [ src/machine.h -nt $o ] || { [ $f = src/hostfns.c ] && [ src/wide_sites.h -nt $o ]; } || { grep -q 'scene\.h"' $f && [ src/scene.h -nt $o ]; }; then $CC -c -O1 -w -DNATIVE -DBOOTFLOW $([ -z "$amf" ] && echo -DFNTRACE) $amf $extra -I gen/out_boot -I gen/out_s2 -I gen/out_fe -I gen/out_l -I gen/out_ei -I gen/out_eng -I gen/out_am -I src -I host -I third_party/libopenmpt -o $o $f || exit 1; fi
+  if [ ! -f $o ] || [ $f -nt $o ] || [ src/cpu.h -nt $o ] || [ src/machine.h -nt $o ] || { [ $f = src/hostfns.c ] && [ src/wide_sites.h -nt $o ]; } || { grep -q 'scene\.h"' $f && [ src/scene.h -nt $o ]; } || [ host/host.h -nt $o ] || [ host/video.h -nt $o ] || [ port/port.h -nt $o ]; then $CC -c -O1 -w -DNATIVE -DBOOTFLOW $([ -z "$amf" ] && echo -DFNTRACE) $amf $extra -I gen/out_boot -I gen/out_s2 -I gen/out_fe -I gen/out_l -I gen/out_ei -I gen/out_eng -I gen/out_am -I src -I host -I port -I third_party -I third_party/libopenmpt -o $o $f || exit 1; fi
 done
 [ -f build/libopenmpt.a ] || bash third_party/build_openmpt.sh || exit 1          # una vez (varios minutos)
 python -m ziglang c++ -O1 $ob/*.o build/libopenmpt.a -lopengl32 -lgdi32 -luser32 -lwinmm -lole32 -luuid -lshell32 -lshlwapi -ladvapi32 -loleaut32 -o build/$exe.exe || exit 1

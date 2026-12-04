@@ -1,7 +1,6 @@
-/* Gods STe - port nativo: anfitrion de Windows (ventana, teclado, ritmo de fotogramas, capturas) */
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <mmsystem.h>
+/* Gods STe - port nativo: arranque, pruebas sin ventana y capturas (Windows y Linux) */
+#include "../host/host.h"
+#include "../port/port.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -254,8 +253,18 @@ int main(int argc, char **argv)
                 FILE *t = fopen(p1, "rb");
                 if (t) { fclose(t); snprintf(found[0], 700, "%s", p1); snprintf(found[1], 700, "%s", p2); boot1 = found[0]; boot2 = found[1]; }
             }
+        { const char *dd = getenv("GODS_DATA_DIR");          /* la carpeta de datos del usuario (AppImage): manda sobre las demas; los nombres, en mayusculas o minusculas */
+          static const char *dr[][2] = { { "GO1", "GO2" }, { "go1", "go2" } };
+          for (int k = 0; dd && dd[0] && k < 2; k++) {
+              char p1[700], p2[700]; snprintf(p1, sizeof p1, "%s/%s", dd, dr[k][0]); snprintf(p2, sizeof p2, "%s/%s", dd, dr[k][1]);
+              if (file_exists(p1)) { snprintf(found[0], 700, "%s", p1); snprintf(found[1], 700, "%s", p2); boot1 = found[0]; boot2 = found[1]; break; }
+          } }
         if (!boot1 && !headless) {
-            MessageBoxA(NULL, "No se encontraron los discos originales del juego (GO1 y GO2). Copialos en la carpeta data junto a gods.exe (data/GO1 y data/GO2).", "Gods", MB_OK | MB_ICONERROR);
+#ifdef _WIN32
+            port_alert("Gods", "No se encontraron los discos originales del juego (GO1 y GO2). Copialos en la carpeta data junto a gods.exe (data/GO1 y data/GO2).");
+#else
+            { char m[1100]; const char *dd = getenv("GODS_DATA_DIR"); snprintf(m, sizeof m, "Game disks not found (GO1 and GO2). Copy them to %s%s", dd && dd[0] ? dd : app_dir(), dd && dd[0] ? "/" : "/data/"); port_alert("Gods", m); }
+#endif
             return 1;
         }
     }
@@ -318,7 +327,7 @@ int main(int argc, char **argv)
               int jt = jr; host_rec_filter(&jt); jr = (uint8_t)jt; }
             machine_set_joy(jr);
             { static uint8_t lastj; if ((jr ^ lastj) & 0x80) machine_mouse((jr & 0x80) ? 3 : 0); lastj = jr; }
-            { static LARGE_INTEGER qf; LARGE_INTEGER q0, q1; static double *tm; static int tn; if (getenv("GODS_TIMING")) { if (!qf.QuadPart) { QueryPerformanceFrequency(&qf); tm = (double *)malloc(sizeof(double) * 200000); } QueryPerformanceCounter(&q0); machine_run_frame(); QueryPerformanceCounter(&q1); if (tn < 200000) tm[tn++] = (double)(q1.QuadPart - q0.QuadPart) * 1000.0 / (double)qf.QuadPart; if (tm[tn - 1] > 8.0) fprintf(stderr, "pico f%d %.1f ms%c", f, tm[tn - 1], 10); if (f == headless - 1) { for (int i = 0; i < tn; i++) for (int j = i + 1; j < tn; j++) if (0) (void)j; double mx = 0, sm = 0; int over = 0; for (int i = 0; i < tn; i++) { sm += tm[i]; if (tm[i] > mx) mx = tm[i]; if (tm[i] > 8.0) over++; } fprintf(stderr, "run_frame: media %.2f ms, max %.2f ms, > 8 ms: %d de %d%c", sm / tn, mx, over, tn, 10); } } else machine_run_frame(); }
+            { static double *tm; static int tn; if (getenv("GODS_TIMING")) { if (!tm) tm = (double *)malloc(sizeof(double) * 200000); double q0 = now_s(); machine_run_frame(); if (tn < 200000) tm[tn++] = (now_s() - q0) * 1000.0; if (tm[tn - 1] > 8.0) fprintf(stderr, "pico f%d %.1f ms%c", f, tm[tn - 1], 10); if (f == headless - 1) { for (int i = 0; i < tn; i++) for (int j = i + 1; j < tn; j++) if (0) (void)j; double mx = 0, sm = 0; int over = 0; for (int i = 0; i < tn; i++) { sm += tm[i]; if (tm[i] > mx) mx = tm[i]; if (tm[i] > 8.0) over++; } fprintf(stderr, "run_frame: media %.2f ms, max %.2f ms, > 8 ms: %d de %d%c", sm / tn, mx, over, tn, 10); } } else machine_run_frame(); }
             scene_ticker_push(scene_vtime + scene_frame_dur);
             if (getenv("GODS_RASTERLOG")) { extern int machine_pal_transitions(void); static int lastn = -1; int n = machine_pal_transitions(); if (n != lastn) { fprintf(stderr, "raster f%d: %d cambios de paleta%c", f, n, 10); lastn = n; } }
             if (getenv("GODS_RASTERLOG")) { static int l3 = -1;
@@ -338,13 +347,13 @@ int main(int argc, char **argv)
               if (ok && (w != lw || p != lp || x != lx || y != ly)) { fprintf(stderr, "[f%d] camseen mundo=%d parte=%d x=%d y=%d%c", f, w, p, x, y, 10); lw = w; lp = p; lx = x; ly = y; } }
             if (getenv("GODS_MAPDUMP")) { extern void scene_wide_palette(uint32_t *out); extern void bg_tile_indices(uint32_t id, uint8_t *out); extern int bg_map_id(int c, int r); int mf = atoi(getenv("GODS_MAPDUMP")); const char *mp = strchr(getenv("GODS_MAPDUMP"), ':'); if (mp && f == mf) { static uint32_t pal[200 * 16]; scene_wide_palette(pal); FILE *mo = fopen(mp + 1, "wb"); if (mo) { fprintf(mo, "P6\n4096 1024\n255\n"); static uint8_t row[4096 * 3]; for (int y = 0; y < 1024; y++) { for (int c = 0; c < 128; c++) { uint8_t t[512]; bg_tile_indices((uint32_t)bg_map_id(c, y >> 4), t); for (int x = 0; x < 32; x++) { uint32_t col = pal[100 * 16 + (t[(y & 15) * 32 + x] & 15)]; uint8_t *q = row + (c * 32 + x) * 3; q[0] = (col >> 16) & 255; q[1] = (col >> 8) & 255; q[2] = col & 255; } } fwrite(row, 1, sizeof row, mo); } fclose(mo); } } }
             if (getenv("GODS_PALDUMP") && f == atoi(getenv("GODS_PALDUMP"))) { extern void scene_wide_palette(uint32_t *out); static uint32_t pl[200 * 16]; scene_wide_palette(pl); for (int y = 1; y < 200; y++) { int ch = 0; char b[80] = ""; for (int c = 0; c < 16; c++) if (pl[y * 16 + c] != pl[(y - 1) * 16 + c]) { ch++; sprintf(b + strlen(b), " %d", c); } if (ch) fprintf(stderr, "linea %d cambia colores:%s%c", y, b, 10); } }
-            if (getenv("GODS_BENCHPRES")) { static LARGE_INTEGER qf; static double *tp; static int tpn; static uint8_t *bi; static uint32_t *bo; int S = atoi(getenv("GODS_BENCHPRES")); LARGE_INTEGER q0, q1;
-                if (!qf.QuadPart) { QueryPerformanceFrequency(&qf); tp = (double *)malloc(sizeof(double) * 200000); bi = (uint8_t *)malloc(320 * 200 * 16 * 16); bo = (uint32_t *)malloc(320 * 200 * 16 * 16 * 4); }
-                double rate = machine_hz60() ? 60.0 : 50.0; QueryPerformanceCounter(&q0);
+            if (getenv("GODS_BENCHPRES")) { static double *tp; static int tpn; static uint8_t *bi; static uint32_t *bo; int S = atoi(getenv("GODS_BENCHPRES"));
+                if (!tp) { tp = (double *)malloc(sizeof(double) * 200000); bi = (uint8_t *)malloc(320 * 200 * 16 * 16); bo = (uint32_t *)malloc(320 * 200 * 16 * 16 * 4); }
+                double rate = machine_hz60() ? 60.0 : 50.0; double q0 = now_s();
                 for (int sub = 0; sub < 1; sub++) if (scene_present(scene_vtime - 3.0 / rate + 0.01, S, bi)) machine_resolve_indexed(bi, S, bo);
-                QueryPerformanceCounter(&q1); if (tpn < 200000) tp[tpn++] = (double)(q1.QuadPart - q0.QuadPart) * 1000.0 / (double)qf.QuadPart;
+                if (tpn < 200000) tp[tpn++] = (now_s() - q0) * 1000.0;
                 if (f == headless - 1) { double mx = 0, sm = 0; int over = 0; for (int i = 0; i < tpn; i++) { sm += tp[i]; if (tp[i] > mx) mx = tp[i]; if (tp[i] > 8.0) over++; } fprintf(stderr, "presentar S=%d: media %.2f ms, max %.2f ms, > 8 ms: %d de %d%c", S, sm / tpn, mx, over, tpn, 10); } }
-            { static LARGE_INTEGER qf; static double sm, mx; static int n, over; if (getenv("GODS_TIMING")) { LARGE_INTEGER q0, q1; if (!qf.QuadPart) QueryPerformanceFrequency(&qf); QueryPerformanceCounter(&q0); audio_frame_ex(1.0, 0); QueryPerformanceCounter(&q1); double ms = (double)(q1.QuadPart - q0.QuadPart) * 1000.0 / (double)qf.QuadPart; sm += ms; n++; if (ms > mx) mx = ms; if (ms > 4.0) over++; if (f == headless - 1) fprintf(stderr, "audio_frame: media %.2f ms, max %.2f ms, > 4 ms: %d de %d%c", sm / n, mx, over, n, 10); } else audio_frame_ex(1.0, 0); }
+            { static double sm, mx; static int n, over; if (getenv("GODS_TIMING")) { double q0 = now_s(); audio_frame_ex(1.0, 0); double ms = (now_s() - q0) * 1000.0; sm += ms; n++; if (ms > mx) mx = ms; if (ms > 4.0) over++; if (f == headless - 1) fprintf(stderr, "audio_frame: media %.2f ms, max %.2f ms, > 4 ms: %d de %d%c", sm / n, mx, over, n, 10); } else audio_frame_ex(1.0, 0); }
             if (getenv("GODS_INTERP")) {                                   /* simula el presentador: imagenes a la frecuencia GODS_INTERP_HZ (60) interpoladas entre los dos ultimos pasos */
                 static double disp_t; static int ni; static uint32_t outb[SCR_W * SCR_H * 16]; static uint8_t idx[SCR_W * SCR_H * 16]; int S = getenv("GODS_INTERP_S") ? atoi(getenv("GODS_INTERP_S")) : 1;
                 double rate = machine_hz60() ? 60.0 : 50.0, hz = getenv("GODS_INTERP_HZ") ? atof(getenv("GODS_INTERP_HZ")) : 60.0, vt = (double)(f + 1) / rate;
