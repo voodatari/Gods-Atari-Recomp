@@ -121,9 +121,19 @@ static const char *ctl_text(int kind, int action);
 
 /* ---------------------------------------------------------------------------------------------- opciones */
 int widegl_ovl_int;          /* opcion "score_integer_scale": texto de la puntuacion y del codigo de nivel a escala entera */
+/* Opciones que ya no salen en el menu y van siempre activas (las tres primeras, con el movimiento suave). Siguen en options.json: la primera
+ * vez ("hidden_rev" ausente) se encienden aunque el fichero dijera otra cosa; despues se respeta lo que se ponga a mano. */
+static void hidden_defaults(void)
+{
+    static const char *const K[] = { "smooth_vertical", "smooth_turn", "dragon_fire_smooth", "gems_any_time", "start_weapon" };
+    if (cfg_has("hidden_rev")) return;
+    for (int i = 0; i < 5; i++) cfg_set_bool(K[i], 1);
+    cfg_set_num("hidden_rev", 1);
+}
 static void load_options(void)
 {
     if (file_exists(options_path)) cfg_load(options_path);
+    hidden_defaults();
     lang_set(cfg_str("language", "en"));
     input_cfg_load();
     sound_on = cfg_bool("sound", 1); if (getenv("GODS_NOSOUND")) sound_on = 0;          /* pruebas en silencio */
@@ -132,7 +142,7 @@ static void load_options(void)
     cpu_original = cfg_bool("cpu_original", 0); if (getenv("GODS_CPUORIG")) cpu_original = atoi(getenv("GODS_CPUORIG")); machine_cpu_original = cpu_original;          /* prueba: GODS_CPUORIG=0/1 */
     smooth_audio = cfg_bool("smooth_audio", 1); audio_lowpass = smooth_audio;
     opt_zoom = cfg_num("wide_zoom", 1.0); if (opt_zoom < 1.0) opt_zoom = 1.0; if (opt_zoom > 3.0) opt_zoom = 3.0; if (getenv("GODS_ZOOMOPT")) opt_zoom = atof(getenv("GODS_ZOOMOPT"));
-    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 0); host_gems_any = cfg_bool("gems_any_time", 1); worldx_menu = getenv("GODS_WXMENU") ? atoi(getenv("GODS_WXMENU")) : cfg_bool("world_x", 0); widegl_shadow_on = getenv("GODS_SHADOWS") ? atoi(getenv("GODS_SHADOWS")) : cfg_bool("sprite_shadows", 1); widegl_shadow_x = (int)cfg_num("shadow_x", 4); widegl_shadow_y = (int)cfg_num("shadow_y", 4); widegl_shadow_alpha = (float)cfg_num("shadow_alpha", 0.6); widegl_tsha_on = getenv("GODS_TEXTSHADOWS") ? atoi(getenv("GODS_TEXTSHADOWS")) : cfg_bool("text_shadows", 1); widegl_tsha_x = (int)cfg_num("text_shadow_x", 2); widegl_tsha_y = (int)cfg_num("text_shadow_y", 2); widegl_hsha_x = (int)cfg_num("story_shadow_x", 1); widegl_hsha_y = (int)cfg_num("story_shadow_y", 1); host_smooth_turn = cfg_bool("smooth_turn", 0); scene_fire_smooth = getenv("GODS_FIRESMOOTH") ? atoi(getenv("GODS_FIRESMOOTH")) : cfg_bool("dragon_fire_smooth", 1); opt_hero_grad = cfg_bool("hero_gradient", 0); if (getenv("GODS_HEROGRAD")) opt_hero_grad = atoi(getenv("GODS_HEROGRAD")); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = atoi(getenv("GODS_SMOOTHTURN")); host_shots_orig = cfg_bool("shots_original", 0); scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
+    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 1); host_gems_any = cfg_bool("gems_any_time", 1); worldx_menu = getenv("GODS_WXMENU") ? atoi(getenv("GODS_WXMENU")) : cfg_bool("world_x", 0); widegl_shadow_on = getenv("GODS_SHADOWS") ? atoi(getenv("GODS_SHADOWS")) : cfg_bool("sprite_shadows", 1); widegl_shadow_x = (int)cfg_num("shadow_x", 4); widegl_shadow_y = (int)cfg_num("shadow_y", 4); widegl_shadow_alpha = (float)cfg_num("shadow_alpha", 0.6); widegl_tsha_on = getenv("GODS_TEXTSHADOWS") ? atoi(getenv("GODS_TEXTSHADOWS")) : cfg_bool("text_shadows", 1); widegl_tsha_x = (int)cfg_num("text_shadow_x", 2); widegl_tsha_y = (int)cfg_num("text_shadow_y", 2); widegl_hsha_x = (int)cfg_num("story_shadow_x", 1); widegl_hsha_y = (int)cfg_num("story_shadow_y", 1); host_smooth_turn = cfg_bool("smooth_turn", 1); scene_fire_smooth = getenv("GODS_FIRESMOOTH") ? atoi(getenv("GODS_FIRESMOOTH")) : cfg_bool("dragon_fire_smooth", 1); opt_hero_grad = cfg_bool("hero_gradient", 0); if (getenv("GODS_HEROGRAD")) opt_hero_grad = atoi(getenv("GODS_HEROGRAD")); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = atoi(getenv("GODS_SMOOTHTURN")); host_shots_orig = cfg_bool("shots_original", 0); scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
     if (!sound_set) sound_set = (int)cfg_num("sound_set", 0);
     amiga_filter = (int)cfg_num("amiga_filter", 0);
     amsnd_poly = cfg_bool("amiga_16_channels", 1);
@@ -193,6 +203,7 @@ static void save_options(void)
     if (getenv("GODS_NOSAVEOPT")) return;                              /* pruebas: no tocar options.json */
     if (getenv("GODS_TEST")) return;
     cfg_set_num("version", 1);
+    cfg_set_num("hidden_rev", 1);
     cfg_set_str("language", lang_current());
     cfg_set_bool("fullscreen", fullscreen);
     cfg_set_bool("sound", sound_on);
@@ -558,12 +569,13 @@ static void lg_set(int i)
 {
     if (i >= 0 && i < lang_count()) { lang_set(lang_code(i)); menu_drawn_sig[0] = 0; }
 }
-static void s_eorig(int v), s_chl(int v), s_che(int v), s_chm(int v), sk_set(int i), skm_set(int i);
+static void s_eorig(int v), s_chl(int v), s_che(int v), s_chm(int v), sk_set(int i), skm_set(int i), s_weap(int v);
 static void act_restore(void)
 {
     cfg_clear_keep("profiles.");                                           /* los perfiles grabados no se pierden */
     dev_mode = 0; menu_rebuild_pending = 1; rb_tab = "tab.system"; rb_item = "menu.restore_default_options";
     low_latency_audio = 1; apply_audio_mode();
+    s_svv(1); s_stn(1); s_fire(1); s_gems(1); s_weap(1);
     s_snd(1); s_vol(1.0); s_smooth(1); s_cpuo(0); s_eorig(0); s_chl(0); s_che(0); s_chm(0); sk_set(0); skm_set(0); sound_set = 0; amiga_filter = 0; machine_palette_mode = 0; machine_fade_mode = 0;
     s_fs(1);
     apply_video_cfg();
@@ -706,41 +718,85 @@ int host_exit_to_title(void);
 static void act_to_title(void) { if (host_exit_to_title() == 0) close_menu(); else say(tr("msg.title_notengine")); }
 
 /* ================================================================================================ perfiles
- * Un perfil es una foto de las opciones que cambian el aspecto, el sonido y las mejoras del juego, guardada en options.json bajo
- * "profiles": { "<nombre>": { clave: valor, ... } }. NO guarda lo personal: idioma, controles, volumen, pantalla completa, modo de
- * video (50 / 60 Hz), efecto CRT y filtro de escalado, carpeta de musica, trucos y opciones de desarrollo. */
-typedef struct { const char *key; int kind; int (*gb)(void); void (*sb)(int); double (*gd)(void); void (*sd)(double); } PEnt;       /* kind 0 = si / no, 1 = numero */
+ * Un perfil es una foto de TODAS las opciones del menu, guardada en options.json bajo "profiles": { "<nombre>": { clave: valor, ... } }.
+ * No guarda los controles (teclado y mando: lo que escribe input_cfg_save), los trucos, el nivel de comienzo, WORLD X ni las opciones ocultas
+ * (hidden_defaults). Toda opcion nueva que escriba save_options tiene que ir tambien en la lista PE. */
+typedef struct { const char *key; int kind; int (*gb)(void); void (*sb)(int); double (*gd)(void); void (*sd)(double); const char *(*gt)(void); void (*st)(const char *); } PEnt;       /* kind 0 = si / no, 1 = numero, 2 = texto */
 static double g_ssc(void) { return smooth_S; }
 static void s_ssc(double v) { int i = (int)floor(v + 0.5); smooth_S = i < 1 ? 1 : i > MAXS ? MAXS : i; }
 #define PINT(n, G, S) static double pg_##n(void) { return G(); } static void ps_##n(double v) { S((int)floor(v + 0.5)); }
-PINT(sset, ss_get2, ss_set2) PINT(afl, af_get, af_set) PINT(pal, pm_get, pm_set) PINT(fad, fm_get, fm_set) PINT(asp, a_get, a_set)
+PINT(sset, ss_get2, ss_set2) PINT(afl, af_get, af_set) PINT(pal, pm_get, pm_set) PINT(fad, fm_get, fm_set) PINT(asp, a_get, a_set) PINT(flt, f_get, f_set) PINT(slot, sl_get, sl_set)
+static double pg_hz(void) { return machine_video_force; }
+static void ps_hz(double v) { machine_set_video_hz((int)floor(v + 0.5)); }
+static const char *pt_lang(void) { return lang_current(); }
+static void pt_lang_set(const char *v) { lang_set(v); }
+static const char *pt_bgmdir(void) { return bgm_dir; }
+static void pt_bgmdir_set(const char *v) { if (strcmp(bgm_dir, v)) { snprintf(bgm_dir, sizeof bgm_dir, "%s", v); bgm_rescan(); } }
+/* efecto CRT: primero el preset (que pone sus valores de fabrica), despues el shader externo, el filtro y los parametros grabados */
+static const char *pt_preset(void) { return vcfg.preset; }
+static void pt_preset_set(const char *v) { if (!strcmp(v, "Custom")) snprintf(vcfg.preset, sizeof vcfg.preset, "Custom"); else if (strcmp(v, vcfg.preset)) video_set_preset(v); }
+static const char *pt_ext(void) { return vcfg.external; }
+static void pt_ext_set(const char *v)
+{
+    if (!strcmp(vcfg.external, v)) return;
+    video_use_external("");
+    for (int i = 0; i < video_external_count(); i++) if (!strcmp(video_external_name(i), v)) video_use_external(v);
+}
+#define PPAR(f) static double pg_##f(void) { return vcfg.p.f; } static void ps_##f(double v) { vcfg.p.f = (float)v; }          /* sin pasar a "Custom", como haria el deslizador */
+PPAR(p_scan) PPAR(p_mask) PPAR(p_curv) PPAR(p_bright) PPAR(p_vig) PPAR(p_bloom)
+static void ps_dev(int v)
+{
+    if ((v != 0) == (dev_mode != 0)) return;
+    dev_mode = v; menu_rebuild_pending = 1; rb_tab = "tab.profile"; rb_item = "menu.profile";          /* el menu se rehace sin salir de la pestana */
+}
+static int pg_dev(void) { return dev_mode; }
+#ifdef GODS_GPUWAIT
+static int pg_gpuw(void) { return video_get_glfinish(); }
+static void ps_gpuw(int v) { video_set_glfinish(v); }
+#endif
 #define PB(k, g, s) { k, 0, g, s, NULL, NULL }
 #define PN(k, g, s) { k, 1, NULL, NULL, g, s }
+#define PT(k, g, s) { k, 2, NULL, NULL, NULL, NULL, g, s }
 static const PEnt PE[] = {
     /* base: Atari o Amiga */
-    PN("sound_set", pg_sset, ps_sset), PN("amiga_filter", pg_afl, ps_afl), PB("amiga_16_channels", g_poly, s_poly), PN("palette_mode", pg_pal, ps_pal), PN("fade_mode", pg_fad, ps_fad),
+    PN("sound_set", pg_sset, ps_sset), PB("amiga_16_channels", g_poly, s_poly), PN("palette_mode", pg_pal, ps_pal), PN("fade_mode", pg_fad, ps_fad),
     /* imagen */
-    PB("smooth_video", g_svid, s_svid), PN("smooth_scale", g_ssc, s_ssc), PB("wide_16_9", g_wide, s_wide), PN("wide_zoom", g_zoom, s_zoom), PB("smooth_vertical", g_svv, s_svv),
-    PB("force_raster", g_fraster, s_fraster), PB("gems_any_time", g_gems, s_gems), PB("score_integer_scale", ovi_get, ovi_set), PB("shots_original", g_sho, s_sho),
-    PB("smooth_turn", g_stn, s_stn), PB("dragon_fire_smooth", g_fire, s_fire), PB("hero_gradient", hg_get, hg_set), PN("aspect", pg_asp, ps_asp),
+    PB("smooth_video", g_svid, s_svid), PN("smooth_scale", g_ssc, s_ssc), PB("wide_16_9", g_wide, s_wide), PN("wide_zoom", g_zoom, s_zoom),
+    PB("force_raster", g_fraster, s_fraster), PB("score_integer_scale", ovi_get, ovi_set), PB("shots_original", g_sho, s_sho),
+    PB("hero_gradient", hg_get, hg_set), PN("aspect", pg_asp, ps_asp),
     /* sombras */
     PB("sprite_shadows", g_shad, s_shad), PN("shadow_x", g_shx, s_shx), PN("shadow_y", g_shy, s_shy), PN("shadow_alpha", g_sha, s_sha),
     PB("text_shadows", g_tsh, s_tsh), PN("text_shadow_x", g_tsx, s_tsx), PN("text_shadow_y", g_tsy, s_tsy), PN("story_shadow_x", g_hsx, s_hsx), PN("story_shadow_y", g_hsy, s_hsy),
     /* sonido */
-    PB("smooth_audio", g_smooth, s_smooth), PB("bg_music", g_bgm, s_bgm), PN("bg_music_volume", g_bgmv, s_bgmv),
+    PB("bg_music", g_bgm, s_bgm), PN("bg_music_volume", g_bgmv, s_bgmv),
     PB("positional_audio", g_posa, s_posa), PN("pos_edge_volume", g_pos_edge_vol, s_pos_edge_vol), PN("pos_edge_pan", g_pos_edge_pan, s_pos_edge_pan), PN("pos_margin", g_pos_margin, s_pos_margin),
     PN("pos_far_volume", g_pos_far_vol, s_pos_far_vol), PN("pos_death_volume", g_pos_death, s_pos_death),
     PB("reverb", g_rev, s_rev), PB("reverb_shots", g_revs, s_revs), PN("reverb_level", g_rv_level, s_rv_level), PN("reverb_music", g_rv_music, s_rv_music), PN("reverb_size", g_rv_size, s_rv_size),
     PN("reverb_damping", g_rv_damp, s_rv_damp), PN("reverb_predelay", g_rv_pre, s_rv_pre), PN("reverb_early", g_rv_er, s_rv_er), PN("reverb_lowcut", g_rv_lowcut, s_rv_lowcut), PN("reverb_highcut", g_rv_highcut, s_rv_highcut),
+    PT("bg_music_dir", pt_bgmdir, pt_bgmdir_set), PB("sound", g_snd, s_snd), PN("volume", g_vol, s_vol),
+#ifdef GODS_WASAPI
+    PB("low_latency_audio", g_llaud, s_llaud),
+#endif
     /* juego */
     PB("cpu_original", g_cpuo, s_cpuo), PB("rapid_fire", g_rfire, s_rfire),
+    /* pantalla */
+    PB("fullscreen", g_fs, s_fs), PN("video_hz", pg_hz, ps_hz), PB("fixed_delay", g_fxd, s_fxd),
+#ifdef GODS_GPUWAIT
+    PB("gpu_wait", pg_gpuw, ps_gpuw),
+#endif
+    /* efecto CRT (en este orden) */
+    PT("preset", pt_preset, pt_preset_set), PT("external", pt_ext, pt_ext_set), PN("filter", pg_flt, ps_flt), PB("crt_average", crt_get, crt_set),
+    PN("params.p_scan", pg_p_scan, ps_p_scan), PN("params.p_mask", pg_p_mask, ps_p_mask), PN("params.p_curv", pg_p_curv, ps_p_curv),
+    PN("params.p_bright", pg_p_bright, ps_p_bright), PN("params.p_vig", pg_p_vig, ps_p_vig), PN("params.p_bloom", pg_p_bloom, ps_p_bloom),
+    /* sistema, pruebas y trucos */
+    PT("language", pt_lang, pt_lang_set), PB("dev_mode", pg_dev, ps_dev), PN("state_slot", pg_slot, ps_slot), PB("copy_punishment", g_eorig, s_eorig),
 };
 #define NPE ((int)(sizeof PE / sizeof *PE))
 static const char *pkey(const char *name, const char *key) { static char k[2][160]; static int n; n ^= 1; snprintf(k[n], sizeof k[n], "profiles.%s.%s", name, key); return k[n]; }
 static void profile_save(const char *name)
 {
     char pre[100]; snprintf(pre, sizeof pre, "profiles.%s.", name); cfg_remove_prefix(pre);
-    for (int i = 0; i < NPE; i++) { if (PE[i].kind == 0) cfg_set_bool(pkey(name, PE[i].key), PE[i].gb()); else cfg_set_num(pkey(name, PE[i].key), PE[i].gd()); }
+    for (int i = 0; i < NPE; i++) { if (PE[i].kind == 0) cfg_set_bool(pkey(name, PE[i].key), PE[i].gb()); else if (PE[i].kind == 1) cfg_set_num(pkey(name, PE[i].key), PE[i].gd()); else cfg_set_str(pkey(name, PE[i].key), PE[i].gt()); }
     cfg_set_str(pkey(name, "skin_tiles"), skin_name(skin_mode));
     cfg_set_str(pkey(name, "skin_map"), skin_map ? skin_name(skin_map - 1) : "same");
     save_options();
@@ -750,7 +806,7 @@ static void profile_apply(const char *name)
     for (int i = 0; i < NPE; i++) {
         const char *k = pkey(name, PE[i].key);
         if (!cfg_has(k)) continue;
-        if (PE[i].kind == 0) PE[i].sb(cfg_bool(k, 0)); else PE[i].sd(cfg_num(k, 0));
+        if (PE[i].kind == 0) PE[i].sb(cfg_bool(k, 0)); else if (PE[i].kind == 1) PE[i].sd(cfg_num(k, 0)); else PE[i].st(cfg_str(k, ""));
     }
     if (cfg_has(pkey(name, "skin_tiles"))) skin_mode = skin_find(cfg_str(pkey(name, "skin_tiles"), "Atari"));
     if (cfg_has(pkey(name, "skin_map"))) { const char *m = cfg_str(pkey(name, "skin_map"), "same"); skin_map = _stricmp(m, "same") ? skin_find(m) + 1 : 0; }
@@ -761,6 +817,7 @@ static int profile_matches(const char *name)
     for (int i = 0; i < NPE; i++) {
         const char *k = pkey(name, PE[i].key);
         if (!cfg_has(k)) continue;
+        if (PE[i].kind == 2) { if (_stricmp(PE[i].gt(), cfg_str(k, ""))) return 0; continue; }
         double cur = PE[i].kind == 0 ? PE[i].gb() : PE[i].gd(), sv = PE[i].kind == 0 ? cfg_bool(k, 0) : cfg_num(k, 0);
         if (fabs(cur - sv) > 0.0006) return 0;
     }
@@ -914,9 +971,6 @@ static void fill_options(int have_gl)
     if (have_gl) add_bool("menu.score_int_scale", "menu.score_int_scale.hint", ovi_get, ovi_set);
     add_sep("sep.smooth", 0);
     add_bool("menu.smooth_video", "menu.smooth_video.hint", g_svid, s_svid);
-    add_bool("menu.smooth_vertical", "menu.smooth_vertical.hint", g_svv, s_svv);
-    add_bool("menu.smooth_turn", "menu.smooth_turn.hint", g_stn, s_stn);
-    add_bool("menu.fire_smooth", "menu.fire_smooth.hint", g_fire, s_fire);
     add_choice("menu.smooth_scale", "menu.smooth_scale.hint", sub_nch, sub_txt, sub_get, sub_set);
     menu_last_enabled(menu_cur, sub_enabled);
 #ifdef GODS_GPUWAIT
@@ -975,10 +1029,7 @@ static void fill_options(int have_gl)
 #endif
     add_choice("menu.sound_set", "menu.sound_set.hint", ss_nch2, ss_txt2, ss_get2, ss_set2);
     menu_last_valhint(menu_cur, ss_hint2);
-    add_bool("menu.smooth_audio", "menu.smooth_audio.hint", g_smooth, s_smooth);
     add_sep("sep.amiga", 0);
-    add_choice("menu.amiga_filter", "menu.amiga_filter.hint", af_nch, af_txt, af_get, af_set);
-    last_enabled(af_enabled);
     add_bool("menu.amiga_16_channels", "menu.amiga_16_channels.hint", g_poly, s_poly);
     last_enabled(poly_enabled);
     add_sep("sep.music", 0);
@@ -1014,14 +1065,12 @@ static void fill_options(int have_gl)
     add_sep("sep.gameplay", 0);
     add_bool("menu.original_cpu", "menu.original_cpu.hint", g_cpuo, s_cpuo);
     add_bool("menu.rapid_fire", "menu.rapid_fire.hint", g_rfire, s_rfire);
-    add_bool("menu.gems_any", "menu.gems_any.hint", g_gems, s_gems);
     add_bool("menu.shots_orig", "menu.shots_orig.hint", g_sho, s_sho);
     if (dev_mode) {
         add_sep("sep.dev", 0);
         add_bool("menu.copy_punishment", "menu.copy_punishment.hint", g_eorig, s_eorig);
         add_bool("menu.world_x", "menu.world_x.hint", g_wxm, s_wxm);
         add_choice("menu.start_level", "menu.start_level.hint", lv_nch, lv_txt, lv_get, lv_set);
-        add_bool("menu.start_weapon", "menu.start_weapon.hint", g_weap, s_weap);
         add_bool("menu.cheat_lives", "menu.cheat_lives.hint", g_chl, s_chl);
         add_bool("menu.cheat_energy", "menu.cheat_energy.hint", g_che, s_che);
         add_bool("menu.cheat_money", "menu.cheat_money.hint", g_chm, s_chm);
@@ -1767,7 +1816,6 @@ static void key_in_game(const VEvent *ev)
     if (down && !ev->rep && vk == VK_F3) { sd_enter(); return; }
     if (down && !ev->rep && vk == VK_F2) { sd_enter(); if (sd_mode) sd_rgn_toggle(); return; }          /* el editor de laterales directamente en regiones */
     if (down && !ev->rep) { int ka = kbd_action(vk); if (ka == KA_WIDE || ka == KA_ZOOMIN || ka == KA_ZOOMOUT) { wide_action(ka == KA_WIDE ? 0 : ka == KA_ZOOMIN ? 1 : 2); return; } }
-    if (down && !ev->rep && vk == VK_F8) { scene_smooth_vert = !scene_smooth_vert; char t[160]; snprintf(t, sizeof t, "%s: %s", tr("menu.smooth_vertical"), scene_smooth_vert ? "ON" : "OFF"); toast(t); save_options(); }
     if (down && !ev->rep && vk == VK_F5) { int r = do_save(); char t[96]; if (r == -4) toast(tr("msg.state_textscreen")); else { snprintf(t, sizeof t, "%s %d", tr(r == 0 ? "msg.state_saved" : r == -1 ? "msg.state_notengine" : "msg.state_error"), state_slot + 1); toast(t); } }
     if (down && !ev->rep && vk == VK_F9) {                                /* diagnostico: partida guardada + ultimos pasos del movimiento suave, en la carpeta saves */
         char pth[900]; snprintf(pth, sizeof pth, "%s/saves", user_dir()); port_mkdir(pth);

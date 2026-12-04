@@ -12,7 +12,7 @@ typedef struct {
     double num;
     char str[200];
 } Ent;
-#define MAXENTS 1024               /* las opciones (unas 90) y los perfiles grabados (unas 55 por perfil) */
+#define MAXENTS 4096               /* las opciones (unas 100) y los perfiles grabados (unas 90 por perfil, hasta 32) */
 static Ent ents[MAXENTS];
 static int nents = 0;
 

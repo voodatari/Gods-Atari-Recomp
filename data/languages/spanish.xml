@@ -540,10 +540,10 @@
   <string id="tab.image">IMAGEN</string>
   <string id="tab.image.hint">IMAGEN: pantalla, área ampliada, suavizado, color, gráficos, sombras, filtro de escalado y efecto CRT. Izquierda / Derecha cambian de pestaña, Abajo entra en ella.</string>
   <string id="menu.profile">Perfil</string>
-  <string id="menu.profile.hint">Aplica un perfil guardado: todas sus opciones a la vez (base Atari o Amiga, imagen, sonido y mejoras). "Personalizado" significa que las opciones actuales no coinciden con ningún perfil guardado. Un perfil NO incluye: idioma, controles, volumen, pantalla completa, modo de vídeo (50 / 60 Hz), efecto CRT y filtro de escalado, carpeta de música, trucos ni opciones de desarrollo.</string>
+  <string id="menu.profile.hint">Aplica un perfil guardado: todas sus opciones a la vez. "Personalizado" significa que las opciones actuales no coinciden con ningún perfil guardado. Un perfil no incluye los controles (teclado y mando), los trucos, el nivel de comienzo ni WORLD X.</string>
   <string id="val.profile_custom">Personalizado</string>
   <string id="menu.profile_save">Grabar perfil...</string>
-  <string id="menu.profile_save.hint">Guarda las opciones actuales como un perfil en options.json. Pulsa Intro / fuego, escribe un nombre (letras, cifras, espacio, - y _; hasta 24 caracteres) y Intro para grabarlo o Esc para cancelar. Un perfil con el mismo nombre se sustituye.</string>
+  <string id="menu.profile_save.hint">Guarda las opciones actuales (menos controles, trucos, nivel de comienzo y WORLD X) como un perfil en options.json. Pulsa Intro / fuego, escribe un nombre (letras, cifras, espacio, - y _; hasta 24 caracteres) y Intro para grabarlo o Esc para cancelar. Un perfil con el mismo nombre se sustituye.</string>
   <string id="msg.profile_name">Escribe el nombre del perfil. Intro graba, Esc cancela.</string>
   <string id="msg.profile_saved">Perfil %s grabado en options.json</string>
   <string id="msg.profile_applied">Perfil %s aplicado</string>
