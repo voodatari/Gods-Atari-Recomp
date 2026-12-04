@@ -566,4 +566,6 @@
   <string id="menu.gpu_wait.hint">Espera a que la tarjeta gráfica termine cada fotograma antes de empezar el siguiente, lo que evita que el controlador acumule fotogramas en cola. Puede reducir el retardo entre pulsar un botón y ver el resultado, a cambio de algo más de CPU. Pruébalo si notas el juego con retardo.</string>
   <string id="msg.no_disks">No se encontraron los discos originales del juego (GO1 y GO2). Cópialos en la carpeta data junto a gods.exe (data/GO1 y data/GO2).</string>
   <string id="msg.no_disks_at">No se encontraron los discos originales del juego (GO1 y GO2). Cópialos en %s%s</string>
+  <string id="menu.low_latency_audio">Sonido de baja latencia (Windows)</string>
+  <string id="menu.low_latency_audio.hint">Reproduce con WASAPI, que mantiene mucho menos sonido en espera que la salida normal de Windows, así los sonidos se oyen unos 50 ms antes. Desactívalo si oyes chasquidos o cortes.</string>
 </language>

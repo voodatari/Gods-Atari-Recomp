@@ -18,6 +18,9 @@
 #else
 #include "vk.h"
 #endif
+#if defined(_WIN32) && !defined(GODS_SDL)
+#define GODS_WASAPI 1                           /* salida de sonido de baja latencia (WASAPI), solo con el sonido de Windows */
+#endif
 #if !defined(_WIN32) || defined(GODS_SDL)
 #define GODS_GPUWAIT 1                          /* solo con la ventana SDL (Linux): esperar a la GPU tras cada fotograma */
 #endif
@@ -90,6 +93,21 @@ int amiga_available(void);
 const char *amiga_status(void);
 void amiga_filter_changed(void);
 static double master_volume = 1.0;
+#define AUD_MS_NORMAL 80.0                       /* sonido que se guarda en cola con la salida normal (winmm) */
+#define AUD_MS_LOW    60.0                       /* y con la de baja latencia (medido: sin cortes que no tuviera la normal) */
+static int low_latency_audio = 1;
+/* pone la salida elegida (si no se puede abrir WASAPI se queda la normal) y su cola */
+static void apply_audio_mode(void)
+{
+    if (!audio_out) return;
+    double ms = AUD_MS_NORMAL;
+#ifdef GODS_WASAPI
+    if (!audio_set_lowlat(audio_out, low_latency_audio)) low_latency_audio = 0;
+    if (low_latency_audio) ms = AUD_MS_LOW;
+#endif
+    if (getenv("GODS_AUDMS")) ms = atof(getenv("GODS_AUDMS"));          /* prueba: otra cola */
+    audio_set_target(audio_out, ms);
+}
 static char options_path[700], app_dir_path[600];
 static int rebind_kind = 0, rebind_action = -1, rebind_prev_ok = 0, rebind_wait_release = 0;
 static uint8_t key_held[512];
@@ -110,6 +128,7 @@ static void load_options(void)
     input_cfg_load();
     sound_on = cfg_bool("sound", 1); if (getenv("GODS_NOSOUND")) sound_on = 0;          /* pruebas en silencio */
     master_volume = cfg_num("volume", 1.0);
+    low_latency_audio = cfg_bool("low_latency_audio", 1); if (getenv("GODS_LOWLAT")) low_latency_audio = atoi(getenv("GODS_LOWLAT"));          /* prueba: GODS_LOWLAT=0/1 */
     cpu_original = cfg_bool("cpu_original", 0); if (getenv("GODS_CPUORIG")) cpu_original = atoi(getenv("GODS_CPUORIG")); machine_cpu_original = cpu_original;          /* prueba: GODS_CPUORIG=0/1 */
     smooth_audio = cfg_bool("smooth_audio", 1); audio_lowpass = smooth_audio;
     opt_zoom = cfg_num("wide_zoom", 1.0); if (opt_zoom < 1.0) opt_zoom = 1.0; if (opt_zoom > 3.0) opt_zoom = 3.0; if (getenv("GODS_ZOOMOPT")) opt_zoom = atof(getenv("GODS_ZOOMOPT"));
@@ -178,6 +197,7 @@ static void save_options(void)
     cfg_set_bool("fullscreen", fullscreen);
     cfg_set_bool("sound", sound_on);
     cfg_set_num("volume", master_volume);
+    cfg_set_bool("low_latency_audio", low_latency_audio);
     cfg_set_bool("cpu_original", cpu_original);
     cfg_set_bool("smooth_audio", smooth_audio);
     cfg_set_bool("wide_16_9", opt_wide); cfg_set_num("wide_zoom", opt_zoom); cfg_set_bool("smooth_vertical", scene_smooth_vert); cfg_set_bool("smooth_turn", host_smooth_turn); cfg_set_bool("dragon_fire_smooth", scene_fire_smooth); cfg_set_bool("gems_any_time", host_gems_any); cfg_set_bool("world_x", worldx_menu); cfg_set_bool("sprite_shadows", widegl_shadow_on); cfg_set_num("shadow_x", widegl_shadow_x); cfg_set_num("shadow_y", widegl_shadow_y); cfg_set_num("shadow_alpha", widegl_shadow_alpha); cfg_set_bool("text_shadows", widegl_tsha_on); cfg_set_num("text_shadow_x", widegl_tsha_x); cfg_set_num("text_shadow_y", widegl_tsha_y); cfg_set_num("story_shadow_x", widegl_hsha_x); cfg_set_num("story_shadow_y", widegl_hsha_y); cfg_set_bool("hero_gradient", opt_hero_grad); cfg_set_bool("shots_original", host_shots_orig); cfg_set_bool("fixed_delay", scene_fixed_delay); cfg_set_bool("smooth_video", smooth_video); cfg_set_num("smooth_scale", smooth_S);
@@ -418,6 +438,10 @@ static void act_play_music(void)
 static void act_stop_music(void) { amiga_music_stop(); test_music = 0; }
 static double g_vol(void) { return master_volume; }
 static void s_vol(double v) { master_volume = v; }
+#ifdef GODS_WASAPI
+static int g_llaud(void) { return low_latency_audio; }
+static void s_llaud(int v) { low_latency_audio = v; apply_audio_mode(); }
+#endif
 
 /* ================================================================================================ pestana Video */
 static int g_fs(void) { return fullscreen; }
@@ -539,6 +563,7 @@ static void act_restore(void)
 {
     cfg_clear_keep("profiles.");                                           /* los perfiles grabados no se pierden */
     dev_mode = 0; menu_rebuild_pending = 1; rb_tab = "tab.system"; rb_item = "menu.restore_default_options";
+    low_latency_audio = 1; apply_audio_mode();
     s_snd(1); s_vol(1.0); s_smooth(1); s_cpuo(0); s_eorig(0); s_chl(0); s_che(0); s_chm(0); sk_set(0); skm_set(0); sound_set = 0; amiga_filter = 0; machine_palette_mode = 0; machine_fade_mode = 0;
     s_fs(1);
     apply_video_cfg();
@@ -945,6 +970,9 @@ static void fill_options(int have_gl)
     add_tab("tab.sound", "tab.sound.hint");
     add_bool("menu.sound", "menu.sound.hint", g_snd, s_snd);
     add_slider("menu.volume", "menu.volume.hint", 0.0, 1.0, 0.1, NULL, g_vol, s_vol);
+#ifdef GODS_WASAPI
+    add_bool("menu.low_latency_audio", "menu.low_latency_audio.hint", g_llaud, s_llaud);
+#endif
     add_choice("menu.sound_set", "menu.sound_set.hint", ss_nch2, ss_txt2, ss_get2, ss_set2);
     menu_last_valhint(menu_cur, ss_hint2);
     add_bool("menu.smooth_audio", "menu.smooth_audio.hint", g_smooth, s_smooth);
@@ -2006,8 +2034,9 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
     int test_run = getenv("GODS_TEST") != NULL;
     if (!getenv("GODS_WINDOWED") && cfg_bool("fullscreen", !test_run)) { fullscreen = 1; video_set_fullscreen(1); }
     video_title("Gods");
-    if (sound_on) audio_out = audio_open(AUDIO_FS, 80.0);
+    if (sound_on) audio_out = audio_open(AUDIO_FS, AUD_MS_NORMAL);
     if (!audio_out) sound_on = 0;
+    apply_audio_mode();
     menu_build(!video_is_software());
     menu_cur = menu_options;
 #ifdef _WIN32

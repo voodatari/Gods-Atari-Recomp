@@ -52,6 +52,7 @@ struct AudioOut {
     int16_t *bufs[NBUF];
     int open;
     volatile int closing;
+    volatile LONG in_cb; /* winmm callbacks refilling a buffer right now */
     /* 0 = winmm (1024-sample buffers), 1 = event-driven shared WASAPI (low latency) */
     int mode;
     HANDLE wa_thread, wa_ready, wa_stopev;
@@ -254,11 +255,13 @@ static void CALLBACK wave_cb(HWAVEOUT hwo, UINT msg, DWORD_PTR inst, DWORD_PTR p
     if (msg != WOM_DONE)
         return;
     AudioOut *a = (AudioOut *)inst;
-    if (a->closing)
-        return;
-    WAVEHDR *h = (WAVEHDR *)p1;
-    fill(a, (int16_t *)h->lpData, CHUNK);
-    waveOutWrite(a->hwo, h, sizeof(WAVEHDR));
+    InterlockedIncrement(&a->in_cb);
+    if (!a->closing) {
+        WAVEHDR *h = (WAVEHDR *)p1;
+        fill(a, (int16_t *)h->lpData, CHUNK);
+        waveOutWrite(a->hwo, h, sizeof(WAVEHDR));
+    }
+    InterlockedDecrement(&a->in_cb);
 }
 #endif
 
@@ -294,6 +297,9 @@ static void wm_close(AudioOut *a) {
     if (!a->open)
         return;
     a->closing = 1;
+    MemoryBarrier();
+    for (int i = 0; a->in_cb && i < 500; i++)          /* a callback refilling a buffer must finish first: waveOutReset while it calls waveOutWrite can deadlock */
+        Sleep(1);
     waveOutReset(a->hwo);
     for (int i = 0; i < NBUF; i++)
         waveOutUnprepareHeader(a->hwo, &a->hdr[i], sizeof(WAVEHDR));
@@ -302,25 +308,36 @@ static void wm_close(AudioOut *a) {
 }
 
 /* ---- event-driven shared WASAPI: the Windows engine asks for ~10 ms chunks (versus the ~93 ms of four winmm buffers).
- * Automatic format conversion (44.1 kHz, 16 bits, stereo). */
-static DWORD WINAPI wasapi_thread(LPVOID arg) {
-    AudioOut *a = (AudioOut *)arg;
-    int com = SUCCEEDED(CoInitializeEx(NULL, COINIT_MULTITHREADED));
-    IMMDeviceEnumerator *en = NULL;
+ * Automatic format conversion (44.1 kHz, 16 bits, stereo). Unlike the winmm mapper a WASAPI stream stays on the device it
+ * was opened on, so the thread watches the default device and opens the stream again when it changes or is lost. */
+typedef struct {
+    IAudioClient *ac;
+    IAudioRenderClient *rc;
+    HANDLE ev;
+    LPWSTR id;
+    UINT32 bufn;
+} WaStream;
+static void wa_stream_close(WaStream *s) {
+    if (s->ac)
+        IAudioClient_Stop(s->ac);
+    if (s->rc)
+        IAudioRenderClient_Release(s->rc);
+    if (s->ac)
+        IAudioClient_Release(s->ac);
+    if (s->ev)
+        CloseHandle(s->ev);
+    if (s->id)
+        CoTaskMemFree(s->id);
+    memset(s, 0, sizeof *s);
+}
+/* Opens and starts a stream on the current default device. */
+static int wa_stream_open(AudioOut *a, IMMDeviceEnumerator *en, WaStream *s) {
     IMMDevice *dev = NULL;
-    IAudioClient *ac = NULL;
-    IAudioRenderClient *rc = NULL;
-    UINT32 bufn = 0;
-    HANDLE ev = NULL;
     int ok = 0;
-    typedef HANDLE(WINAPI * PFN_AvSet)(LPCWSTR, LPDWORD);
-    HMODULE av = LoadLibraryA("avrt.dll");
-    PFN_AvSet avset = av ? (PFN_AvSet)GetProcAddress(av, "AvSetMmThreadCharacteristicsW") : NULL;
-    DWORD task = 0;
-    if (SUCCEEDED(
-            CoCreateInstance(&CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &IID_IMMDeviceEnumerator, (void **)&en)) &&
-        SUCCEEDED(IMMDeviceEnumerator_GetDefaultAudioEndpoint(en, eRender, eConsole, &dev)) &&
-        SUCCEEDED(IMMDevice_Activate(dev, &IID_IAudioClient, CLSCTX_ALL, NULL, (void **)&ac))) {
+    memset(s, 0, sizeof *s);
+    if (SUCCEEDED(IMMDeviceEnumerator_GetDefaultAudioEndpoint(en, eRender, eConsole, &dev)) &&
+        SUCCEEDED(IMMDevice_GetId(dev, &s->id)) &&
+        SUCCEEDED(IMMDevice_Activate(dev, &IID_IAudioClient, CLSCTX_ALL, NULL, (void **)&s->ac))) {
         WAVEFORMATEX f;
         memset(&f, 0, sizeof f);
         f.wFormatTag = WAVE_FORMAT_PCM;
@@ -329,52 +346,111 @@ static DWORD WINAPI wasapi_thread(LPVOID arg) {
         f.wBitsPerSample = 16;
         f.nBlockAlign = 4;
         f.nAvgBytesPerSec = (DWORD)a->fs * 4;
-        ev = CreateEventA(NULL, FALSE, FALSE, NULL);
-        if (SUCCEEDED(IAudioClient_Initialize(ac, AUDCLNT_SHAREMODE_SHARED,
+        s->ev = CreateEventA(NULL, FALSE, FALSE, NULL);
+        if (SUCCEEDED(IAudioClient_Initialize(s->ac, AUDCLNT_SHAREMODE_SHARED,
                                               AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
                                                   AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
                                               0, 0, &f, NULL)) &&
-            SUCCEEDED(IAudioClient_SetEventHandle(ac, ev)) && SUCCEEDED(IAudioClient_GetBufferSize(ac, &bufn)) &&
-            SUCCEEDED(IAudioClient_GetService(ac, &IID_IAudioRenderClient, (void **)&rc))) {
+            SUCCEEDED(IAudioClient_SetEventHandle(s->ac, s->ev)) &&
+            SUCCEEDED(IAudioClient_GetBufferSize(s->ac, &s->bufn)) &&
+            SUCCEEDED(IAudioClient_GetService(s->ac, &IID_IAudioRenderClient, (void **)&s->rc))) {
             BYTE *p;
-            if (SUCCEEDED(IAudioRenderClient_GetBuffer(rc, bufn, &p))) {
-                IAudioRenderClient_ReleaseBuffer(rc, bufn, AUDCLNT_BUFFERFLAGS_SILENT);
-            }
+            if (SUCCEEDED(IAudioRenderClient_GetBuffer(s->rc, s->bufn, &p)))
+                IAudioRenderClient_ReleaseBuffer(s->rc, s->bufn, AUDCLNT_BUFFERFLAGS_SILENT);
             /* device queue + Windows mixer delay (approx.) */
-            a->wa_ms = (double)bufn * 1000.0 / a->fs + 7.0;
-            ok = SUCCEEDED(IAudioClient_Start(ac));
+            a->wa_ms = (double)s->bufn * 1000.0 / a->fs + 7.0;
+            ok = SUCCEEDED(IAudioClient_Start(s->ac));
         }
     }
+    if (dev)
+        IMMDevice_Release(dev);
+    if (!ok)
+        wa_stream_close(s);
+    return ok;
+}
+/* Is the default device another one than the stream's? */
+static int wa_default_changed(IMMDeviceEnumerator *en, const WaStream *s) {
+    IMMDevice *dev = NULL;
+    LPWSTR id = NULL;
+    int changed = 0;
+    if (s->id && SUCCEEDED(IMMDeviceEnumerator_GetDefaultAudioEndpoint(en, eRender, eConsole, &dev)) &&
+        SUCCEEDED(IMMDevice_GetId(dev, &id)))
+        changed = wcscmp(id, s->id) != 0;
+    if (id)
+        CoTaskMemFree(id);
+    if (dev)
+        IMMDevice_Release(dev);
+    return changed;
+}
+static DWORD WINAPI wasapi_thread(LPVOID arg) {
+    AudioOut *a = (AudioOut *)arg;
+    int com = SUCCEEDED(CoInitializeEx(NULL, COINIT_MULTITHREADED));
+    IMMDeviceEnumerator *en = NULL;
+    WaStream s;
+    memset(&s, 0, sizeof s);
+    typedef HANDLE(WINAPI * PFN_AvSet)(LPCWSTR, LPDWORD);
+    HMODULE av = LoadLibraryA("avrt.dll");
+    PFN_AvSet avset = av ? (PFN_AvSet)GetProcAddress(av, "AvSetMmThreadCharacteristicsW") : NULL;
+    DWORD task = 0;
+    int ok = SUCCEEDED(CoCreateInstance(&CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &IID_IMMDeviceEnumerator, (void **)&en)) &&
+             wa_stream_open(a, en, &s);
     a->wa_ok = ok;
     SetEvent(a->wa_ready);
     if (ok) {
         if (avset)
             avset(L"Pro Audio", &task);
+        ULONGLONG checked = GetTickCount64();
+        const char *te = getenv("GODS_WAREOPEN");          /* test: open the stream again every so many ms */
+        ULONGLONG every = te ? (ULONGLONG)atoi(te) : 0, opened = checked;
+        int lost = 0;
         while (!a->wa_stop) {
-            if (WaitForSingleObject(ev, 200) != WAIT_OBJECT_0)
+            DWORD w = WAIT_TIMEOUT;
+            if (s.ac)
+                w = WaitForSingleObject(s.ev, 200);
+            else
+                Sleep(100);
+            ULONGLONG now = GetTickCount64();
+            if (now - checked >= 500) {
+                checked = now;
+                if (!s.ac || wa_default_changed(en, &s))
+                    lost = 1;
+            }
+            if (every && now - opened >= every)
+                lost = 1;
+            if (lost) {
+                wa_stream_close(&s);
+                lost = 0;
+                w = WAIT_TIMEOUT;
+                opened = now;
+                if (wa_stream_open(a, en, &s)) {
+                    EnterCriticalSection(&a->cs);
+                    a->started = 0;
+                    LeaveCriticalSection(&a->cs);
+                    host_log_file("audio: WASAPI stream opened again");
+                }
+            }
+            if (!s.ac || w != WAIT_OBJECT_0)
                 continue;
             UINT32 pad = 0;
-            if (FAILED(IAudioClient_GetCurrentPadding(ac, &pad)) || pad >= bufn)
+            if (FAILED(IAudioClient_GetCurrentPadding(s.ac, &pad))) {
+                lost = 1;
+                Sleep(100);
                 continue;
-            UINT32 n = bufn - pad;
-            BYTE *p = NULL;
-            if (SUCCEEDED(IAudioRenderClient_GetBuffer(rc, n, &p))) {
-                fill(a, (int16_t *)p, (int)n);
-                IAudioRenderClient_ReleaseBuffer(rc, n, 0);
             }
+            if (pad >= s.bufn)
+                continue;
+            UINT32 n = s.bufn - pad;
+            BYTE *p = NULL;
+            if (SUCCEEDED(IAudioRenderClient_GetBuffer(s.rc, n, &p))) {
+                fill(a, (int16_t *)p, (int)n);
+                IAudioRenderClient_ReleaseBuffer(s.rc, n, 0);
+            } else
+                lost = 1;
         }
-        IAudioClient_Stop(ac);
     }
-    if (rc)
-        IAudioRenderClient_Release(rc);
-    if (ac)
-        IAudioClient_Release(ac);
-    if (dev)
-        IMMDevice_Release(dev);
+    wa_stream_close(&s);
     if (en)
         IMMDeviceEnumerator_Release(en);
-    if (ev)
-        CloseHandle(ev);
     if (com)
         CoUninitialize();
     return 0;
@@ -421,6 +497,7 @@ int audio_set_lowlat(AudioOut *a, int on) {
         LeaveCriticalSection(&a->cs);
         if (wa_open(a)) {
             a->mode = 1;
+            host_log_file("audio: low-latency output (WASAPI)");
             return 1;
         }
         host_log("Low-latency audio: could not open WASAPI; normal audio stays");
@@ -434,6 +511,7 @@ int audio_set_lowlat(AudioOut *a, int on) {
         a->started = 0;
         LeaveCriticalSection(&a->cs);
         wm_open(a);
+        host_log_file("audio: normal output (winmm)");
     }
     return a->mode == 1 || !on;
 #else

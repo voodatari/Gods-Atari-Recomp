@@ -566,4 +566,6 @@
   <string id="menu.gpu_wait.hint">Waits until the graphics card has finished each frame before starting the next one, which stops the driver from queuing frames ahead. It can cut the delay between pressing a button and seeing the result, at a little more CPU. Try it if the game feels laggy.</string>
   <string id="msg.no_disks">The original game disks (GO1 and GO2) were not found. Copy them to the data folder next to gods.exe (data/GO1 and data/GO2).</string>
   <string id="msg.no_disks_at">The original game disks (GO1 and GO2) were not found. Copy them to %s%s</string>
+  <string id="menu.low_latency_audio">Low-latency sound (Windows)</string>
+  <string id="menu.low_latency_audio.hint">Plays through WASAPI, which keeps much less sound waiting than the normal Windows output, so sounds are heard about 50 ms sooner. Turn it off if you hear clicks or gaps.</string>
 </language>
