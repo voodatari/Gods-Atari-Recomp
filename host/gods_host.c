@@ -719,7 +719,7 @@ static void act_to_title(void) { if (host_exit_to_title() == 0) close_menu(); el
 
 /* ================================================================================================ perfiles
  * Un perfil es una foto de TODAS las opciones del menu, guardada en options.json bajo "profiles": { "<nombre>": { clave: valor, ... } }.
- * No guarda el idioma, la pantalla completa, los controles (teclado y mando: lo que escribe input_cfg_save), los trucos, el nivel de comienzo, WORLD X ni las opciones ocultas
+ * No guarda el idioma, la pantalla completa, los controles (teclado y mando: lo que escribe input_cfg_save), los trucos, el nivel de comienzo, WORLD X, el modo desarrollo ni las opciones ocultas
  * (hidden_defaults). Toda opcion nueva que escriba save_options tiene que ir tambien en la lista PE. */
 typedef struct { const char *key; int kind; int (*gb)(void); void (*sb)(int); double (*gd)(void); void (*sd)(double); const char *(*gt)(void); void (*st)(const char *); } PEnt;       /* kind 0 = si / no, 1 = numero, 2 = texto */
 static double g_ssc(void) { return smooth_S; }
@@ -742,12 +742,6 @@ static void pt_ext_set(const char *v)
 }
 #define PPAR(f) static double pg_##f(void) { return vcfg.p.f; } static void ps_##f(double v) { vcfg.p.f = (float)v; }          /* sin pasar a "Custom", como haria el deslizador */
 PPAR(p_scan) PPAR(p_mask) PPAR(p_curv) PPAR(p_bright) PPAR(p_vig) PPAR(p_bloom)
-static void ps_dev(int v)
-{
-    if ((v != 0) == (dev_mode != 0)) return;
-    dev_mode = v; menu_rebuild_pending = 1; rb_tab = "tab.profile"; rb_item = "menu.profile";          /* el menu se rehace sin salir de la pestana */
-}
-static int pg_dev(void) { return dev_mode; }
 #ifdef GODS_GPUWAIT
 static int pg_gpuw(void) { return video_get_glfinish(); }
 static void ps_gpuw(int v) { video_set_glfinish(v); }
@@ -787,7 +781,7 @@ static const PEnt PE[] = {
     PN("params.p_scan", pg_p_scan, ps_p_scan), PN("params.p_mask", pg_p_mask, ps_p_mask), PN("params.p_curv", pg_p_curv, ps_p_curv),
     PN("params.p_bright", pg_p_bright, ps_p_bright), PN("params.p_vig", pg_p_vig, ps_p_vig), PN("params.p_bloom", pg_p_bloom, ps_p_bloom),
     /* sistema, pruebas y trucos */
-    PB("dev_mode", pg_dev, ps_dev), PN("state_slot", pg_slot, ps_slot), PB("copy_punishment", g_eorig, s_eorig),
+    PN("state_slot", pg_slot, ps_slot), PB("copy_punishment", g_eorig, s_eorig),
 };
 #define NPE ((int)(sizeof PE / sizeof *PE))
 static const char *pkey(const char *name, const char *key) { static char k[2][160]; static int n; n ^= 1; snprintf(k[n], sizeof k[n], "profiles.%s.%s", name, key); return k[n]; }

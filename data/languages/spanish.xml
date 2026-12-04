@@ -540,10 +540,10 @@
   <string id="tab.image">IMAGEN</string>
   <string id="tab.image.hint">IMAGEN: pantalla, área ampliada, suavizado, color, gráficos, sombras, filtro de escalado y efecto CRT. Izquierda / Derecha cambian de pestaña, Abajo entra en ella.</string>
   <string id="menu.profile">Perfil</string>
-  <string id="menu.profile.hint">Aplica un perfil guardado: todas sus opciones a la vez. "Personalizado" significa que las opciones actuales no coinciden con ningún perfil guardado. Un perfil no incluye el idioma, la pantalla completa, los controles (teclado y mando), los trucos, el nivel de comienzo ni WORLD X.</string>
+  <string id="menu.profile.hint">Aplica un perfil guardado: todas sus opciones a la vez. "Personalizado" significa que las opciones actuales no coinciden con ningún perfil guardado. Un perfil no incluye el idioma, la pantalla completa, los controles (teclado y mando), los trucos, el nivel de comienzo, WORLD X ni el modo desarrollo.</string>
   <string id="val.profile_custom">Personalizado</string>
   <string id="menu.profile_save">Grabar perfil...</string>
-  <string id="menu.profile_save.hint">Guarda las opciones actuales (menos idioma, pantalla completa, controles, trucos, nivel de comienzo y WORLD X) como un perfil en options.json. Pulsa Intro / fuego, escribe un nombre (letras, cifras, espacio, - y _; hasta 24 caracteres) y Intro para grabarlo o Esc para cancelar. Un perfil con el mismo nombre se sustituye.</string>
+  <string id="menu.profile_save.hint">Guarda como perfil las opciones actuales (menos idioma, pantalla completa, controles, trucos, nivel de comienzo, WORLD X y modo desarrollo). Pulsa Intro / fuego, escribe un nombre (hasta 24 caracteres) e Intro para grabarlo o Esc para cancelar. Si el nombre ya existe, se sustituye.</string>
   <string id="msg.profile_name">Escribe el nombre del perfil. Intro graba, Esc cancela.</string>
   <string id="msg.profile_saved">Perfil %s grabado en options.json</string>
   <string id="msg.profile_applied">Perfil %s aplicado</string>
