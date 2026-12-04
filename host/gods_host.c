@@ -766,7 +766,7 @@ static const PEnt PE[] = {
     PB("sprite_shadows", g_shad, s_shad), PN("shadow_x", g_shx, s_shx), PN("shadow_y", g_shy, s_shy), PN("shadow_alpha", g_sha, s_sha),
     PB("text_shadows", g_tsh, s_tsh), PN("text_shadow_x", g_tsx, s_tsx), PN("text_shadow_y", g_tsy, s_tsy), PN("story_shadow_x", g_hsx, s_hsx), PN("story_shadow_y", g_hsy, s_hsy),
     /* sonido */
-    PB("bg_music", g_bgm, s_bgm), PN("bg_music_volume", g_bgmv, s_bgmv),
+    PB("smooth_audio", g_smooth, s_smooth), PB("bg_music", g_bgm, s_bgm), PN("bg_music_volume", g_bgmv, s_bgmv),
     PB("positional_audio", g_posa, s_posa), PN("pos_edge_volume", g_pos_edge_vol, s_pos_edge_vol), PN("pos_edge_pan", g_pos_edge_pan, s_pos_edge_pan), PN("pos_margin", g_pos_margin, s_pos_margin),
     PN("pos_far_volume", g_pos_far_vol, s_pos_far_vol), PN("pos_death_volume", g_pos_death, s_pos_death),
     PB("reverb", g_rev, s_rev), PB("reverb_shots", g_revs, s_revs), PN("reverb_level", g_rv_level, s_rv_level), PN("reverb_music", g_rv_music, s_rv_music), PN("reverb_size", g_rv_size, s_rv_size),
@@ -1027,6 +1027,7 @@ static void fill_options(int have_gl)
 #endif
     add_choice("menu.sound_set", "menu.sound_set.hint", ss_nch2, ss_txt2, ss_get2, ss_set2);
     menu_last_valhint(menu_cur, ss_hint2);
+    add_bool("menu.smooth_audio", "menu.smooth_audio.hint", g_smooth, s_smooth);
     add_sep("sep.amiga", 0);
     add_bool("menu.amiga_16_channels", "menu.amiga_16_channels.hint", g_poly, s_poly);
     last_enabled(poly_enabled);

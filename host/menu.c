@@ -666,16 +666,29 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
         if (sel)
             ui2d_rrect(u, px + 10, y - 2, pw - 20, lh, 6, 0x3c4682, UI2D_NONE, 0);
         int off = it->enabled && !it->enabled();
-        text_at(u, f, px + 30, y, label, off ? 0x696c7d : sel ? 0xffffff : 0xcdcdd7);
         char vt[200];
         value_text(it, vt, sizeof vt);
+        /* the name and the value share the row: if they do not fit (long names on a 4:3 picture) the whole row is set in a
+         * smaller font; measured with the arrows of the chosen row, so it does not change size when the cursor moves */
+        Ui2dFont fr = f;
+        int pct = 100;
+        if (vt[0]) {
+            char ts[240];
+            snprintf(ts, sizeof ts, it->kind != MK_ACTION ? "<  %s  >" : "%s", vt);
+            while (pct > 60 && text_w(fr, label) + text_w(fr, ts) + fh / 2 > pw - 60) {
+                pct -= 4;
+                fr = mkfont(fh * pct / 100, 0);
+            }
+        }
+        int yr = y + (ui2d_font_height(f) - ui2d_font_height(fr)) / 2;
+        text_at(u, fr, px + 30, yr, label, off ? 0x696c7d : sel ? 0xffffff : 0xcdcdd7);
         if (vt[0]) {
             char t[240];
             if (sel && it->kind != MK_ACTION)
                 snprintf(t, sizeof t, "<  %s  >", vt);
             else
                 snprintf(t, sizeof t, "%s", vt);
-            text_at(u, f, px + pw - 30 - text_w(f, t), y, t, off ? 0x696c7d : sel ? 0xffe678 : 0xdcc878);
+            text_at(u, fr, px + pw - 30 - text_w(fr, t), yr, t, off ? 0x696c7d : sel ? 0xffe678 : 0xdcc878);
         }
         y += lh;
     }
