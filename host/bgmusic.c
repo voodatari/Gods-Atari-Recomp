@@ -6,7 +6,8 @@
  * minimp3 y stb_vorbis (dominio publico; el mismo decodificador que el minirreproductor del port de Dogs of War: ver
  * third_party/audio), a 16 bits estereo y 44100 Hz, sin el silencio digital de las puntas, y se repiten sin corte (las
  * ultimas muestras se funden con las primeras). Suena mientras corre el bucle del nivel; fuera de el (puntuacion,
- * tienda, menus) se apaga en 1,5 s y al volver sigue por donde iba. El guardian ($3B8 != 0) cambia a su pista.
+ * tienda, menus) se apaga en 1,5 s y al volver sigue por donde iba. En el titulo (partida acabada o abandonada) se calla en el acto y todas vuelven al
+ * principio. El guardian ($3B8 != 0) cambia a su pista.
  */
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -35,6 +36,7 @@ char bgm_dir[600];                                               /* opcion "bg_m
 #include "machine.h"
 int host_in_engine(void);
 int host_level_running(void);
+int host_at_title(void); unsigned host_title_seq(void);
 static int rw(uint32_t a) { return (int16_t)((ram[a] << 8) | ram[a + 1]); }
 
 /* ---------------------------------------------------------------------------------------------- decodificacion */
@@ -234,7 +236,7 @@ int bgm_fading_out(void) { return quick && cur >= 0 && gain > 0 && frame_count <
 /* Pista que corresponde ahora (-1 = ninguna) */
 static int wanted(void)
 {
-    if (!bgm_on || !host_in_engine() || !host_level_running() || rw(0x3AE)) return -1;
+    if (!bgm_on || !host_in_engine() || host_at_title() || !host_level_running() || rw(0x3AE)) return -1;          /* (recien entrado en el titulo, el bucle del nivel aun cuenta como en marcha) */
     int w = rw(0x352); if (w < 1 || w > 4) return -1;
     int b = 4 + w - 1, l = w - 1;
     static long bossf = -2; if (bossf == -2) bossf = getenv("GODS_BGMBOSS") ? atol(getenv("GODS_BGMBOSS")) : -1;          /* prueba: como si saliera el guardian en ese fotograma */
@@ -253,6 +255,7 @@ int bgm_mix(float *out, int n)
         request(w - 1); request(w + 3); world_loaded = w - 1;
     }
     mix_frame = frame_count;
+    { static unsigned seen; if (host_title_seq() != seen) { seen = host_title_seq(); cur = -1; gain = 0; off_samples = 0; quick = 0; for (int t = 0; t < NT; t++) tr[t].pos = 0; } }          /* se ha entrado en el titulo: sin el margen de las paradas cortas (al salir al menu principal la musica volvia a sonar) y la siguiente partida la oye desde el principio */
     int want = wanted();
     if (quick) { if (want >= 0 && cur < 0) quick = 0; else want = -1; }          /* hasta que vuelva a sonar otra pista */
     if (want < 0 && cur >= 0) { off_samples += n; if (off_samples < FS * 3 / 2 && bgm_on && !quick) want = cur; }   /* una parada corta del bucle (mensajes, muerte): sigue */
