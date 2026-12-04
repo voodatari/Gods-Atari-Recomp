@@ -719,7 +719,7 @@ static void act_to_title(void) { if (host_exit_to_title() == 0) close_menu(); el
 
 /* ================================================================================================ perfiles
  * Un perfil es una foto de TODAS las opciones del menu, guardada en options.json bajo "profiles": { "<nombre>": { clave: valor, ... } }.
- * No guarda los controles (teclado y mando: lo que escribe input_cfg_save), los trucos, el nivel de comienzo, WORLD X ni las opciones ocultas
+ * No guarda el idioma, la pantalla completa, los controles (teclado y mando: lo que escribe input_cfg_save), los trucos, el nivel de comienzo, WORLD X ni las opciones ocultas
  * (hidden_defaults). Toda opcion nueva que escriba save_options tiene que ir tambien en la lista PE. */
 typedef struct { const char *key; int kind; int (*gb)(void); void (*sb)(int); double (*gd)(void); void (*sd)(double); const char *(*gt)(void); void (*st)(const char *); } PEnt;       /* kind 0 = si / no, 1 = numero, 2 = texto */
 static double g_ssc(void) { return smooth_S; }
@@ -728,8 +728,6 @@ static void s_ssc(double v) { int i = (int)floor(v + 0.5); smooth_S = i < 1 ? 1 
 PINT(sset, ss_get2, ss_set2) PINT(afl, af_get, af_set) PINT(pal, pm_get, pm_set) PINT(fad, fm_get, fm_set) PINT(asp, a_get, a_set) PINT(flt, f_get, f_set) PINT(slot, sl_get, sl_set)
 static double pg_hz(void) { return machine_video_force; }
 static void ps_hz(double v) { machine_set_video_hz((int)floor(v + 0.5)); }
-static const char *pt_lang(void) { return lang_current(); }
-static void pt_lang_set(const char *v) { lang_set(v); }
 static const char *pt_bgmdir(void) { return bgm_dir; }
 static void pt_bgmdir_set(const char *v) { if (strcmp(bgm_dir, v)) { snprintf(bgm_dir, sizeof bgm_dir, "%s", v); bgm_rescan(); } }
 /* efecto CRT: primero el preset (que pone sus valores de fabrica), despues el shader externo, el filtro y los parametros grabados */
@@ -780,7 +778,7 @@ static const PEnt PE[] = {
     /* juego */
     PB("cpu_original", g_cpuo, s_cpuo), PB("rapid_fire", g_rfire, s_rfire),
     /* pantalla */
-    PB("fullscreen", g_fs, s_fs), PN("video_hz", pg_hz, ps_hz), PB("fixed_delay", g_fxd, s_fxd),
+    PN("video_hz", pg_hz, ps_hz), PB("fixed_delay", g_fxd, s_fxd),
 #ifdef GODS_GPUWAIT
     PB("gpu_wait", pg_gpuw, ps_gpuw),
 #endif
@@ -789,7 +787,7 @@ static const PEnt PE[] = {
     PN("params.p_scan", pg_p_scan, ps_p_scan), PN("params.p_mask", pg_p_mask, ps_p_mask), PN("params.p_curv", pg_p_curv, ps_p_curv),
     PN("params.p_bright", pg_p_bright, ps_p_bright), PN("params.p_vig", pg_p_vig, ps_p_vig), PN("params.p_bloom", pg_p_bloom, ps_p_bloom),
     /* sistema, pruebas y trucos */
-    PT("language", pt_lang, pt_lang_set), PB("dev_mode", pg_dev, ps_dev), PN("state_slot", pg_slot, ps_slot), PB("copy_punishment", g_eorig, s_eorig),
+    PB("dev_mode", pg_dev, ps_dev), PN("state_slot", pg_slot, ps_slot), PB("copy_punishment", g_eorig, s_eorig),
 };
 #define NPE ((int)(sizeof PE / sizeof *PE))
 static const char *pkey(const char *name, const char *key) { static char k[2][160]; static int n; n ^= 1; snprintf(k[n], sizeof k[n], "profiles.%s.%s", name, key); return k[n]; }
