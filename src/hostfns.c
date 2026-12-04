@@ -933,6 +933,7 @@ int host_exit_to_title(void) { if (!host_in_engine()) return -1; exit_req = 1; r
 static void exit_to_title(void)
 {
     exit_req = 0; shop_req = 0; start_b_at = 0; host_slow = 0; host_pw_active = 0; shop_end(); wr16(0x508, 0);
+    run_ticks = 0; load_frame = 0;          /* area ampliada (host_wide_gate): ya no se viene del juego; tras jugar un rato el titulo se tomaba 40 fotogramas por el nivel con el bucle parado y salia pequeno, con un zoom */
     call_game(0x2006C, 0, 0, d2);
     uint32_t base = rd32(0x2E24);
     if (base >= 0x1000 && base < 0x80000) a7 = base;

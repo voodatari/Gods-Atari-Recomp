@@ -392,8 +392,8 @@
   <string id="menu.bg_music_volume.hint">Volume of the background music in the mix with the effects. Default: 50 %.</string>
   <string id="menu.bg_music_folder">Open the music folder</string>
   <string id="menu.bg_music_folder.hint">Opens the track folder (creates it if missing; by default music next to gods.exe; another one with bg_music_dir in options.json) and looks for the tracks again.</string>
-  <string id="menu.smooth_audio">Smooth sampled music (Atari ST only)</string>
-  <string id="menu.smooth_audio.hint">The music is played at about 10 kHz through the sound chip volumes; this removes the harsh aliasing above 5 kHz, like the analogue filter of the real machine.</string>
+  <string id="menu.smooth_audio">Smooth intro music (Atari ST only)</string>
+  <string id="menu.smooth_audio.hint">The sampled music of the intro is played at about 10 kHz through the sound chip volumes; this removes the harsh aliasing above 5 kHz, like the analogue filter of the real machine. Other sounds are not affected.</string>
   <string id="menu.original_cpu">Original CPU speed (slowdowns)</string>
   <string id="menu.original_cpu.hint">Off: the game runs on a much faster processor, so it never slows down when there are many sprites. On: the processor of the Atari ST is reproduced and the game slows down like the original.</string>
   <string id="menu.copy_punishment">Anti-copy punishment of the original disk</string>

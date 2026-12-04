@@ -84,7 +84,7 @@ void wav_close(void)
     uint32_t t = 36 + g_wav_bytes; memcpy(h + 4, &t, 4); memcpy(h + 40, &g_wav_bytes, 4);
     fseek(g_wav, 0, SEEK_SET); fwrite(h, 1, 44, g_wav); fclose(g_wav); g_wav = NULL;
 }
-/* Filtro paso bajo (2 biquads Butterworth en cascada, 5 kHz): la musica MOD del juego se toca a ~10 kHz con los volumenes del YM,
+/* Filtro paso bajo (2 biquads Butterworth en cascada, 5 kHz), solo para la intro: su musica MOD se toca a ~10 kHz con los volumenes del YM,
  * y todo lo que hay por encima de 5 kHz son imagenes de aliasing (el ST real las atenua con el filtro analogico de su salida). */
 int audio_lowpass = 1;
 typedef struct { double b0, b1, b2, a1, a2, z1, z2; } Biquad;
@@ -176,7 +176,11 @@ void audio_frame_ex(double gain, int mute)
     int n = ym_samples_for(g_ym, 1.0 / (machine_hz60() ? 60.0 : 50.0));
     if (n > AUDIO_FS / 20) n = AUDIO_FS / 20;
     ym_render(g_ym, n, ev, nev, mono);
-    if (audio_lowpass) { lp_init(); for (int i = 0; i < n; i++) mono[i] = lp_run(mono[i]); }
+    int lp = audio_lowpass;
+#ifdef NATIVE
+    { extern int host_in_engine(void); if (host_in_engine()) lp = 0; }          /* solo la musica muestreada de la intro: con el motor del juego cargado, el sonido del Atari va como sale del chip */
+#endif
+    if (lp) { lp_init(); for (int i = 0; i < n; i++) mono[i] = lp_run(mono[i]); }
     int am = 0, ymoff = 0;
     static float ymg = 1.0f, ygn[AUDIO_FS / 20];
 #ifdef NATIVE

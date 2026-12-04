@@ -13,6 +13,7 @@ extern uint64_t frame_count;                  /* VBL emulados */
 
 int      machine_init(void);
 int      machine_load_snapshot(const char *path);
+void     machine_run_held_frame(void);        /* solo interrupciones (sonido): el programa del juego no avanza */
 void     machine_run_frame(void);             /* emula un fotograma (VBL) completo y renderiza */
 void     machine_set_joy(uint8_t bits);       /* bits IKBD: 0 arriba, 1 abajo, 2 izq, 3 der, 7 fuego */
 void     machine_hw_reset(void);

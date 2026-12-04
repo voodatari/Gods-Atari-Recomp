@@ -392,8 +392,8 @@
   <string id="menu.bg_music_volume.hint">Volumen de la música de fondo en la mezcla con los efectos. De partida: 50 %.</string>
   <string id="menu.bg_music_folder">Abrir la carpeta de la música</string>
   <string id="menu.bg_music_folder.hint">Abre la carpeta de las pistas (la crea si no existe; de partida, music junto a gods.exe; otra con bg_music_dir en options.json) y vuelve a buscar las pistas.</string>
-  <string id="menu.smooth_audio">Suavizar la música muestreada (solo Atari ST)</string>
-  <string id="menu.smooth_audio.hint">La música se reproduce a unos 10 kHz mediante los volúmenes del chip de sonido; esto quita el ruido de aliasing por encima de 5 kHz, como el filtro analógico de la máquina real.</string>
+  <string id="menu.smooth_audio">Suavizar la música de la intro (solo Atari ST)</string>
+  <string id="menu.smooth_audio.hint">La música muestreada de la intro se reproduce a unos 10 kHz mediante los volúmenes del chip de sonido; esto quita el ruido de aliasing por encima de 5 kHz, como el filtro analógico de la máquina real. No afecta a los demás sonidos.</string>
   <string id="menu.original_cpu">Velocidad original de la CPU (ralentizaciones)</string>
   <string id="menu.original_cpu.hint">Desactivado: el juego corre en un procesador mucho más rápido y no se ralentiza con muchos sprites. Activado: se reproduce el procesador del Atari ST y el juego se ralentiza como el original.</string>
   <string id="menu.copy_punishment">Castigo anticopia del disco original</string>

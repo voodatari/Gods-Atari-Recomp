@@ -1022,6 +1022,27 @@ void host_apply_enemy_mode(void);
 void host_apply_cheats(void);
 void host_apply_rapid_fire(void);
 void host_apply_wide(void);
+/* Un fotograma en el que el programa del juego no avanza (fundidos largos, machine_fade_block) pero sus interrupciones si (VBL y temporizadores: el sonido). Sin el, el efecto que sonaba
+ * al empezar la primera partida se cortaba mientras duraba el fundido a negro. No se dibuja ni cuenta como fotograma; el presupuesto de CPU del programa se deja como estaba. */
+void machine_run_held_frame(void)
+{
+    int hz60 = machine_hz60();
+    int lines = hz60 ? 263 : 313, lcyc = hz60 ? 508 : 512, dstart = hz60 ? 34 : 63;
+    int32_t keep = cpu_budget;
+    vbl_pending = 1; update_cpu_irq();
+    cur_lines = lines; ym_nev = 0;
+    for (int line = 0; line < lines; line++) {
+        cur_line = line; ym_in_line = 0;
+        int disp = line - dstart;
+        if (disp >= 0 && disp < SCR_H) timer_b_pulse();
+#ifdef NATIVE
+        if (!native_replay) native_check_irq();
+#endif
+        mfp_advance(lcyc);
+    }
+    cpu_budget = keep;
+}
+
 void machine_run_frame(void)
 {
     host_apply_enemy_mode();

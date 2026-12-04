@@ -2162,9 +2162,10 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
             double rate = machine_hz60() ? 60.0 : 50.0;
             { static double fh = -2; if (fh == -2) fh = getenv("GODS_FIXEDHZ") ? atof(getenv("GODS_FIXEDHZ")) : -1; if (fh > 0) dt = 1.0 / fh; }          /* prueba: cada vuelta dura exactamente 1 / Hz (independiente del tiempo real: capturas por vuelta deterministas) */
             acc += dt; if (acc > 0.25) acc = 0.25;
-            { extern int machine_fade_block(void); if (machine_fade_block()) acc = 0; }          /* fundidos largos fuera del nivel: el juego espera a que termine el que se ensena */
+            extern int machine_fade_block(void); int held = machine_fade_block();          /* fundidos largos fuera del nivel: el juego espera a que termine el que se ensena; su sonido sigue */
             scene_frame_dur = 1.0 / rate;
             while (acc >= 1.0 / rate) {
+                if (held) { machine_run_held_frame(); audio_frame_ex(master_volume, !sound_on); acc -= 1.0 / rate; continue; }
                 scene_vtime = vtime;
                 int j = joy;
                 { static int hr = -2; if (hr == -2) hr = getenv("GODS_HOSTREPLAY") ? atoi(getenv("GODS_HOSTREPLAY")) : -1; if (hr >= 0 && game_frames == hr) rec_play(); }          /* prueba: R3 (cargar la ranura 6 y reproducir) en ese fotograma, por el mismo camino que el juego */
