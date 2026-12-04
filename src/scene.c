@@ -49,7 +49,34 @@ static FILE *marklog;
 static void marklog_init(void) { static int init; if (!init) { init = 1; if (getenv("GODS_MARKLOG")) marklog = fopen(getenv("GODS_MARKLOG"), "w"); } }
 static int in_level(void) { return loop_active; }
 int host_att_poof_frame(uint32_t a5);
+int host_att_index(uint32_t a5);
 unsigned scene_tick_no(void);
+/* voladores: ultimo dibujo de cada uno y, al borrarlo el juego estando a la vista, su "fantasma" con la animacion de aparicion al reves (host_att_gone) */
+static SprRec att_last[64]; static int att_wx[64], att_wy[64]; static unsigned att_seen_at[64];
+static struct { SprRec r; int on, age, wx, wy, vx, vy; } ghost[64];
+void scene_att_clear(void) { memset(ghost, 0, sizeof ghost); memset(att_seen_at, 0, sizeof att_seen_at); }
+void scene_att_ghost(int k, int vx, int vy)
+{
+    if (k < 0 || k >= 64 || !att_seen_at[k] || tick_no + 1 - att_seen_at[k] > 2) return;          /* solo si se estaba dibujando */
+    ghost[k].r = att_last[k]; ghost[k].on = 1; ghost[k].age = 0; ghost[k].wx = att_wx[k]; ghost[k].wy = att_wy[k]; ghost[k].vx = vx; ghost[k].vy = vy; att_seen_at[k] = 0;
+}
+static void ghosts_add(Scene *c)
+{
+    for (int k = 0; k < 64; k++) {
+        if (!ghost[k].on) continue;
+        if (ghost[k].age >= 8 || !host_wide) { ghost[k].on = 0; continue; }
+        int sidx = 0x64 + ghost[k].age++;
+        ghost[k].wx += ghost[k].vx; ghost[k].wy += ghost[k].vy;
+        uint32_t entry = rd32(0x10E6) + (uint32_t)(sidx << 3), rows = rd16(entry + 2) + 1, gptr = rd32(entry + 4);
+        if (c->nspr >= SC_MAXSPR || rows > 256 || gptr + rows * 16 > RAMSZ || c->pool_used + rows * 16 > c->pool_cap) continue;
+        SprRec *r = &c->spr[c->nspr];
+        *r = ghost[k].r; r->sid = (int16_t)sidx; r->kind = 0; r->rows = (uint16_t)rows; r->gptr = gptr; r->dest = rd32(0x110A); r->ox = r->oy = 0;
+        r->x = (int16_t)(ghost[k].wx - c->cx); r->y = (int16_t)(ghost[k].wy - c->cy);
+        r->goff = c->pool_used; memcpy(c->pool + c->pool_used, ram + gptr, rows * 16); c->pool_used += rows * 16;
+        uint16_t ord = 0; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == r->ret) ord++;
+        r->ord = ord; c->nspr++;
+    }
+}
 
 void scene_init(void)
 {
@@ -298,6 +325,7 @@ int scene_sprite_hook(int kind)
     uint16_t ord = 0; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == r->ret) ord++;
     r->ord = ord; r->ox = (int8_t)poof_ox; r->oy = (int8_t)poof_oy;
     c->nspr++;
+    { int k = host_att_index(a5); if (k >= 0 && !sh_hide) { att_last[k] = *r; att_wx[k] = x + (have_cam ? bg_cx : (int16_t)rd16(0x4D6)); att_wy[k] = y + (have_cam ? bg_cy : (int16_t)rd16(0x4D8)); att_seen_at[k] = tick_no + 1; } }
     return 1;
 }
 
@@ -508,6 +536,7 @@ static void scene_flip_body(void)
         FILE *f = fopen(p, "wb"); if (f) { fwrite(raw, 1, sizeof raw, f); fclose(f); }
     }
     if (!lvl) hud_untrack();
+    if (!lvl) scene_att_clear();
     if (!scene_enabled || !lvl) { S[rec_i].nspr = 0; S[rec_i].pool_used = 0; true_back = next_back; return; }
     Scene *c = &S[rec_i];
     c->t = scene_vtime + (double)machine_cur_line() / (double)machine_cur_lines() * scene_frame_dur;
@@ -522,6 +551,7 @@ static void scene_flip_body(void)
     if (marklog) fprintf(marklog, "%llu F cx=%d cy=%d rdcx=%d hero=%d,%d st=%d%c", (unsigned long long)frame_count, have_cam ? bg_cx : (int)(int16_t)rd16(0x4D6), have_cam ? bg_cy : (int)(int16_t)rd16(0x4D8), (int)(int16_t)rd16(0x4D6), (int)(int16_t)rd16(0x35E), (int)(int16_t)rd16(0x360), (int)(int16_t)rd16(0x31A), 10);
     c->hstate = (int16_t)rd16(0x31A); c->hx = (int16_t)rd16(0x35E); c->hy = (int16_t)rd16(0x360);
     c->page = rd32(0x110A); c->frame = frame_count; c->cx = have_cam ? bg_cx : (int16_t)rd16(0x4D6); c->cy = have_cam ? bg_cy : (int16_t)rd16(0x4D8); have_cam = 0;
+    ghosts_add(c);
     if (host_wide_req) {                                                  /* tras cambiar el tamano o cargar una partida el fondo del primer paso se dibuja con la camara de antes (mas de 24 px de la actual): se pasa todo a la camara actual para que no salga un fotograma con otra zona */
         int rcx = (int16_t)rd16(0x4D6), rcy = (int16_t)rd16(0x4D8), dcx = c->cx - rcx, dcy = c->cy - rcy;
         if (abs(dcx) > 24 || abs(dcy) > 24) { for (int i = 0; i < c->nspr; i++) { c->spr[i].x = (int16_t)(c->spr[i].x + dcx); c->spr[i].y = (int16_t)(c->spr[i].y + dcy); } c->cx = (int16_t)rcx; c->cy = (int16_t)rcy; }

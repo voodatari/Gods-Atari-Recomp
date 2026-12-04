@@ -1,6 +1,7 @@
 /* generado por port/gen/gen.py: no editar */
 #include "cpu.h"
 #include "e.h"
+extern void host_att_gone(uint32_t);
 extern uint32_t host_shot_x(uint32_t), host_shot_y(uint32_t), host_shot_lim(uint32_t, uint32_t);
 extern uint8_t host_peek952(uint32_t, int);
 extern void host_grid_chk(uint32_t, uint32_t);
@@ -44481,6 +44482,7 @@ L_00F884: ;
     { e_00F886(); return; }
 L_00F89E: ;
     ITR(0xF89EU, 16);
+    host_att_gone(a5);
     { /* 00F89E 00f89e clr.w src=None dst=EA(d16 r=5 d=12 v=0) */
         wr16((a5 + 0xCU), 0);
     }

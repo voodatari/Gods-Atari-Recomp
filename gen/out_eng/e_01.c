@@ -1,6 +1,7 @@
 /* generado por port/gen/gen.py: no editar */
 #include "cpu.h"
 #include "e.h"
+extern void host_att_gone(uint32_t);
 extern void host_grid_chk(uint32_t, uint32_t);
 extern void host_cam_enter(void), host_cam_leave(void), host_cam_set(int, uint32_t);
 extern int host_att_dx, host_att_dy;
@@ -43645,6 +43646,7 @@ L_00F2C0: ;
     }
 L_00F2C2: ;
     ITR(0xF2C2U, 16);
+    host_att_gone(a5);
     { /* 00F2C2 00f2c2 clr.w src=None dst=EA(d16 r=5 d=12 v=0) */
         wr16((a5 + 0xCU), 0);
     }
@@ -44185,6 +44187,7 @@ L_00F5AE: ;
     }
 L_00F5B0: ;
     ITR(0xF5B0U, 16);
+    host_att_gone(a5);
     { /* 00F5B0 00f5b0 clr.w src=None dst=EA(d16 r=5 d=12 v=0) */
         wr16((a5 + 0xCU), 0);
     }

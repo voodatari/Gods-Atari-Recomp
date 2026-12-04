@@ -547,7 +547,8 @@ static void host_cache_fix(void)
     }
     if (end > nf) { wr32(0x1ED2A, end); if (getenv("GODS_CACHELOG")) fprintf(stderr, "cache de ficheros: hueco libre %06X -> %06X%c", nf, end, 10); }
 }
-void host_cam_snap_set(const uint8_t *i, int n) { host_cam_snap_set_impl(i, n); host_spr_set_unknown(); host_lact_rebuild(); host_levers_fix(); host_cache_fix(); }          /* la camara oculta de la partida cargada: el mapa de objetos activos (lact) se rehace con ella, no se queda con el de la partida de antes
+void scene_att_clear(void);
+void host_cam_snap_set(const uint8_t *i, int n) { scene_att_clear(); host_cam_snap_set_impl(i, n); host_spr_set_unknown(); host_lact_rebuild(); host_levers_fix(); host_cache_fix(); }          /* la camara oculta de la partida cargada: el mapa de objetos activos (lact) se rehace con ella, no se queda con el de la partida de antes
 /* Al cambiar el ensanchado las copias guardadas de la camara ($418/$41A, $41C/$41E: el juego dibuja el fondo con la del paso anterior) se pasan al tamano nuevo, si eran coherentes con el anterior (con su pareja oculta): si no, el primer paso tras el cambio dibujaba el fondo con la camara ensanchada y se veia la zona equivocada unos fotogramas */
 static void cam_convert_saved(int odx, int ody, int dx, int dy)
 {
@@ -570,18 +571,34 @@ static void host_apply_att(int dx, int dy)
  * retardo) decide si se ve nada mas salir en la ventana ampliada y no se veia en la original, y scene_sprite_hook pregunta por su fotograma (0..7: sprites $6B..$64, los del efecto de aparicion de los grupos de $B2D8). */
 unsigned scene_tick_no(void);
 static uint8_t att_fresh[64], att_poof[64]; static unsigned att_t0[64];
+static int16_t att_px[64], att_py[64], att_vx[64], att_vy[64]; static uint8_t att_seen[64];          /* posicion en el paso anterior y ultimo desplazamiento (para la animacion al desaparecer) */
+void scene_att_ghost(int k, int vx, int vy);
+static int att_index(uint32_t a5);
+int host_att_index(uint32_t a5) { return att_index(a5); }
 static int att_index(uint32_t a5) { uint32_t b = rd32(0xFA4); if (!b || a5 < b || a5 >= b + 0x14u * 48u || (a5 - b) % 0x14u) return -1; return (int)((a5 - b) / 0x14u); }                 /* $F36 (numero de enemigos) se pone al acabar de crear la oleada: no sirve para acotar */
-void host_att_new(uint32_t a5) { int k = att_index(a5); if (k >= 0) { att_fresh[k] = 1; att_poof[k] = 0; static int lg = -1; if (lg < 0) lg = getenv("GODS_ATTLOG") != NULL; if (lg) fprintf(stderr, "[f%llu] volador %d creado en %d,%d (camara %d,%d desfase %d,%d) heroe %d,%d%c", (unsigned long long)frame_count, k, (int16_t)rd16(a5), (int16_t)rd16(a5 + 2), (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), host_att_dx, host_att_dy, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10); } }
+void host_att_new(uint32_t a5) { int k = att_index(a5); if (k >= 0) { att_fresh[k] = 1; att_poof[k] = 0; att_seen[k] = 0; att_vx[k] = att_vy[k] = 0; static int lg = -1; if (lg < 0) lg = getenv("GODS_ATTLOG") != NULL; if (lg) fprintf(stderr, "[f%llu] volador %d creado en %d,%d (camara %d,%d desfase %d,%d) heroe %d,%d%c", (unsigned long long)frame_count, k, (int16_t)rd16(a5), (int16_t)rd16(a5 + 2), (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), host_att_dx, host_att_dy, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10); } }
 void host_att_act(uint32_t a5)
 {
     int k = att_index(a5);
-    if (k < 0 || !att_fresh[k]) return;
+    if (k < 0) return;
+    { int16_t px = (int16_t)rd16(a5), py = (int16_t)rd16(a5 + 2); if (att_seen[k] && abs(px - att_px[k]) <= 16 && abs(py - att_py[k]) <= 16) { att_vx[k] = (int16_t)(px - att_px[k]); att_vy[k] = (int16_t)(py - att_py[k]); } att_px[k] = px; att_py[k] = py; att_seen[k] = 1; }
+    if (!att_fresh[k]) return;
     att_fresh[k] = 0;
     int x = (int16_t)rd16(a5), y = (int16_t)rd16(a5 + 2), cx = (int16_t)rd16(0x4D6), cy = (int16_t)rd16(0x4D8);
     int sx = x - cx, sy = y - cy, ox = x - (int16_t)rd16(CAMO_X), oy = y - (int16_t)rd16(CAMO_Y);
     int seen_wide = sx > -32 && sx < host_vw && sy > -32 && sy < host_vh, seen_orig = ox > -36 && ox < 324 && oy > -40 && oy < 196;
-    if (host_wide && seen_wide && !seen_orig) { att_poof[k] = 1; att_t0[k] = scene_tick_no(); }
+    if (host_wide && seen_wide) { att_poof[k] = 1; att_t0[k] = scene_tick_no(); }          /* todo el que sale a la vista, tambien el que roza la ventana original (antes se daban por vistos en ella con solo estar a menos de 40 px y aparecian de golpe) */
     { static int lg = -1; if (lg < 0) lg = getenv("GODS_ATTLOG") != NULL; if (lg) fprintf(stderr, "[f%llu] volador %d sale en el mundo %d,%d: pantalla ampliada %d,%d, pantalla original %d,%d (camara %d,%d desfase %d,%d) heroe %d,%d %s%c", (unsigned long long)frame_count, k, x, y, sx, sy, ox, oy, cx, cy, host_att_dx, host_att_dy, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), att_poof[k] ? "con animacion" : "sin animacion", 10); }
+}
+/* El juego borra el volador ($ECE6 y sus copias) cuando, acabada su ruta, sale de la ventana original; en la ampliada aun se ve: el presentador lo sigue dibujando unos pasos con la animacion de aparicion al reves (solo dibujo) */
+void host_att_gone(uint32_t a5)
+{
+    int k = att_index(a5);
+    if (k < 0 || !host_wide) return;
+    int sx = (int16_t)rd16(a5) - (int16_t)rd16(0x4D6), sy = (int16_t)rd16(a5 + 2) - (int16_t)rd16(0x4D8);
+    { static int lg = -1; if (lg < 0) lg = getenv("GODS_ATTLOG") != NULL; if (lg) fprintf(stderr, "[f%llu] volador %d borrado en pantalla ampliada %d,%d (paso %u) velocidad %d,%d%c", (unsigned long long)frame_count, k, sx, sy, scene_tick_no(), att_vx[k], att_vy[k], 10); }
+    att_poof[k] = 0;
+    if (sx > -32 && sx < host_vw && sy > -32 && sy < host_vh) scene_att_ghost(k, att_vx[k], att_vy[k]);
 }
 int host_att_poof_frame(uint32_t a5)
 {
