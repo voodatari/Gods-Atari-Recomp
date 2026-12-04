@@ -115,6 +115,7 @@ typedef struct {
     Ui2d *u;
     int y;
     int grad; /* 1 = the colour changes with y, from gy0 (gtop) to gy1 (gbot) */
+    int lo, hi; /* columns touched: only these are composited and cleared (the accumulators are zero elsewhere) */
     double gy0, gy1;
     long gtop, gbot;
 } Row;
@@ -123,11 +124,8 @@ static void row_reset(Row *r, Ui2d *u, int y) {
     r->u = u;
     r->y = y;
     r->grad = 0;
-    memset(u->cov, 0, (size_t)u->w * 2);
-    memset(u->ccr, 0, (size_t)u->w * 4);
-    memset(u->ccg, 0, (size_t)u->w * 4);
-    memset(u->ccb, 0, (size_t)u->w * 4);
-    memset(u->ccw, 0, (size_t)u->w * 4);
+    r->lo = u->w;
+    r->hi = -1;
 }
 
 static void row_grad(Row *r, double y0, double y1, long top, long bottom) {
@@ -151,21 +149,43 @@ static void row_add(Row *r, double x0, double x1, double ys) {
         return;
     int xa = clampi((int)floor(x0), 0, u->w - 1);
     int xb = clampi((int)floor(x1), 0, u->w - 1);
+    if (xa < r->lo)
+        r->lo = xa;
+    if (xb > r->hi)
+        r->hi = xb;
+    /* the gradient colour of this subscanline (0xRRGGBB) */
+    double gr = 0, gg = 0, gb = 0;
+    if (r->grad) {
+        double t = r->gy1 > r->gy0 ? (ys - r->gy0) / (r->gy1 - r->gy0) : 0.0;
+        t = t < 0 ? 0.0 : t > 1 ? 1.0 : t;
+        gr = ((r->gtop >> 16) & 255) + (int)(((r->gbot >> 16) & 255) - ((r->gtop >> 16) & 255)) * t;
+        gg = ((r->gtop >> 8) & 255) + (int)(((r->gbot >> 8) & 255) - ((r->gtop >> 8) & 255)) * t;
+        gb = (r->gtop & 255) + (int)((r->gbot & 255) - (r->gtop & 255)) * t;
+    }
     for (int c = xa; c <= xb; c++) {
+        if (c == xa + 1 && xb > c) { /* the columns between the two ends are fully covered */
+            if (r->grad) {
+                float fr = (float)(SUBW * gr), fg = (float)(SUBW * gg), fb = (float)(SUBW * gb);
+                for (; c < xb; c++) {
+                    u->cov[c] = (uint16_t)(u->cov[c] + SUBW);
+                    u->ccr[c] += fr;
+                    u->ccg[c] += fg;
+                    u->ccb[c] += fb;
+                    u->ccw[c] += (float)SUBW;
+                }
+            } else
+                for (; c < xb; c++)
+                    u->cov[c] = (uint16_t)(u->cov[c] + SUBW);
+        }
         double a0 = dmax(x0, (double)c), a1 = dmin(x1, (double)(c + 1));
         if (a1 <= a0)
             continue;
         int w = (int)lround((a1 - a0) * SUBW);
         u->cov[c] = (uint16_t)(u->cov[c] + w);
         if (r->grad) {
-            double t = r->gy1 > r->gy0 ? (ys - r->gy0) / (r->gy1 - r->gy0) : 0.0;
-            t = t < 0 ? 0.0 : t > 1 ? 1.0 : t;
-            /* 0xRRGGBB (the red and blue channels were swapped here) */
-            u->ccr[c] +=
-                (float)(w * (((r->gtop >> 16) & 255) + (int)(((r->gbot >> 16) & 255) - ((r->gtop >> 16) & 255)) * t));
-            u->ccg[c] +=
-                (float)(w * (((r->gtop >> 8) & 255) + (int)(((r->gbot >> 8) & 255) - ((r->gtop >> 8) & 255)) * t));
-            u->ccb[c] += (float)(w * ((r->gtop & 255) + (int)((r->gbot & 255) - (r->gtop & 255)) * t));
+            u->ccr[c] += (float)(w * gr);
+            u->ccg[c] += (float)(w * gg);
+            u->ccb[c] += (float)(w * gb);
             u->ccw[c] += (float)w;
         }
     }
@@ -177,7 +197,7 @@ static void row_commit(Row *r, long col, int alpha) {
     Ui2d *u = r->u;
     uint8_t *d = u->px + (size_t)r->y * u->w * 4;
     int sr = (col >> 16) & 255, sg = (col >> 8) & 255, sb = col & 255; /* 0xRRGGBB */
-    for (int c = 0; c < u->w; c++) {
+    for (int c = r->lo; c <= r->hi; c++) {
         int cv = u->cov[c];
         if (!cv)
             continue;
@@ -198,6 +218,14 @@ static void row_commit(Row *r, long col, int alpha) {
         dp[1] = (uint8_t)((fg * a8 + dp[1] * ia + 127) / 255);
         dp[2] = (uint8_t)((fb * a8 + dp[2] * ia + 127) / 255);
         dp[3] = (uint8_t)((255 * a8 + dp[3] * ia + 127) / 255);
+    }
+    if (r->hi >= r->lo) { /* leave the accumulators at zero for the next row */
+        size_t n = (size_t)(r->hi - r->lo + 1);
+        memset(u->cov + r->lo, 0, n * 2);
+        memset(u->ccr + r->lo, 0, n * 4);
+        memset(u->ccg + r->lo, 0, n * 4);
+        memset(u->ccb + r->lo, 0, n * 4);
+        memset(u->ccw + r->lo, 0, n * 4);
     }
 }
 
@@ -410,8 +438,11 @@ static void stroke_rows(Ui2d *u, const Seg *segs, int nseg, double rad, long col
         for (int j = 0; j < SUBS; j++) {
             double ys = ry + (0.2 * j + 0.1);
             int ni = 0;
-            for (int i = 0; i < nseg; i++)
+            for (int i = 0; i < nseg; i++) {
+                if (ys < dmin(sg[i].y0, sg[i].y1) - rad || ys > dmax(sg[i].y0, sg[i].y1) + rad)
+                    continue; /* this segment does not reach the subscanline */
                 seg_ivs(sg[i].x0, sg[i].y0, sg[i].x1, sg[i].y1, rad, ys, ivs, &ni, nseg * 3);
+            }
             row_union(&row, ivs, ni, ys);
         }
         row_commit(&row, col, alpha);

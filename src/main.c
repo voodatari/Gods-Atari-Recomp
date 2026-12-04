@@ -1,6 +1,8 @@
 /* Gods STe - port nativo: arranque, pruebas sin ventana y capturas (Windows y Linux) */
 #include "../host/host.h"
 #include "../port/port.h"
+#include "../host/lang.h"
+#include "../host/cfg.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,6 +16,24 @@
 int machine_boot_native(const char *go1, const char *go2);
 int gods_window_run(const char *go1, const char *go2, const char *joyscript, const char *keyscript);
 #endif
+
+/* aviso de que faltan los discos, en el idioma elegido en el menu (ingles si no se ha elegido) */
+static void disks_missing(void)
+{
+    char p[900], m[1400];
+    const char *dd = getenv("GODS_DATA_DIR"), *dir = dd && dd[0] ? dd : app_dir(), *sub = dd && dd[0] ? "/" : "/data/";
+    snprintf(p, sizeof p, "%s/data/languages", app_dir()); lang_init(p);
+    snprintf(p, sizeof p, "%s/options.json", user_dir()); if (file_exists(p)) cfg_load(p);
+    lang_set(cfg_str("language", "en"));
+#ifdef _WIN32
+    (void)dir; (void)sub;
+    snprintf(m, sizeof m, "%s", lang_count() ? tr("msg.no_disks") : "The original game disks (GO1 and GO2) were not found. Copy them to the data folder next to gods.exe (data/GO1 and data/GO2).");
+#else
+    if (lang_count()) trf(m, sizeof m, "msg.no_disks_at", dir, sub);
+    else snprintf(m, sizeof m, "The original game disks (GO1 and GO2) were not found. Copy them to %s%s", dir, sub);
+#endif
+    port_alert("Gods", m);
+}
 
 /* ---------------------------------------------------------------------------- BMP */
 static void save_bmp_buf_s(const char *path, const uint32_t *buf, int S)
@@ -260,11 +280,7 @@ int main(int argc, char **argv)
               if (file_exists(p1)) { snprintf(found[0], 700, "%s", p1); snprintf(found[1], 700, "%s", p2); boot1 = found[0]; boot2 = found[1]; break; }
           } }
         if (!boot1 && !headless) {
-#ifdef _WIN32
-            port_alert("Gods", "No se encontraron los discos originales del juego (GO1 y GO2). Copialos en la carpeta data junto a gods.exe (data/GO1 y data/GO2).");
-#else
-            { char m[1100]; const char *dd = getenv("GODS_DATA_DIR"); snprintf(m, sizeof m, "Game disks not found (GO1 and GO2). Copy them to %s%s", dd && dd[0] ? dd : app_dir(), dd && dd[0] ? "/" : "/data/"); port_alert("Gods", m); }
-#endif
+            disks_missing();
             return 1;
         }
     }

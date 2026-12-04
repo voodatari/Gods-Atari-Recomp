@@ -134,8 +134,19 @@ void port_list_dirs(const char *dir, PortFileFn fn, void *context) {
     port_list_entries(dir, 1, NULL, fn, context);
 }
 
+/* The texts are UTF-8 (language files). With GODS_HIDDEN (tests) no dialog is ever shown: the text goes to stderr. */
 void port_alert(const char *title, const char *text) {
-    MessageBoxA(NULL, text, title, MB_OK | MB_ICONERROR);
+    if (getenv("GODS_HIDDEN")) {
+        fprintf(stderr, "[%s] %s\n", title, text);
+        fflush(stderr);
+        return;
+    }
+    wchar_t t[128], m[2048];
+    if (!MultiByteToWideChar(CP_UTF8, 0, title, -1, t, 128))
+        t[0] = 0;
+    if (!MultiByteToWideChar(CP_UTF8, 0, text, -1, m, 2048))
+        m[0] = 0;
+    MessageBoxW(NULL, m, t, MB_OK | MB_ICONERROR);
 }
 
 void port_open_folder(const char *dir) {
@@ -349,6 +360,8 @@ void port_list_dirs(const char *dir, PortFileFn fn, void *context) {
 void port_alert(const char *title, const char *text) {
     fprintf(stderr, "[%s] %s\n", title, text);
     fflush(stderr);
+    if (getenv("GODS_HIDDEN"))
+        return;
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, text, NULL); /* also seen when started with a double click */
 }
 
