@@ -118,7 +118,7 @@ enum { LEAVE_NO, LEAVE_OUT, LEAVE_DARK, LEAVE_IN };
 static int leave_state, leave_after; static double leave_t; static unsigned leave_seq;
 unsigned host_title_seq(void), host_title_draws(void);
 int machine_fade_busy(void);
-static int leave_mute(void) { return leave_state == LEAVE_DARK && host_title_seq() == leave_seq; }          /* los fotogramas de partida que quedan, mudos */
+static int leave_mute(void) { return leave_state == LEAVE_DARK; }          /* a oscuras, mudo: los fotogramas de partida que quedan y el montaje del titulo (que no tiene sonido) */
 static int leave_busy(void) { return leave_state == LEAVE_OUT || leave_state == LEAVE_DARK; }          /* sin entradas mientras tanto */
 
 static void save_options(void);

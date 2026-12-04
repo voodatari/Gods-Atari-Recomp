@@ -939,7 +939,11 @@ static void exit_to_title(void)
 {
     exit_req = 0; shop_req = 0; start_b_at = 0; host_slow = 0; host_pw_active = 0; shop_end(); wr16(0x508, 0);
     run_ticks = 0; load_frame = 0;          /* area ampliada (host_wide_gate): ya no se viene del juego; tras jugar un rato el titulo se tomaba 40 fotogramas por el nivel con el bucle parado y salia pequeno, con un zoom */
-    call_game(0x2006C, 0, 0, d2);
+    /* callar lo que suene. El efecto 0 con prioridad 0 no desplaza a uno que esta sonando (el efecto a medias al abrir el menu terminaba ya en el titulo): como el propio juego ($3570-$3594),
+     * efecto 0 con prioridad 150 y las prioridades y los canales ocupados a cero; con los sonidos de Amiga, tambien su motor, y en los dos casos la cola de la reverberacion */
+    atari_bypass = 1; call_game(0x2006C, 0, 150, d2); atari_bypass = 0;
+    wr16(0x20114, 0); wr16(0x20116, 0); wr16(0x20118, 0); ram[0x1FF8C] = 0;
+    { void amsnd_stop_all(void); amsnd_stop_all(); }
     uint32_t base = rd32(0x2E24);
     if (base >= 0x1000 && base < 0x80000) a7 = base;
     cpu_jump(0x6368);

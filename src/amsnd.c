@@ -602,3 +602,20 @@ void amsnd_reverb_mix(float *out, const float *extra, int n)
     if (extra) for (int i = 0; i < 2 * n; i++) wet[i] += extra[i];
     rv_run(wet, out, n); rv_quiet = 0; wet_n = 0;
 }
+/* Callar del todo (salir al menu principal): las voces (el motor como recien arrancado), los bucles, lo pedido sin repartir y la cola de la reverberacion */
+void amsnd_stop_all(void)
+{
+    qn = 0;
+    if (g_ready) {
+        for (int i = 0; i < NINST; i++) {
+            use(i);
+            memset(cur->ch, 0, sizeof cur->ch); cur->dmacon = cur->intreq = cur->adkcon = 0; cur->intena = 0x4000;
+            am_call(am_03A190, 0, 0);
+            for (int k = 0; k < 4; k++) { voice_pos(cur, k, 0.0f, 1.0f, 0); cur->vid[k] = 0; }
+            memset(cur->loop_left, 0, sizeof cur->loop_left);
+        }
+        use(0);
+        for (int k = 0; k < 128; k++) loop_inst[k] = -1;
+    }
+    rv_clear(); wet_n = 0;
+}
