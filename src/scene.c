@@ -655,7 +655,7 @@ static void scene_flip_body(void)
           for (int i = 0; i < S[ci].nspr; i++) if (g_mprev[ci][i] >= 0) {
               const SprRec *r = &S[ci].spr[i], *q = &S[pi].spr[g_mprev[ci][i]];
               int vx = (r->x + S[ci].cx) - (q->x + S[pi].cx), vy = (r->y + S[ci].cy) - (q->y + S[pi].cy);
-              if (abs(vx) + abs(vy) >= 6 && abs(vx) <= 40 && abs(vy) <= 40 && !walk_wrap(&S[pi], q, &S[ci], r)) { g_vel[ci].has[i] = 1;          /* el salto del ciclo de un andante no es una velocidad: dos a 16 px se confundian entre si */ g_vel[ci].vx[i] = vx; g_vel[ci].vy[i] = vy; }
+              if (abs(vx) + abs(vy) >= 6 && abs(vx) <= 40 && abs(vy) <= 40 && !walk_wrap(&S[pi], q, &S[ci], r)) { g_vel[ci].has[i] = 1; g_vel[ci].vx[i] = vx; g_vel[ci].vy[i] = vy; }          /* (el salto del ciclo de un andante no es una velocidad: dos a 16 px se confundian entre si) */
               if (abs(vx) <= 40 && abs(vy) <= 40) {
                   int j = g_mprev[ci][i], zero = !vx && !vy; g_ddx[ci][i] = (int16_t)vx; g_ddy[ci][i] = (int16_t)vy;
                   hist_push(ci, i, pi, j, vx, vy);
