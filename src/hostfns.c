@@ -1471,12 +1471,13 @@ void host_levers_fix(void)
     memcpy(ram + LEVER_GFX, lever_bits[0], sizeof lever_bits[0]); memcpy(ram + LEVER_GFX + 0x80, lever_bits[1], sizeof lever_bits[1]);          /* tras cargar una partida (se borra lo de encima del primer MB) */
 }
 /* Carga del guardian ($3542, al llegar a el): con el disco instantaneo solo quedaba el tiempo de CPU de descomprimir (un paso de 7 VBL en vez de 3: tiron del scroll) y el rotulo "LOADING PLEASE WAIT" ($373E) asomaba una
- * imagen con el heroe escondido. No se pinta el rotulo y la carga no gasta tiempo emulado: ciclos de regalo (8 VBL; si hicieran falta mas, sigue como siempre) que se retiran al volver al bucle. GODS_GLOADOLD=1: como antes. */
+ * imagen con el heroe escondido. No se pinta el rotulo y la carga no gasta tiempo emulado: ciclos de regalo (8 VBL; si hicieran falta mas, sigue como siempre) que se retiran al volver al bucle.
+ * Igual con la carga de la tienda ($378A, p. ej. al coger la pocion que llama al tendero). GODS_GLOADOLD=1: como antes. */
 static int gload_on; static int32_t gload_left;
 uint32_t host_gload_begin(void)
 {
     static int off = -1; if (off < 0) off = getenv("GODS_GLOADOLD") != NULL;
-    if (off) return 0;
+    if (off || shop_state == 2) return 0;      /* 2: tienda al elegir nivel; alli el rotulo se ve durante el fundido y se deja */
     if (!gload_on) { gload_on = 1; gload_left = cpu_budget; cpu_budget += 8 * 313 * 508; }
     return 1;
 }

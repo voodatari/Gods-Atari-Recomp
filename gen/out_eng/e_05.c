@@ -6603,6 +6603,7 @@ L_003786: ;
         if (COND_7) { e_003806(); return; }
     }
 L_00378A: ;
+    { extern uint32_t host_gload_begin(void); if (host_gload_begin()) { e_00378C(); return; } }
     ITR(0x378AU, 18);
     { /* 00378A 00378a bsr src=None dst=None cc=1 */
         CALL(e_00373E, 0x378CU);
