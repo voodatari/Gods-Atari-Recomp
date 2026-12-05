@@ -271,10 +271,11 @@ uint32_t host_topten_pic(void) { wr16(0x3F4, 0); return 0; }
 /* Seleccion de nivel: al empezar la partida desde el menu ($64FE, justo antes de $296E) se cambian el mundo ($352, 1..4) y la parte ($3E4: 0 = a, 1 = b) */
 int host_start_world, host_start_part, host_start_weapons = 1;
 static uint64_t start_b_at, start_weap_at; static int shop_req, shop_state; static uint32_t shop_money_saved;                      /* la parte b se alcanza como en el juego: se empieza la a y a los pocos segundos se entra por el mismo camino que usa el portal ($13B96) */
+static int lsb_spr;                                       /* parte b por seleccion de nivel: faltan por cargar los sprites del nivel (ver lsb_sprites) */
 static int cheated;                                       /* ver mas abajo (trampas) */
 uint32_t host_start_level(void)
 {
-    cheated = 0;
+    cheated = 0; lsb_spr = 0;
     worldx_cache_sync();                  /* los ficheros de nivel ya guardados en RAM, los de esta partida (WORLD X o el original) */
     if (worldx_active) return 0;          /* WORLD X: siempre desde su principio */
     static int env = -2; static int ew, ep;
@@ -548,8 +549,15 @@ static void host_cache_fix(void)
     }
     if (end > nf) { wr32(0x1ED2A, end); if (getenv("GODS_CACHELOG")) fprintf(stderr, "cache de ficheros: hueco libre %06X -> %06X%c", nf, end, 10); }
 }
+/* Partidas guardadas en una parte b alcanzada por seleccion de nivel antes de lsb_sprites: tienen cargados los sprites de la tienda. Se reconocen porque estan asi ($3D8 = 1) sin tienda
+ * en marcha ni puerta abierta y con el heroe lejos del sitio de la tienda del principio de la parte ($406/$408), donde ese estado si es el del juego. */
+static void lsb_check_load(void)
+{
+    lsb_spr = rd16(0x3E4) && rd16(0x3D8) == 1 && rd16(0x3926) == 0x4E75 && (int16_t)rd16(0x40E) < 0
+              && (abs((int16_t)rd16(0x35E) - (int16_t)rd16(0x406)) > 480 || abs((int16_t)rd16(0x360) - (int16_t)rd16(0x408)) > 320);
+}
 void scene_att_clear(void);
-void host_cam_snap_set(const uint8_t *i, int n) { scene_att_clear(); host_cam_snap_set_impl(i, n); host_spr_set_unknown(); host_lact_rebuild(); host_levers_fix(); host_cache_fix(); }          /* la camara oculta de la partida cargada: el mapa de objetos activos (lact) se rehace con ella, no se queda con el de la partida de antes
+void host_cam_snap_set(const uint8_t *i, int n) { scene_att_clear(); host_cam_snap_set_impl(i, n); host_spr_set_unknown(); host_lact_rebuild(); host_levers_fix(); host_cache_fix(); lsb_check_load(); }          /* la camara oculta de la partida cargada: el mapa de objetos activos (lact) se rehace con ella, no se queda con el de la partida de antes
 /* Al cambiar el ensanchado las copias guardadas de la camara ($418/$41A, $41C/$41E: el juego dibuja el fondo con la del paso anterior) se pasan al tamano nuevo, si eran coherentes con el anterior (con su pareja oculta): si no, el primer paso tras el cambio dibujaba el fondo con la camara ensanchada y se veia la zona equivocada unos fotogramas */
 static void cam_convert_saved(int odx, int ody, int dx, int dy)
 {
@@ -955,7 +963,7 @@ static int exit_req;
 int host_exit_to_title(void) { if (!host_in_engine()) return -1; exit_req = 1; return 0; }
 static void exit_to_title(void)
 {
-    exit_req = 0; shop_req = 0; start_b_at = 0; host_slow = 0; host_pw_active = 0; shop_end(); wr16(0x508, 0);
+    exit_req = 0; shop_req = 0; start_b_at = 0; lsb_spr = 0; host_slow = 0; host_pw_active = 0; shop_end(); wr16(0x508, 0);
     run_ticks = 0; load_frame = 0;          /* area ampliada (host_wide_gate): ya no se viene del juego; tras jugar un rato el titulo se tomaba 40 fotogramas por el nivel con el bucle parado y salia pequeno, con un zoom */
     /* callar lo que suene. El efecto 0 con prioridad 0 no desplaza a uno que esta sonando (el efecto a medias al abrir el menu terminaba ya en el titulo): como el propio juego ($3570-$3594),
      * efecto 0 con prioridad 150 y las prioridades y los canales ocupados a cero; con los sonidos de Amiga, tambien su motor, y en los dos casos la cola de la reverberacion */
@@ -1482,6 +1490,25 @@ uint32_t host_gload_begin(void)
     if (!gload_on) { gload_on = 1; gload_left = cpu_budget; cpu_budget += 8 * 313 * 508; }
     return 1;
 }
+/* Parte b por seleccion de nivel: el juego llega a ella con los sprites de la tienda cargados encima de los del nivel (la tienda del paso de parte) y carga los del nivel al salir de ella
+ * ($13F1E -> $36B4). La tienda al elegir nivel la hace el anfitrion y al acabar devuelve la memoria de antes (otra vez los de la tienda), y sin ella no se pasa por ninguna: los
+ * enemigos salian con trozos de la fuente de letras (el tirador lateral del 4-2). Cuando ya no queda tienda pendiente se cargan los del nivel con la rutina del juego, sin gastar
+ * tiempo emulado y devolviendo las dos paginas de pantalla (una le sirve al cargador de sitio de paso: la raya de abajo parpadeaba). */
+static void lsb_sprites(void)
+{
+    static uint8_t pg[2][200 * 160];
+    if (!lsb_spr || shop_req || shop_state || !rd16(0x3E4)) return;
+    lsb_spr = 0;
+    if (rd16(0x3D8) != 1) return;
+    uint32_t p0 = rd32(0x110A) & 0xFFFFFF, p1 = rd32(0x110E) & 0xFFFFFF;
+    if (p0 + sizeof pg[0] > RAMSZ || p1 + sizeof pg[1] > RAMSZ) return;
+    if (getenv("GODS_PORTLOG")) fprintf(stderr, "[f%llu] parte b elegida: se cargan los sprites del nivel%c", (unsigned long long)frame_count, 10);
+    memcpy(pg[0], ram + p0, sizeof pg[0]); memcpy(pg[1], ram + p1, sizeof pg[1]);
+    int32_t left = cpu_budget; cpu_budget += 16 * 313 * 508;
+    call_game(0x36B4, 0, 0, 0);
+    if (cpu_budget > left) cpu_budget = left;
+    memcpy(ram + p0, pg[0], sizeof pg[0]); memcpy(ram + p1, pg[1], sizeof pg[1]);
+}
 uint32_t host_loop_tick(void)
 {
     if (gload_on) { gload_on = 0; if (cpu_budget > gload_left) cpu_budget = gload_left; }
@@ -1492,14 +1519,15 @@ uint32_t host_loop_tick(void)
     if (last_loop_frame && frame_count > last_loop_frame + 60 && !getenv("GODS_NOJOYBLOCK")) { host_joy_block_until = frame_count + 4; machine_set_joy(0); wr8(0x3A4, 0); wr8(0x1E5CF, 0); scene_pin_cam(); }
     { static int tl = -1; if (tl < 0) tl = getenv("GODS_TICKLOG") != NULL; if (tl) fprintf(stderr, "[f%llu] paso del bucle (anterior f%llu) heroe %d,%d%c", (unsigned long long)frame_count, (unsigned long long)last_loop_frame, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10); }
     { if (frame_count > last_loop_frame + 4) run_since = frame_count;
-      if (start_b_at && frame_count >= start_b_at && frame_count >= run_since + 60) { start_b_at = 0; last_loop_frame = frame_count; if (getenv("GODS_PORTLOG")) fprintf(stderr, "[f%llu] portal a la parte b desde el bucle (a7=%06X)%c", (unsigned long long)frame_count, a7, 10); a7 -= 4; wr32(a7, 0x3130u); return 0x13B96; } }
+      if (start_b_at && frame_count >= start_b_at && frame_count >= run_since + 60) { start_b_at = 0; lsb_spr = 1; last_loop_frame = frame_count; if (getenv("GODS_PORTLOG")) fprintf(stderr, "[f%llu] portal a la parte b desde el bucle (a7=%06X)%c", (unsigned long long)frame_count, a7, 10); a7 -= 4; wr32(a7, 0x3130u); return 0x13B96; } }
     { static int ld = -1; if (ld < 0) ld = getenv("GODS_LACTDUMP") != NULL;          /* prueba: objetos activos en cada paso del bucle (ampliado: lact; 1x: marcas del juego), para compararlos */
       if (ld) { extern int host_wide; char b[256]; int n = 0; for (int i = 0; i < 200 && n < 250; i++) { int on = host_wide ? (lact_valid && lact[i]) : (rd16(0x1AF62U + (uint32_t)i * 8 + 6) != 0 && (int16_t)rd16(0x1AF62U + (uint32_t)i * 8 + 4) >= 0); if (on) b[n++] = (char)('0' + (i % 64) / 8), b[n++] = (char)('a' + i % 8), b[n++] = (char)('A' + i / 64); } b[n] = 0; fprintf(stderr, "[LD f%llu] cam=%d,%d %s%c", (unsigned long long)frame_count, (int16_t)rd16(0x3FFF20), (int16_t)rd16(0x3FFF22), b, 10);
         { uint32_t h = 0; for (int i = 0; i < 200; i++) for (int k = 0; k < 6; k += 2) h = h * 31 + rd16(0x1AF62U + (uint32_t)i * 8 + (uint32_t)k); fprintf(stderr, "[LH f%llu] %08X%c", (unsigned long long)frame_count, h, 10);
           if (getenv("GODS_LACTTAB")) { fprintf(stderr, "[LT f%llu]", (unsigned long long)frame_count); for (int i = 0; i < 200; i++) fprintf(stderr, " %d,%d,%d", (int16_t)rd16(0x1AF62U + (uint32_t)i * 8), (int16_t)rd16(0x1AF62U + (uint32_t)i * 8 + 2), (int16_t)rd16(0x1AF62U + (uint32_t)i * 8 + 4)); fprintf(stderr, "%c", 10); } }
         { const char *eo = getenv("GODS_LACTOBJ"); if (eo) { uint32_t a = 0x1AF62U + (uint32_t)atoi(eo) * 8; fprintf(stderr, "[LO f%llu] obj x=%d y=%d tipo=%d marca=%d vis=%d,%d%c", (unsigned long long)frame_count, (int16_t)rd16(a), (int16_t)rd16(a + 2), (int16_t)rd16(a + 4), (int16_t)rd16(a + 6), (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), 10); } } } }
     { static int phx = -99999, phy; int hx = (int16_t)rd16(0x35E), hy = (int16_t)rd16(0x360); if (phx != -99999 && (abs(hx - phx) > 64 || abs(hy - phy) > 64)) host_hero_jump_frame = frame_count; phx = hx; phy = hy; }          /* teletransporte, puerta, reaparicion: el heroe salta de sitio (host_blk_ff) */
-    text_on = 0; at_title = 0; last_loop_frame = frame_count; scene_loop_tick(); return shop_tick();
+    text_on = 0; at_title = 0; last_loop_frame = frame_count; scene_loop_tick();
+    uint32_t r = shop_tick(); if (!r) lsb_sprites(); return r;
 }
 /* marcas de orden en el registro de sprites (rutinas del marcador y del fondo) */
 void scene_mark(uint32_t addr);
