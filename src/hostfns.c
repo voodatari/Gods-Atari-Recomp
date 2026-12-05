@@ -292,8 +292,9 @@ int host_copy_punish;
  * mientras el bucle de nivel esta corriendo (host_loop_tick) o en la tienda ($508). Si se aplicaron en una partida, al acabar ($134D2, fin de partida; es el unico camino a la tabla de records) la
  * puntuacion se pone a 0 para que no entre en la tabla. */
 int host_cheat_lives, host_cheat_energy, host_cheat_money;
-static uint64_t last_loop_frame, cam_set_frame;
+static uint64_t last_loop_frame, cam_set_frame, run_since;          /* run_since: primer paso de la tanda seguida de pasos del bucle de nivel en curso */
 int host_level_running(void) { return frame_count < last_loop_frame + 4; }
+int host_level_steady(void) { return host_level_running() && last_loop_frame >= run_since + 6; }          /* se esta jugando de verdad: no vale un paso suelto (al pasar de nivel hay uno antes de la pantalla del codigo) */
 int host_offlevel(void) { return last_loop_frame == 0; }                                  /* solo hasta el primer paso de nivel (menu y carga del primer nivel): los fundidos largos de machine.c; la tienda y el resto no */                    /* cam_set_frame: ultima colocacion de la camara en otro sitio (puerta, nivel) */
 void host_lact_rebuild_req(void);
 int host_track_reset;                                    /* la carga de una partida y los huecos largos del bucle de nivel (nivel nuevo, tienda) lo ponen a 1: reinicia el seguimiento de reapariciones */
@@ -1490,7 +1491,7 @@ uint32_t host_loop_tick(void)
      * desaparecer el marcador. Se anula el mando durante ese paso y la camara se queda donde estaba (scene_pin_cam, solo si el nuevo valor esta a menos de 8 px) */
     if (last_loop_frame && frame_count > last_loop_frame + 60 && !getenv("GODS_NOJOYBLOCK")) { host_joy_block_until = frame_count + 4; machine_set_joy(0); wr8(0x3A4, 0); wr8(0x1E5CF, 0); scene_pin_cam(); }
     { static int tl = -1; if (tl < 0) tl = getenv("GODS_TICKLOG") != NULL; if (tl) fprintf(stderr, "[f%llu] paso del bucle (anterior f%llu) heroe %d,%d%c", (unsigned long long)frame_count, (unsigned long long)last_loop_frame, (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10); }
-    { static uint64_t run_since; if (frame_count > last_loop_frame + 4) run_since = frame_count;
+    { if (frame_count > last_loop_frame + 4) run_since = frame_count;
       if (start_b_at && frame_count >= start_b_at && frame_count >= run_since + 60) { start_b_at = 0; last_loop_frame = frame_count; if (getenv("GODS_PORTLOG")) fprintf(stderr, "[f%llu] portal a la parte b desde el bucle (a7=%06X)%c", (unsigned long long)frame_count, a7, 10); a7 -= 4; wr32(a7, 0x3130u); return 0x13B96; } }
     { static int ld = -1; if (ld < 0) ld = getenv("GODS_LACTDUMP") != NULL;          /* prueba: objetos activos en cada paso del bucle (ampliado: lact; 1x: marcas del juego), para compararlos */
       if (ld) { extern int host_wide; char b[256]; int n = 0; for (int i = 0; i < 200 && n < 250; i++) { int on = host_wide ? (lact_valid && lact[i]) : (rd16(0x1AF62U + (uint32_t)i * 8 + 6) != 0 && (int16_t)rd16(0x1AF62U + (uint32_t)i * 8 + 4) >= 0); if (on) b[n++] = (char)('0' + (i % 64) / 8), b[n++] = (char)('a' + i % 8), b[n++] = (char)('A' + i / 64); } b[n] = 0; fprintf(stderr, "[LD f%llu] cam=%d,%d %s%c", (unsigned long long)frame_count, (int16_t)rd16(0x3FFF20), (int16_t)rd16(0x3FFF22), b, 10);

@@ -35,7 +35,7 @@ char bgm_dir[600];                                               /* opcion "bg_m
 
 #include "machine.h"
 int host_in_engine(void);
-int host_level_running(void);
+int host_level_running(void); int host_level_steady(void);
 int host_at_title(void); unsigned host_title_seq(void);
 static int rw(uint32_t a) { return (int16_t)((ram[a] << 8) | ram[a + 1]); }
 
@@ -236,7 +236,8 @@ int bgm_fading_out(void) { return quick && cur >= 0 && gain > 0 && frame_count <
 /* Pista que corresponde ahora (-1 = ninguna) */
 static int wanted(void)
 {
-    if (!bgm_on || !host_in_engine() || host_at_title() || !host_level_running() || rw(0x3AE)) return -1;          /* (recien entrado en el titulo, el bucle del nivel aun cuenta como en marcha) */
+    int stopped = cur < 0 || off_samples >= FS * 3 / 2;          /* callada o ya apagandose: no vuelve hasta que se juega de verdad (host_level_steady) */
+    if (!bgm_on || !host_in_engine() || host_at_title() || !(stopped ? host_level_steady() : host_level_running()) || rw(0x3AE)) return -1;          /* (recien entrado en el titulo, el bucle del nivel aun cuenta como en marcha) */
     int w = rw(0x352); if (w < 1 || w > 4) return -1;
     int b = 4 + w - 1, l = w - 1;
     static long bossf = -2; if (bossf == -2) bossf = getenv("GODS_BGMBOSS") ? atol(getenv("GODS_BGMBOSS")) : -1;          /* prueba: como si saliera el guardian en ese fotograma */
