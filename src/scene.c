@@ -33,6 +33,28 @@ static uint8_t g_alt[NS][SC_MAXSPR]; static int16_t g_ddx[NS][SC_MAXSPR], g_ddy[
 static int burst_period(const int16_t *hx, const int16_t *hy, int n);
 static int16_t g_hx[NS][SC_MAXSPR][HN], g_hy[NS][SC_MAXSPR][HN]; static uint8_t g_hn[NS][SC_MAXSPR], g_hw[NS][SC_MAXSPR];          /* desplazamientos de cada sprite en sus ultimos pasos (0 = el de este paso), pasados de paso en paso por el emparejamiento */
 static void build_matches(const Scene *a, const Scene *b, const Scene *main, const Scene *other, int *m, const VelInfo *vi);
+/* x media (dentro de su casilla) de los pixeles pintados de un sprite */
+static double art_mean_x(const Scene *s, const SprRec *r)
+{
+    const uint8_t *g = s->pool + r->goff; int bpr = r->kind == 2 ? 8 : 16; long sum = 0, n = 0;
+    for (int row = 0; row < r->rows; row++) {
+        const uint8_t *p = g + row * bpr;
+        for (int h = 0; h < bpr / 8; h++) {
+            unsigned m = ((unsigned)(p[h * 8] | p[h * 8 + 2] | p[h * 8 + 4] | p[h * 8 + 6]) << 8) | (unsigned)(p[h * 8 + 1] | p[h * 8 + 3] | p[h * 8 + 5] | p[h * 8 + 7]);
+            for (int i = 0; i < 16; i++) if (m & (0x8000u >> i)) { sum += h * 16 + i; n++; }
+        }
+    }
+    return n ? (double)sum / n : 0.0;
+}
+/* Enemigos de los grupos de $1ADFA (a pie): el avance va dibujado dentro de la casilla a lo largo del ciclo y al completarlo la posicion salta (16 px) mientras el dibujo vuelve atras casi lo
+ * mismo. Suavizar ese salto de posicion con el grafico nuevo hacia que la figura retrocediera ~9 px y volviera a avanzar en cada ciclo. Verdadero si el cambio de grafico compensa el de posicion */
+static int walk_wrap(const Scene *a, const SprRec *ra, const Scene *b, const SprRec *rb)
+{
+    int d = (rb->x + b->cx) - (ra->x + a->cx);
+    if (ra->ret != 0x007470 || rb->ret != 0x007470 || ra->kind == 3 || rb->kind == 3 || ra->sid == rb->sid || abs(d) < 8) return 0;
+    double art = art_mean_x(b, rb) - art_mean_x(a, ra);
+    return art * d < 0 && fabs(d + art) < fabs(art);
+}
 static int loop_active;                                  /* desde el principio del bucle de nivel de un paso ($3130) hasta su cambio de pagina */
 static unsigned tick_no;
 unsigned scene_tick_no(void) { return tick_no; }
@@ -633,7 +655,7 @@ static void scene_flip_body(void)
           for (int i = 0; i < S[ci].nspr; i++) if (g_mprev[ci][i] >= 0) {
               const SprRec *r = &S[ci].spr[i], *q = &S[pi].spr[g_mprev[ci][i]];
               int vx = (r->x + S[ci].cx) - (q->x + S[pi].cx), vy = (r->y + S[ci].cy) - (q->y + S[pi].cy);
-              if (abs(vx) + abs(vy) >= 6 && abs(vx) <= 40 && abs(vy) <= 40) { g_vel[ci].has[i] = 1; g_vel[ci].vx[i] = vx; g_vel[ci].vy[i] = vy; }
+              if (abs(vx) + abs(vy) >= 6 && abs(vx) <= 40 && abs(vy) <= 40 && !walk_wrap(&S[pi], q, &S[ci], r)) { g_vel[ci].has[i] = 1;          /* el salto del ciclo de un andante no es una velocidad: dos a 16 px se confundian entre si */ g_vel[ci].vx[i] = vx; g_vel[ci].vy[i] = vy; }
               if (abs(vx) <= 40 && abs(vy) <= 40) {
                   int j = g_mprev[ci][i], zero = !vx && !vy; g_ddx[ci][i] = (int16_t)vx; g_ddy[ci][i] = (int16_t)vy;
                   hist_push(ci, i, pi, j, vx, vy);
@@ -924,6 +946,7 @@ static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *p
                 if (dir && (wx - wax) * dir < -0.01 && P && pj >= 0 && pj < P->nspr) { gs = P; gr = &P->spr[pj]; } else { gs = a; gr = ra; }
             }
         }
+        if (match[i] >= 0 && b != a && walk_wrap(a, main == a ? r : &other->spr[match[i]], b, main == a ? &other->spr[match[i]] : r) && !getenv("GODS_WALKWRAPOLD")) { ix = r->x + main->cx - (a->cx + f * dx); iy = r->y + main->cy - (a->cy + f * dy); }          /* cada grafico en la posicion de su paso (GODS_WALKWRAPOLD=1: como antes) */
         if ((b == a || match[i] < 0) && r->ret != 0x01303E) {                                                /* paso ensenado solo (imagen congelada: puerta, inventario, primer paso tras una pausa): si el sprite va a rafagas, su posicion
                                                                                                                     suavizada, la misma con que termino la imagen anterior y empieza la siguiente (sin suavizar saltaba hasta 4 px y volvia) */
             int mi = (int)(main - scene_base());
