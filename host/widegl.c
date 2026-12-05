@@ -357,14 +357,16 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
     p_glUniform1i((GLint)u_mode, 0);
     /* sprites */
     const Scene *m = pl->main; int s0 = sprite_slot(m);
-    if (widegl_shadow_on && widegl_shadow_alpha > 0.0f) {          /* las siluetas se apuntan en el canal alfa (todas escriben el mismo valor: donde se solapan no se oscurece el doble) y despues el color se multiplica por el */
+    int nd = 0; while (nd < pl->items.n && pl->items.it[nd].spr->ret == 0x01A6F4) nd++;          /* las puertas abiertas ($1A6F4, las primeras de la lista): son parte del decorado, la sombra se aplica despues de pintarlas y cae tambien sobre ellas */
+    for (int n = 0; n <= pl->items.n; n++) {
+    if (n == nd && widegl_shadow_on && widegl_shadow_alpha > 0.0f) {          /* las siluetas se apuntan en el canal alfa (todas escriben el mismo valor: donde se solapan no se oscurece el doble) y despues el color se multiplica por el */
         int any = 0; glScissor(0, 0, W, vh * S);
         glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
         p_glUniform1i((GLint)u_mode, 5); p_glUniform1f((GLint)u_sha, widegl_shadow_alpha > 1.0f ? 1.0f : widegl_shadow_alpha);
-        for (int n = 0; n < pl->items.n; n++) {
-            const SprRec *r = pl->items.it[n].spr; const Scene *ms = pl->items.it[n].sc ? pl->items.it[n].sc : m; int s = ms == m ? s0 : sprite_slot(ms), idx = (int)(r - ms->spr);
+        for (int k = 0; k < pl->items.n; k++) {
+            const SprRec *r = pl->items.it[k].spr; const Scene *ms = pl->items.it[k].sc ? pl->items.it[k].sc : m; int s = ms == m ? s0 : sprite_slot(ms), idx = (int)(r - ms->spr);
             if (!r->shadow || r->kind == 3 || r->kind == 1 || idx < 0 || idx >= ms->nspr || slot[s].y0[idx] < 0) continue;
-            int w = r->kind == 2 ? 16 : 32; float x = (float)(pl->items.it[n].xs + widegl_shadow_x * S), y = (float)(pl->items.it[n].ys + widegl_shadow_y * S);
+            int w = r->kind == 2 ? 16 : 32; float x = (float)(pl->items.it[k].xs + widegl_shadow_x * S), y = (float)(pl->items.it[k].ys + widegl_shadow_y * S);
             if (x >= W || y >= vh * S || x + w * S <= 0 || y + r->rows * S <= 0) continue;
             tbind(0, slot[s].tex);
             quad(x, y, x + w * S, y + r->rows * S, 0, (float)slot[s].y0[idx] / 8192.0f, (float)w / 32.0f, (float)(slot[s].y0[idx] + r->rows) / 8192.0f, 0); any = 1;
@@ -398,7 +400,7 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
         glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE); glClear(GL_COLOR_BUFFER_BIT); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         p_glUniform1i((GLint)u_mode, 0);
     }
-    for (int n = 0; n < pl->items.n; n++) {
+        if (n == pl->items.n) break;
         const SprRec *r = pl->items.it[n].spr; const Scene *ms = pl->items.it[n].sc ? pl->items.it[n].sc : m; int s = ms == m ? s0 : sprite_slot(ms), idx = (int)(r - ms->spr);      /* el grafico puede ser de otra escena (el paso anterior: ver sprite_pass) */
         float x = (float)pl->items.it[n].xs, y = (float)pl->items.it[n].ys;
         if (r->kind == 3) { p_glUniform1i((GLint)u_mode, 2); p_glUniform1i((GLint)u_const, 7); tbind(0, tex_tiles); quad(x, y, x + 2 * S, y + 2 * S, 0, 0, 1, 1, 0); p_glUniform1i((GLint)u_mode, 0); continue; }
