@@ -650,7 +650,7 @@ int host_gem_move(void)
 static void host_gem_run(void)
 {
     if (!gems_on() || !host_in_engine() || rd16(0x352) != 2 || rd16(0x508) || frame_count >= last_loop_frame + 3) return;
-    int held = 0; for (int k = 0; k < 3; k++) { int it = rd16(0x48Au + 2u * (unsigned)k); if (it >= 124 && it <= 126) held = 1; }          /* las 3 casillas del inventario ($490 es el objeto del suelo) */
+    int held = 0; for (int k = 0; k < 4; k++) { int it = rd16(0x48Au + 2u * (unsigned)k); if (it >= 124 && it <= 126) held = 1; }          /* las 4 casillas del inventario ($48A..$490); con solo 3, la gema de la cuarta se quedaba con su numero y un hueco se llevaba dos */
     if (!held) return;
     uint32_t map = rd32(0xE30) & 0xFFFFFF;
     if (!gems_level() || !map || map + 8192 + 40000 > RAMSZ) return;
@@ -662,7 +662,7 @@ static void host_gem_run(void)
     if (!getenv("GODS_GEMORDER")) {
         uint32_t f68 = rd32(0xF68) & 0xFFFFFF; int need[3], nn = 0, used = 0;
         for (int s = 0; s < 3; s++) if (f68 + 4u * (60 + 2 * s) + 2 <= RAMSZ && (int16_t)rd16(f68 + 4u * (unsigned)(60 + 2 * s)) >= 0) need[nn++] = 126 - s;
-        for (int k = 0; k < 3 && used < nn; k++) { int it = rd16(0x48Au + 2u * (unsigned)k); if (it >= 124 && it <= 126) wr16(0x48Au + 2u * (unsigned)k, (uint16_t)need[used++]); }
+        for (int k = 0; k < 4 && used < nn; k++) { int it = rd16(0x48Au + 2u * (unsigned)k); if (it >= 124 && it <= 126) wr16(0x48Au + 2u * (unsigned)k, (uint16_t)need[used++]); }
     }
     gem_collect = !getenv("GODS_GEMBLKOLD"); gem_ev = 0;
     for (int ev = 60; ev <= 65; ev++) { wr8(0x3FFF30, (uint8_t)(ev + 3)); cg_a0 = 0x3FFF30; call_game(0x12EB4, 0, 0, 0); cg_a0 = 0; }
