@@ -277,7 +277,7 @@ uint32_t host_start_level(void)
 {
     cheated = 0; lsb_spr = 0;
     worldx_cache_sync();                  /* los ficheros de nivel ya guardados en RAM, los de esta partida (WORLD X o el original) */
-    if (worldx_active) return 0;          /* WORLD X: siempre desde su principio */
+    if (worldx_active && !getenv("GODS_STARTLEVEL")) return 0;          /* WORLD X: siempre desde su principio (en pruebas, GODS_STARTLEVEL elige mundo tambien con un pack) */
     static int env = -2; static int ew, ep;
     if (env == -2) { env = getenv("GODS_STARTLEVEL") != NULL; if (env) sscanf(getenv("GODS_STARTLEVEL"), "%d:%d", &ew, &ep); }
     int w = env ? ew : host_start_world, p = env ? ep : host_start_part;
