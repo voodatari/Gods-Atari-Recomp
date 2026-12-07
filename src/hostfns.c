@@ -1014,7 +1014,7 @@ void host_wx_next_world(void)
     if (!pk) return;
     if (pk == 1) {
         int w = rd16(0x352);
-        if (w >= 1 && w < 4) { wr16(0x3E4, 1); return; }          /* como si acabara de terminar la parte B: el juego pasa al mundo siguiente, parte A */
+        if (w >= 1 && w < 4 && worldx_pack_has_world(1, w + 1)) { wr16(0x3E4, 1); return; }          /* como si acabara de terminar la parte B: el juego pasa al mundo siguiente, parte A */
     }
     worldx_active = 0; exit_to_title();
 }

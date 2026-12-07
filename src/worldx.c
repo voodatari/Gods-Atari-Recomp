@@ -60,6 +60,9 @@ int worldx_level(void) { return rd32(0x1CBFC) == 0x57524C58u; }
 /* que pack es el nivel de la RAM: el byte siguiente a la marca lleva el numero (los ficheros de WORLD X, hechos antes, no lo llevan: 0 = WORLD X); 0 si no es un nivel propio */
 int worldx_level_pack(void) { if (!worldx_level()) return 0; int k = rd8(0x1CC00); return k > 0 && k < NPK ? k : 2; }
 
+/* el pack i trae el mundo w (su clevWa.map): si no, al terminar el mundo anterior se vuelve al titulo en vez de seguir con el del disco */
+int worldx_pack_has_world(int i, int w) { char n[24]; snprintf(n, sizeof n, "clev%da.map", w); return i > 0 && i < NPK && own_exists(i, n); }
+
 /* el fichero name pertenece al pack i */
 static int pack_has(int i, const char *name, size_t len)
 {
