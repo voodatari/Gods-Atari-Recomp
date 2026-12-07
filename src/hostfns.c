@@ -998,12 +998,13 @@ void host_wx_menu_draw(void)
     memcpy(ram + 0x633A, keep, sizeof keep);
     wx_item = last + 1; wr16(0x6364, (uint16_t)wx_item);
 }
-/* fuego en el menu ($6468): 1 = se ha elegido la linea del selector (se empieza partida como con "BEGIN QUEST", con el pack que muestre) */
+/* fuego en el menu ($6468): linea del selector = vuelve al menu sin hacer nada; 0 = sigue el menu del juego, con "BEGIN QUEST" ya con el pack elegido */
 uint32_t host_wx_menu_fire(void)
 {
     int sel = rd16(0x50C);
-    if (wx_item >= 0 && sel == wx_item) { worldx_active = worldx_sel; return 1; }
-    if (sel <= 1) worldx_active = 0;          /* partida o contrasena del juego original ("CONTINUE GAME" sigue con lo que se jugaba) */
+    if (wx_item >= 0 && sel == wx_item) cpu_jump(0x63CE);          /* la linea del selector solo elige: no empieza nada (vuelve al bucle del menu; la pila del 68000 ya esta equilibrada aqui) */
+    if (sel == 0) worldx_active = wx_item >= 0 ? worldx_sel : 0;          /* "BEGIN QUEST" empieza con el pack elegido (0 = el original) */
+    else if (sel == 1) worldx_active = 0;          /* contrasena del juego original ("CONTINUE GAME" sigue con lo que se jugaba) */
     return 0;
 }
 /* paso al mundo siguiente ($13CA8, tras "LEVEL ... COMPLETED"): WORLD X acaba ahi y se vuelve al titulo; JOTD sigue con la parte A del mundo siguiente (la B y el guardian no estan en sus niveles) y acaba tras el cuarto */
