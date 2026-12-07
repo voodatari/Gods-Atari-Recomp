@@ -13,7 +13,7 @@ int tos_load_disks(const char *go1, const char *go2)
 {
     const char *p[2] = { go1, go2 };
     for (int i = 0; i < 2; i++) {
-        if (!p[i]) continue;
+        if (!p[i] || disk[i]) continue;                                   /* (ya puesto en memoria: tos_set_disk) */
         FILE *f = fopen(p[i], "rb");
         if (!f) return -1 - i;
         fseek(f, 0, SEEK_END); disksz[i] = (uint32_t)ftell(f); fseek(f, 0, SEEK_SET);
@@ -24,6 +24,7 @@ int tos_load_disks(const char *go1, const char *go2)
     return 0;
 }
 
+void tos_set_disk(int n, uint8_t *d, uint32_t size) { if (n >= 0 && n < 2) { disk[n] = d; disksz[n] = size; } }          /* imagen ya en memoria (origdisk.c: .stx o .zip de la carpeta originals) */
 const uint8_t *tos_disk(int n, uint32_t *size) { if (size) *size = disksz[n]; return disk[n]; }
 
 /* lee 'count' sectores logicos (512 bytes, orden de la imagen) del disco n a la direccion dst de la RAM */

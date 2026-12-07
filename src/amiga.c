@@ -94,19 +94,9 @@ static int find_mod(const uint8_t *b, size_t n, size_t *start, size_t *len)
     return 0;
 }
 
-/* Imagen de disco n (1 o 2): SIEMPRE de originals/Amiga/Disk.n (originals_dir()); se guarda en memoria. */
-const uint8_t *amiga_disk(int n, size_t *len)
-{
-    static uint8_t *cache[3]; static size_t clen[3];
-    if (n < 1 || n > 2) return NULL;
-    if (!cache[n]) {
-        char path[900];
-        snprintf(path, sizeof path, "%s/Amiga/Disk.%d", originals_dir(), n);
-        cache[n] = read_all(path, &clen[n]);
-    }
-    if (len) *len = clen[n];
-    return cache[n];
-}
+/* Imagen de disco n (1 o 2): de la carpeta originals (Amiga/Disk.n, el paquete WHDLoad .lha o imagenes .adf sueltas o en .zip; ver host/origdisk.c); se guarda en memoria. */
+const uint8_t *origdisk_amiga(int n, size_t *len);
+const uint8_t *amiga_disk(int n, size_t *len) { return origdisk_amiga(n, len); }
 
 /* Carga la musica de los discos */
 int amiga_available(void)
@@ -114,9 +104,10 @@ int amiga_available(void)
     if (g_tried) return g_loaded;
     g_tried = 1;
     size_t dl = 0; const uint8_t *d = amiga_disk(1, &dl);
-    if (!d) { snprintf(g_status, sizeof g_status, "Amiga disk images not found (originals/Amiga/Disk.1)"); return 0; }
+    if (!d) { snprintf(g_status, sizeof g_status, "Amiga disk images not found (originals)"); return 0; }
     char nm[64]; unsigned lba, cnt;
-    if (!amiga_dir_file(d, dl, 1, nm, &lba, &cnt) || (lba + cnt) * 512 > dl) { snprintf(g_status, sizeof g_status, "Disk.1: unexpected directory"); return 0; }
+    int bi = 1; for (int k = 0; k < 40; k++) { if (!amiga_dir_file(d, dl, k, nm, &lba, &cnt)) break; if (!strcmp(nm, "bm.1")) { bi = k; break; } }          /* (en el disco original es el segundo fichero) */
+    if (!amiga_dir_file(d, dl, bi, nm, &lba, &cnt) || (lba + cnt) * 512 > dl) { snprintf(g_status, sizeof g_status, "Disk.1: unexpected directory"); return 0; }
     size_t outmax = 4u << 20; uint8_t *prog = (uint8_t *)malloc(outmax);
     size_t pl = amiga_depack(d + (size_t)lba * 512, dl - (size_t)lba * 512, prog, outmax);
     size_t ms, ml;

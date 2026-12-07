@@ -250,7 +250,12 @@ int main(int argc, char **argv)
     if (!boot1 && !snap_given) {                          /* sin argumentos: los discos del juego se leen SIEMPRE de la carpeta "originals" (junto al exe, o dentro de GODS_DATA_DIR en el AppImage): originals/GO1, GO2 y Amiga/Disk.1, Disk.2 */
         static char found[2][700];
         { char p1[700], p2[700]; snprintf(p1, sizeof p1, "%s/GO1", originals_dir()); snprintf(p2, sizeof p2, "%s/GO2", originals_dir());
-          if (file_exists(p1) && file_exists(p2)) { snprintf(found[0], 700, "%s", p1); snprintf(found[1], 700, "%s", p2); boot1 = found[0]; boot2 = found[1]; } }
+          if (file_exists(p1) && file_exists(p2)) { snprintf(found[0], 700, "%s", p1); snprintf(found[1], 700, "%s", p2); boot1 = found[0]; boot2 = found[1]; }
+          else {                                          /* si no, las imagenes TOSEC (.stx o su .zip) u otra combinacion: host/origdisk.c */
+              extern int origdisk_atari(uint8_t **, size_t *, uint8_t **, size_t *); extern void tos_set_disk(int, uint8_t *, uint32_t);
+              uint8_t *i1, *i2; size_t n1, n2;
+              if (origdisk_atari(&i1, &n1, &i2, &n2)) { tos_set_disk(0, i1, (uint32_t)n1); tos_set_disk(1, i2, (uint32_t)n2); snprintf(found[0], 700, "%s", p1); snprintf(found[1], 700, "%s", p2); boot1 = found[0]; boot2 = found[1]; }
+          } }
         if (!boot1 && !headless) return gods_window_run(NULL, NULL, NULL, NULL);          /* faltan los discos: pantalla propia en la ventana (host/startup.c) */
     }
 #endif

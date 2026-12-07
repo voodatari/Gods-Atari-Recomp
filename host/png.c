@@ -222,6 +222,7 @@ static int inflate_raw(const uint8_t *in, size_t n, uint8_t *out, size_t outn) {
     } while (!last);
     return (int)(o == outn || o > 0);
 }
+int png_inflate_raw(const uint8_t *in, size_t n, uint8_t *out, size_t outn) { return inflate_raw(in, n, out, outn); }          /* para los .zip de las imagenes de disco (origdisk.c) */
 
 /* ---- reading (inflate) ---- */
 uint8_t *png_read_rgba(const char *path, int *w, int *h) {

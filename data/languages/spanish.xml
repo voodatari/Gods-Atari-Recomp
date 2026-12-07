@@ -596,11 +596,11 @@
   <string id="startup.go">Disparo o Intro: empezar ya  -  empieza en %d s</string>
   <string id="startup.missing.title">No se encuentran los discos del juego</string>
   <string id="startup.missing.1">Gods necesita tu propia copia del juego de Atari ST. El programa no incluye ningún fichero del juego.</string>
-  <string id="startup.missing.2">Pon LOS DOS ficheros de disco en esta carpeta (originals):</string>
-  <string id="startup.missing.3">GO1  (disco 1)</string>
-  <string id="startup.missing.4">GO2  (disco 2)</string>
+  <string id="startup.missing.2">Pon LOS DOS discos en esta carpeta (originals), como imágenes TOSEC (el .zip tal cual o el .stx de dentro):</string>
+  <string id="startup.missing.3">Gods (1991)(Renegade)(Disk 1 of 2).zip</string>
+  <string id="startup.missing.4">Gods (1991)(Renegade)(Disk 2 of 2).zip</string>
   <string id="startup.missing.5">Después vuelve a iniciar el programa. Esc: salir.</string>
-  <string id="startup.missing.6">Opcional: las imágenes de disco de la versión Amiga (Disk.1 y Disk.2, dentro de una carpeta Amiga en originals) añaden su sonido y su música.</string>
+  <string id="startup.missing.6">También valen GO1 y GO2. Opcional: la versión de Amiga (el Gods.lha de WHDLoad o sus imágenes .adf) añade su sonido, su música y sus gráficos.</string>
   <string id="menu.startup_screen">Pantalla de inicio</string>
   <string id="menu.startup_screen.hint">Mientras carga el juego, muestra qué ficheros se han encontrado y se van a usar, con una barra de progreso. Pasa sola a los dos segundos, o con un botón de disparo. Desactivada: el juego empieza enseguida.</string>
   <string id="msg.no_disks">No se encontraron los discos originales del juego (GO1 y GO2). Cópialos en la carpeta originals junto a gods.exe (originals/GO1 y originals/GO2).</string>

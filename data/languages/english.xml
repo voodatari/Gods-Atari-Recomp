@@ -596,11 +596,11 @@
   <string id="startup.go">Fire or Enter: start now  -  starting in %d s</string>
   <string id="startup.missing.title">Game disks not found</string>
   <string id="startup.missing.1">Gods needs your own copy of the Atari ST game. The program does not include any game files.</string>
-  <string id="startup.missing.2">Put BOTH disk files in this folder (originals):</string>
-  <string id="startup.missing.3">GO1  (disk 1)</string>
-  <string id="startup.missing.4">GO2  (disk 2)</string>
+  <string id="startup.missing.2">Put BOTH disks in this folder (originals), as the TOSEC images (the .zip as is, or the .stx inside):</string>
+  <string id="startup.missing.3">Gods (1991)(Renegade)(Disk 1 of 2).zip</string>
+  <string id="startup.missing.4">Gods (1991)(Renegade)(Disk 2 of 2).zip</string>
   <string id="startup.missing.5">Then start the program again. Esc: quit.</string>
-  <string id="startup.missing.6">Optional: the disk images of the Amiga version (Disk.1 and Disk.2, inside an Amiga folder in originals) add its sound and music.</string>
+  <string id="startup.missing.6">GO1 and GO2 also work. Optional: the Amiga version (the WHDLoad Gods.lha, or its .adf disk images) adds its sound, music and graphics.</string>
   <string id="menu.startup_screen">Startup screen</string>
   <string id="menu.startup_screen.hint">While the game loads, shows which files were found and are going to be used, with a progress bar. It goes on by itself after two seconds, or with a fire button. Off: the game starts at once.</string>
   <string id="msg.no_disks">The original game disks (GO1 and GO2) were not found. Copy them to the originals folder next to gods.exe (originals/GO1 and originals/GO2).</string>

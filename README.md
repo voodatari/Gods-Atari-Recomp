@@ -27,13 +27,17 @@ Hace falta gcc/g++, pkg-config, SDL2 y OpenGL (Debian/Ubuntu: `sudo apt install 
 En GitHub se compila a mano con Actions (`gh workflow run linux.yml`); la AppImage queda como artefacto.
 
 La AppImage lleva SDL2; hacen falta OpenGL 3.3 (perfil de compatibilidad) y su controlador. Opciones, partidas y
-registros se guardan en `~/.config/gods/`; los discos del juego se ponen en `~/.local/share/gods/originals/` (`GO1`, `GO2` y,
-opcional, `Amiga/Disk.1` y `Amiga/Disk.2`). Variables: `GODS_USER_DIR`, `GODS_DATA_DIR`, `SDL_AUDIODRIVER`.
+registros se guardan en `~/.config/gods/`; los discos del juego se ponen en `~/.local/share/gods/originals/` (los mismos
+ficheros que en Windows, ver abajo). Variables: `GODS_USER_DIR`, `GODS_DATA_DIR`, `SDL_AUDIODRIVER`.
 
 ## Ficheros del juego
 Los discos originales no estan en el repositorio. Copialos en la carpeta `originals` junto al ejecutable (`build/originals/`); el programa solo los lee de ahi:
 
-- Atari ST (obligatorio): `GO1` y `GO2`.
-- Amiga (opcional, para su sonido y graficos): `Amiga/Disk.1` y `Amiga/Disk.2`.
+- Atari ST (obligatorio): las imagenes TOSEC `Gods (1991)(Renegade)(Disk 1 of 2).zip` y `Gods (1991)(Renegade)(Disk 2 of 2).zip`, tal cual
+  o con el `.stx` sacado del zip. Se reconocen por el nombre o por el CRC32 del `.stx` (disco 1 `E3F52F99`, disco 2 `85C273EE`).
+  Tambien valen `GO1` y `GO2` (imagenes de sectores de 819200 bytes).
+- Amiga (opcional, para su sonido, su musica y sus graficos): el paquete WHDLoad `Gods.lha`, o sus `Disk.1` y `Disk.2` en `originals/Amiga/`,
+  o imagenes `.adf` (sueltas o en `.zip`) cuyos datos coincidan con los del WHDLoad: valen las TOSEC
+  `Gods v1.00 (1991-03-28)(Renegade)(Disk 1 of 2)` (salvo las tres `[cr CSL][t +54 NRG]`, que traen otra musica) y todas las `(Disk 2 of 2)`.
 
 Repositorio privado.
