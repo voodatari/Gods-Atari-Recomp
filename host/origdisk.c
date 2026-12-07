@@ -1,7 +1,8 @@
 /* origdisk.c - busca las imagenes de disco originales del juego en la carpeta "originals" en los formatos en que se suelen conservar y las deja en memoria.
  *
  * Atari ST (obligatorio): GO1 y GO2 (imagenes de sectores, 80 pistas x 2 caras x 10 sectores) o las imagenes TOSEC "Gods (1991)(Renegade)(Disk 1 of 2)" y "(Disk 2 of 2)"
- *   en Pasti (.stx), sueltas o dentro de su .zip. Se reconocen por el CRC32 del .stx (E3F52F99 y 85C273EE) o por el nombre TOSEC; el .stx se pasa a imagen de sectores.
+ *   en Pasti (.stx) o en .st, sueltas o dentro de su .zip. Se reconocen por el nombre o por el CRC32 (ATARI_CRC); el .stx se pasa a imagen de sectores.
+ *   Lista exacta de imagenes, nombres y CRC32: docs/DOCUMENTACION.md, apartado 1.1.
  * Amiga (opcional, sonido, musica y piel "Amiga"): Amiga/Disk.1 y Disk.2 (los del paquete WHDLoad), el paquete WHDLoad entero (.lha, comprimido lh5) o imagenes .adf
  *   (sueltas o dentro de un .zip; p. ej. las TOSEC "Gods v1.00 (1991-03-28)(Renegade)(Disk N of 2)" y sus variantes). Una imagen vale si los datos que usa el port son los mismos
  *   que los del WHDLoad: disco 1 = el MOD de bm.1, bm.2 desempaquetado desde $1E000 (las tablas del motor de sonido; lo anterior es la proteccion, que cambia en las versiones
@@ -287,10 +288,20 @@ static void take(Found *fd, int disk, const uint8_t *d, size_t n, const char *wh
     memcpy(fd->img[disk], d, n); fd->len[disk] = n;
     snprintf(od_info[fd->amiga][disk - 1], sizeof od_info[0][0], "%s%s%s", fd->src, what && *what ? " : " : "", what ? what : "");
 }
-/* Atari: nombre TOSEC "Gods (1991)(Renegade)(Disk N of 2)" o CRC del .stx */
+/* Imagenes conocidas por su CRC32 (lista completa en docs/DOCUMENTACION.md, "Imagenes de disco"): devuelve el disco (1, 2) o 0. Atari: GO1/GO2 (imagen de sectores
+ * de 819200 bytes), las .stx TOSEC y la imagen de sectores que sale del .stx del disco 1 (la del disco 2 es igual que GO2). Amiga: Disk.1/Disk.2 del WHDLoad y las .adf
+ * TOSEC "Gods v1.00 (1991-03-28)(Renegade)(Disk N of 2)..." que traen los mismos datos; AMIGA_BAD: las tres variantes [cr CSL][t +54 NRG] del disco 1, que no los traen. */
+static const uint32_t ATARI_CRC[2][3] = { { 0x19E36DA6u, 0x8380ED44u, 0xE3F52F99u }, { 0x6C40E49Eu, 0x85C273EEu, 0 } };
+static const uint32_t AMIGA_CRC[2][15] = {
+    { 0xDED5A6F0u, 0x34AC33AEu, 0xC1ED078Fu, 0x5829E28Bu, 0xD33FE757u, 0xEDBABE96u, 0x9D416513u, 0x89BD4E27u, 0xAD38243Cu, 0x80A0F8C0u, 0x3DCBBD89u, 0x4FF46011u, 0x77DA390Du, 0x88D31C84u, 0 },
+    { 0x932D8D6Du, 0x6601EB30u, 0x73D6CB8Fu, 0xCDDCCB9Fu, 0x1BF9962Du, 0x1E9CD4ACu, 0x9D9A3E5Eu, 0xE136E7C1u, 0x225417C2u, 0x18311284u, 0xF0D8FEFAu, 0xAD64D2C0u, 0x060E2695u, 0x889930A2u, 0xE8851F3Bu } };
+static const uint32_t AMIGA_BAD[3] = { 0x183AAC00u, 0x5758299Au, 0xEF90D485u };
+static int crc_disk(const uint32_t *tab, int per, uint32_t c) { for (int k = 0; k < 2; k++) for (int i = 0; i < per; i++) if (tab[k * per + i] && tab[k * per + i] == c) return k + 1; return 0; }
+/* Atari: nombre TOSEC "Gods (1991)(Renegade)(Disk N of 2)" (o GO1 / GO2) o CRC32 */
 static int atari_tosec_disk(const char *name)
 {
     const char *b = base_name(name), *pre = "Gods (1991)(Renegade)(Disk ";
+    if ((b[0] == 'G' || b[0] == 'g') && (b[1] == 'O' || b[1] == 'o') && (b[2] == '1' || b[2] == '2') && (!b[3] || b[3] == '.')) return b[2] - '0';
     if (strncmp(b, pre, strlen(pre))) return 0;
     char c = b[strlen(pre)]; return (c == '1' || c == '2') && !strncmp(b + strlen(pre) + 1, " of 2)", 6) ? c - '0' : 0;
 }
@@ -300,12 +311,15 @@ static int atari_entry(const char *name, const uint8_t *d, size_t n, void *ctx)
     if (ends_with(name, ".zip")) return zip_each(d, n, atari_entry, ctx);
     int byname = atari_tosec_disk(name), disk = 0;
     if (ends_with(name, ".stx")) {
-        uint32_t c = crc32_buf(d, n); disk = c == 0xE3F52F99u ? 1 : c == 0x85C273EEu ? 2 : byname;
+        uint32_t c = crc32_buf(d, n); disk = crc_disk(&ATARI_CRC[0][0], 3, c); if (!disk) disk = byname;
         if (!disk) return 0;
         size_t sn; uint8_t *st = stx_to_st(d, n, &sn); if (!st) return 0;
         if (dir_disk(st, sn) == disk) take(fd, disk, st, sn, base_name(name));
         free(st);
-    } else if (ends_with(name, ".st") && byname && n == 819200 && dir_disk(d, n) == byname) take(fd, byname, d, n, base_name(name));
+    } else if (n == 819200) {          /* imagen de sectores (.st, o GO1 / GO2 dentro de un .zip): por el nombre o por el CRC32 */
+        disk = crc_disk(&ATARI_CRC[0][0], 3, crc32_buf(d, n)); if (!disk) disk = byname;
+        if (disk && dir_disk(d, n) == disk) take(fd, disk, d, n, base_name(name));
+    }
     return fd->img[1] && fd->img[2];
 }
 static int amiga_entry(const char *name, const uint8_t *d, size_t n, void *ctx)
@@ -314,7 +328,11 @@ static int amiga_entry(const char *name, const uint8_t *d, size_t n, void *ctx)
     if (ends_with(name, ".zip")) return zip_each(d, n, amiga_entry, ctx);
     if (ends_with(name, ".lha") || ends_with(name, ".lzh")) return lha_each(d, n, amiga_entry, ctx);
     int disk = dir_disk(d, n);
-    if (disk && !fd->img[disk] && n != 819200 && amiga_usable(d, n, disk)) take(fd, disk, d, n, base_name(name));          /* (819200 bytes: imagen del Atari, mismo directorio) */
+    if (!disk || fd->img[disk] || n == 819200) return fd->img[1] && fd->img[2];          /* (819200 bytes: imagen del Atari, mismo directorio) */
+    uint32_t c = crc32_buf(d, n);
+    for (int i = 0; i < 3; i++) if (c == AMIGA_BAD[i]) return fd->img[1] && fd->img[2];
+    int known = crc_disk(&AMIGA_CRC[0][0], 15, c);          /* CRC32 conocido: vale sin mas; si no (otro nombre u otra variante), se miran los datos que usa el port */
+    if (known == disk || amiga_usable(d, n, disk)) take(fd, disk, d, n, base_name(name));
     return fd->img[1] && fd->img[2];
 }
 typedef struct { char names[256][260]; int n; } NameList;
@@ -327,7 +345,7 @@ static void scan_dir(const char *dir, EntryFn fn, Found *fd)
     qsort(l.names, (size_t)l.n, sizeof l.names[0], cmp_name);
     for (int i = 0; i < l.n && !(fd->img[1] && fd->img[2]); i++) {
         const char *nm = l.names[i];
-        if (!ends_with(nm, ".zip") && !ends_with(nm, ".stx") && !ends_with(nm, ".st") && !ends_with(nm, ".adf") && !ends_with(nm, ".lha") && !ends_with(nm, ".lzh")) continue;
+        if (!ends_with(nm, ".zip") && !ends_with(nm, ".stx") && !ends_with(nm, ".st") && !ends_with(nm, ".adf") && !ends_with(nm, ".lha") && !ends_with(nm, ".lzh") && strcmp(nm, "Disk.1") && strcmp(nm, "Disk.2")) continue;
         char p[1200]; snprintf(p, sizeof p, "%s/%s", dir, nm);
         size_t n; uint8_t *d = od_read_file(p, &n); if (!d) continue;
         fd->src = nm; fn(nm, d, n, fd); free(d);
@@ -345,7 +363,7 @@ int origdisk_atari(uint8_t **d1, size_t *n1, uint8_t **d2, size_t *n2)
         if (d) { fd.img[k] = d; fd.len[k] = n; snprintf(od_info[0][k - 1], sizeof od_info[0][0], "GO%d", k); }
     }
     if (!(fd.img[1] && fd.img[2])) scan_dir(dir, atari_entry, &fd);
-    if (getenv("GODS_DISKLOG")) for (int k = 1; k <= 2; k++) fprintf(stderr, "Atari disco %d: %s%c", k, fd.img[k] ? od_info[0][k - 1] : "(no)", 10);
+    if (getenv("GODS_DISKLOG")) for (int k = 1; k <= 2; k++) fprintf(stderr, "Atari disco %d: %s (CRC32 de la imagen de sectores %08X)%c", k, fd.img[k] ? od_info[0][k - 1] : "(no)", fd.img[k] ? (unsigned)crc32_buf(fd.img[k], fd.len[k]) : 0u, 10);
     if (!(fd.img[1] && fd.img[2])) { free(fd.img[1]); free(fd.img[2]); return 0; }
     *d1 = fd.img[1]; *n1 = fd.len[1]; *d2 = fd.img[2]; *n2 = fd.len[2];
     return 1;
@@ -366,7 +384,7 @@ const uint8_t *origdisk_amiga(int n, size_t *len)
         }
         if (!(fd.img[1] && fd.img[2])) scan_dir(dir, amiga_entry, &fd);
         if (!(fd.img[1] && fd.img[2])) scan_dir(originals_dir(), amiga_entry, &fd);
-        if (getenv("GODS_DISKLOG")) for (int k = 1; k <= 2; k++) fprintf(stderr, "Amiga disco %d: %s%c", k, fd.img[k] ? od_info[1][k - 1] : "(no)", 10);
+        if (getenv("GODS_DISKLOG")) for (int k = 1; k <= 2; k++) fprintf(stderr, "Amiga disco %d: %s (CRC32 %08X)%c", k, fd.img[k] ? od_info[1][k - 1] : "(no)", fd.img[k] ? (unsigned)crc32_buf(fd.img[k], fd.len[k]) : 0u, 10);
     }
     if (len) *len = fd.len[n];
     return fd.img[n];

@@ -33,11 +33,20 @@ ficheros que en Windows, ver abajo). Variables: `GODS_USER_DIR`, `GODS_DATA_DIR`
 ## Ficheros del juego
 Los discos originales no estan en el repositorio. Copialos en la carpeta `originals` junto al ejecutable (`build/originals/`); el programa solo los lee de ahi:
 
-- Atari ST (obligatorio): las imagenes TOSEC `Gods (1991)(Renegade)(Disk 1 of 2).zip` y `Gods (1991)(Renegade)(Disk 2 of 2).zip`, tal cual
-  o con el `.stx` sacado del zip. Se reconocen por el nombre o por el CRC32 del `.stx` (disco 1 `E3F52F99`, disco 2 `85C273EE`).
-  Tambien valen `GO1` y `GO2` (imagenes de sectores de 819200 bytes).
-- Amiga (opcional, para su sonido, su musica y sus graficos): el paquete WHDLoad `Gods.lha`, o sus `Disk.1` y `Disk.2` en `originals/Amiga/`,
-  o imagenes `.adf` (sueltas o en `.zip`) cuyos datos coincidan con los del WHDLoad: valen las TOSEC
-  `Gods v1.00 (1991-03-28)(Renegade)(Disk 1 of 2)` (salvo las tres `[cr CSL][t +54 NRG]`, que traen otra musica) y todas las `(Disk 2 of 2)`.
+Cada imagen se reconoce por el nombre o por el CRC32 (basta uno de los dos). La lista completa, con tamaños y los CRC32 de las imagenes de
+Amiga, esta en `docs/DOCUMENTACION.md`, apartado 1.1.
+
+- Atari ST (obligatorio, los dos discos; para cada disco vale cualquiera de estas formas):
+
+  | disco | nombre | formato | CRC32 |
+  |---|---|---|---|
+  | 1 | `Gods (1991)(Renegade)(Disk 1 of 2).zip` o el `.stx` de dentro | Pasti `.stx` (872604 bytes) | `E3F52F99` |
+  | 1 | `GO1` o cualquier `.st` | imagen de sectores (819200 bytes) | `19E36DA6` u `8380ED44` (sacado del `.stx`) |
+  | 2 | `Gods (1991)(Renegade)(Disk 2 of 2).zip` o el `.stx` de dentro | Pasti `.stx` (866290 bytes) | `85C273EE` |
+  | 2 | `GO2` o cualquier `.st` | imagen de sectores (819200 bytes) | `6C40E49E` |
+
+- Amiga (opcional, para su sonido, su musica y sus graficos): el paquete WHDLoad `Gods.lha` (CRC32 `3B3899E6`), o sus `Disk.1` (`DED5A6F0`)
+  y `Disk.2` (`932D8D6D`) en `originals/Amiga/`, o imagenes `.adf` (sueltas o en `.zip`): valen las TOSEC
+  `Gods v1.00 (1991-03-28)(Renegade)(Disk 1 of 2)` (13 de 16: no las tres `[cr CSL][t +54 NRG]`, que traen otra musica) y las 14 `(Disk 2 of 2)`.
 
 Repositorio privado.
