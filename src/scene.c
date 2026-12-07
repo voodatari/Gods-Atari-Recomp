@@ -771,17 +771,25 @@ static void draw_spr(const Scene *s, const SprRec *r, uint8_t *out, int S, int x
     }
 }
 
-/* Opcion "giro suave de la serpiente del jefe final" (scene_snake_smooth): la cabeza de la serpiente que sale de la calavera ($B978) tiene 16 imagenes (479-486 y 496-503: una cada 22,5 grados,
- * sentido horario desde "derecha") y el juego salta de una a otra en cada paso. Aqui, entre el paso a y el b, el angulo va de uno al otro por el camino corto y se dibuja la imagen mas
- * cercana girada la diferencia (<= 11,25 grados, vecino mas cercano alrededor del centro de los 32 x 32). Los graficos se leen de la tabla de sprites del juego ($10E6). */
+/* Opcion "giro suave de la serpiente del jefe final" (scene_snake_smooth): la cabeza de la serpiente que sale de la calavera ($B978) solo tiene ocho orientaciones (cada 45 grados, en pasos) y el juego
+ * salta de una a otra. Los 16 graficos del juego (479-486 y 496-503) son en realidad TRES imagenes y una de lado: 479 (boca cerrada, "mirando a la derecha"), 496 y 497 (boca abierta, dos grados) y 480
+ * (diagonal); el resto son giros exactos de 90 grados de esas (481 = 479 girada 90, 498 = 496 girada 90, 482 = 480 girada 90...). Aqui se toma UNA imagen de partida (479, o 496 / 497 con la boca abierta)
+ * y se gira en tiempo real al angulo que toca: entre el paso a y el b el angulo va del uno al otro por el camino corto, y la boca cambia de grado a mitad del paso. Los graficos se leen de la tabla de
+ * sprites del juego ($10E6). */
 int scene_snake_smooth = 1;
-static int snake_k(int sid) { return sid >= 479 && sid <= 486 ? 2 * (sid - 479) : sid >= 496 && sid <= 503 ? 2 * (sid - 496) + 1 : -1; }
+/* angulo (grados, sentido horario desde "derecha") y grado de apertura de la boca (0 cerrada, 1 y 2 abierta) de un grafico de la cabeza; -1 si no lo es */
+static int snake_dir(int sid, int *mouth)
+{
+    if (sid >= 479 && sid <= 486) { *mouth = 0; return (sid - 479) * 45; }
+    if (sid >= 496 && sid <= 503) { *mouth = 1 + ((sid - 496) & 1); return ((sid - 496) >> 1) * 90; }
+    return -1;
+}
 static int snake_rot(const SprRec *ra, const SprRec *rb, double f, const Scene **gs, const SprRec **gr)
 {
-    static uint8_t buf[16][512]; static Scene sc; static int n;          /* sc: escena falsa con las 16 imagenes (la ruta de la GPU busca cada sprite en la tabla de su escena) */
-    int ka = snake_k(ra->sid), kb = snake_k(rb->sid); if (ka < 0 || kb < 0) return 0;
-    double kf = ka + (double)(((kb - ka + 24) % 16) - 8) * f; int kn = (int)floor(kf + 0.5); double phi = (kf - kn) * 22.5 * 3.14159265358979 / 180.0; kn = ((kn % 16) + 16) % 16;
-    int sid = (kn & 1) ? 496 + kn / 2 : 479 + kn / 2;
+    static uint8_t buf[16][512]; static Scene sc; static int n;          /* sc: escena falsa con las imagenes giradas (la ruta de la GPU busca cada sprite en la tabla de su escena) */
+    int ma, mb, aa = snake_dir(ra->sid, &ma), ab = snake_dir(rb->sid, &mb); if (aa < 0 || ab < 0) return 0;
+    double th = aa + (double)(((ab - aa + 540) % 360) - 180) * f, phi = th * 3.14159265358979 / 180.0;
+    int sid = (f < 0.5 ? ma : mb) == 0 ? 479 : (f < 0.5 ? ma : mb) == 1 ? 496 : 497;
     uint32_t tab = rd32(0x10E6) & 0xFFFFFF, e = tab + (uint32_t)sid * 8u; if (e + 8 > RAMSZ) return 0;
     int rows = (int16_t)rd16(e + 2) + 1; uint32_t g = rd32(e + 4) & 0xFFFFFF; if (rows < 1 || rows > 32 || (int16_t)rd16(e) != -31 || g + 512 > RAMSZ) return 0;
     uint8_t src[32][32]; memset(src, 0, sizeof src);
