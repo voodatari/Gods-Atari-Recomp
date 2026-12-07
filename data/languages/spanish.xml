@@ -302,6 +302,9 @@
   <string id="side.stones">fondo de piedras</string>
   <string id="side.shop">tienda</string>
   <string id="side.hero">héroe de la intro</string>
+  <string id="side.final">cuadro final</string>
+  <string id="menu.final_gradient">Cielo del cuadro final en degradado</string>
+  <string id="menu.final_gradient.hint">En el cuadro final del juego (el héroe con la espada en alto ante la ciudad), las franjas del cielo se sustituyen por un degradado suave que pasa por los mismos colores a la misma altura (solo con el área amplia 16:9). El cielo se puede retocar con el editor de laterales (F3, M).</string>
   <string id="side.block">bloque</string>
   <string id="side.help">Clic / Espacio: coger (centro) o poner (lateral) | Supr: quitar | F2: regiones | Esc / F3: salir</string>
   <string id="side.unavailable">Laterales: solo en el fondo de piedras, la tienda o el héroe de la intro</string>

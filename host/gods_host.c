@@ -56,7 +56,7 @@ extern int host_smooth_turn, host_shots_orig, scene_fire_smooth, host_gems_any, 
 extern int widegl_shadow_on, widegl_shadow_x, widegl_shadow_y; extern float widegl_shadow_alpha;
 extern int widegl_tsha_on, widegl_tsha_x, widegl_tsha_y, widegl_hsha_x, widegl_hsha_y;
 extern void scene_glyph_mask(uint8_t (*mask)[320], const uint8_t *(*shown)(int), uint8_t (*clean)[320]);
-static int opt_wide, opt_hero_grad; static double opt_zoom = 1.0;       /* zoom: 1 = el area ampliada normal; hasta 3 se aleja la camara (la ventana logica del juego crece) */                                      /* opcion "area de juego ampliada (16:9)"; host_wide (hostfns.c) es la efectiva: necesita el movimiento suave y OpenGL */
+static int opt_wide, opt_hero_grad, opt_final_grad; static double opt_zoom = 1.0;       /* zoom: 1 = el area ampliada normal; hasta 3 se aleja la camara (la ventana logica del juego crece) */                                      /* opcion "area de juego ampliada (16:9)"; host_wide (hostfns.c) es la efectiva: necesita el movimiento suave y OpenGL */
 int widegl_init(void);
 int widegl_max_tex(void);
 const uint8_t *machine_shown_indices(int y);
@@ -158,7 +158,7 @@ static void load_options(void)
     cpu_original = cfg_bool("cpu_original", 0); if (getenv("GODS_CPUORIG")) cpu_original = atoi(getenv("GODS_CPUORIG")); machine_cpu_original = cpu_original;          /* prueba: GODS_CPUORIG=0/1 */
     smooth_audio = cfg_bool("smooth_audio", 1); audio_lowpass = smooth_audio;
     opt_zoom = cfg_num("wide_zoom", 1.0); if (opt_zoom < 1.0) opt_zoom = 1.0; if (opt_zoom > 3.0) opt_zoom = 3.0; if (getenv("GODS_ZOOMOPT")) opt_zoom = atof(getenv("GODS_ZOOMOPT"));
-    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 1); scene_snake_smooth = cfg_bool("snake_smooth", 1); show_startup = cfg_bool("startup_screen", 1); fd_set((int)cfg_num("frame_delay", 0)); host_gems_any = cfg_bool("gems_any_time", 1); worldx_menu = getenv("GODS_WXMENU") ? atoi(getenv("GODS_WXMENU")) : cfg_bool("world_x", 0); widegl_shadow_on = getenv("GODS_SHADOWS") ? atoi(getenv("GODS_SHADOWS")) : cfg_bool("sprite_shadows", 1); widegl_shadow_x = (int)cfg_num("shadow_x", 4); widegl_shadow_y = (int)cfg_num("shadow_y", 4); widegl_shadow_alpha = (float)cfg_num("shadow_alpha", 0.6); widegl_tsha_on = getenv("GODS_TEXTSHADOWS") ? atoi(getenv("GODS_TEXTSHADOWS")) : cfg_bool("text_shadows", 1); widegl_tsha_x = (int)cfg_num("text_shadow_x", 2); widegl_tsha_y = (int)cfg_num("text_shadow_y", 2); widegl_hsha_x = (int)cfg_num("story_shadow_x", 1); widegl_hsha_y = (int)cfg_num("story_shadow_y", 1); host_smooth_turn = cfg_bool("smooth_turn", 1); scene_fire_smooth = getenv("GODS_FIRESMOOTH") ? atoi(getenv("GODS_FIRESMOOTH")) : cfg_bool("dragon_fire_smooth", 1); opt_hero_grad = cfg_bool("hero_gradient", 0); if (getenv("GODS_HEROGRAD")) opt_hero_grad = atoi(getenv("GODS_HEROGRAD")); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = atoi(getenv("GODS_SMOOTHTURN")); host_shots_orig = cfg_bool("shots_original", 0); scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
+    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 1); scene_snake_smooth = cfg_bool("snake_smooth", 1); show_startup = cfg_bool("startup_screen", 1); fd_set((int)cfg_num("frame_delay", 0)); host_gems_any = cfg_bool("gems_any_time", 1); worldx_menu = getenv("GODS_WXMENU") ? atoi(getenv("GODS_WXMENU")) : cfg_bool("world_x", 0); widegl_shadow_on = getenv("GODS_SHADOWS") ? atoi(getenv("GODS_SHADOWS")) : cfg_bool("sprite_shadows", 1); widegl_shadow_x = (int)cfg_num("shadow_x", 4); widegl_shadow_y = (int)cfg_num("shadow_y", 4); widegl_shadow_alpha = (float)cfg_num("shadow_alpha", 0.6); widegl_tsha_on = getenv("GODS_TEXTSHADOWS") ? atoi(getenv("GODS_TEXTSHADOWS")) : cfg_bool("text_shadows", 1); widegl_tsha_x = (int)cfg_num("text_shadow_x", 2); widegl_tsha_y = (int)cfg_num("text_shadow_y", 2); widegl_hsha_x = (int)cfg_num("story_shadow_x", 1); widegl_hsha_y = (int)cfg_num("story_shadow_y", 1); host_smooth_turn = cfg_bool("smooth_turn", 1); scene_fire_smooth = getenv("GODS_FIRESMOOTH") ? atoi(getenv("GODS_FIRESMOOTH")) : cfg_bool("dragon_fire_smooth", 1); opt_hero_grad = cfg_bool("hero_gradient", 0); opt_final_grad = cfg_bool("final_gradient", 0); if (getenv("GODS_HEROGRAD")) opt_hero_grad = atoi(getenv("GODS_HEROGRAD")); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = atoi(getenv("GODS_SMOOTHTURN")); host_shots_orig = cfg_bool("shots_original", 0); scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
     if (!sound_set) sound_set = (int)cfg_num("sound_set", 0);
     amiga_filter = (int)cfg_num("amiga_filter", 0);
     amsnd_poly = cfg_bool("amiga_16_channels", 1);
@@ -227,7 +227,7 @@ static void save_options(void)
     cfg_set_bool("low_latency_audio", low_latency_audio);
     cfg_set_bool("cpu_original", cpu_original);
     cfg_set_bool("smooth_audio", smooth_audio);
-    cfg_set_bool("wide_16_9", opt_wide); cfg_set_num("wide_zoom", opt_zoom); cfg_set_bool("smooth_vertical", scene_smooth_vert); cfg_set_bool("snake_smooth", scene_snake_smooth); cfg_set_bool("startup_screen", show_startup); cfg_set_num("frame_delay", opt_fdelay); cfg_set_bool("smooth_turn", host_smooth_turn); cfg_set_bool("dragon_fire_smooth", scene_fire_smooth); cfg_set_bool("gems_any_time", host_gems_any); cfg_set_bool("world_x", worldx_menu); cfg_set_bool("sprite_shadows", widegl_shadow_on); cfg_set_num("shadow_x", widegl_shadow_x); cfg_set_num("shadow_y", widegl_shadow_y); cfg_set_num("shadow_alpha", widegl_shadow_alpha); cfg_set_bool("text_shadows", widegl_tsha_on); cfg_set_num("text_shadow_x", widegl_tsha_x); cfg_set_num("text_shadow_y", widegl_tsha_y); cfg_set_num("story_shadow_x", widegl_hsha_x); cfg_set_num("story_shadow_y", widegl_hsha_y); cfg_set_bool("hero_gradient", opt_hero_grad); cfg_set_bool("shots_original", host_shots_orig); cfg_set_bool("fixed_delay", scene_fixed_delay); cfg_set_bool("smooth_video", smooth_video); cfg_set_num("smooth_scale", smooth_S);
+    cfg_set_bool("wide_16_9", opt_wide); cfg_set_num("wide_zoom", opt_zoom); cfg_set_bool("smooth_vertical", scene_smooth_vert); cfg_set_bool("snake_smooth", scene_snake_smooth); cfg_set_bool("startup_screen", show_startup); cfg_set_num("frame_delay", opt_fdelay); cfg_set_bool("smooth_turn", host_smooth_turn); cfg_set_bool("dragon_fire_smooth", scene_fire_smooth); cfg_set_bool("gems_any_time", host_gems_any); cfg_set_bool("world_x", worldx_menu); cfg_set_bool("sprite_shadows", widegl_shadow_on); cfg_set_num("shadow_x", widegl_shadow_x); cfg_set_num("shadow_y", widegl_shadow_y); cfg_set_num("shadow_alpha", widegl_shadow_alpha); cfg_set_bool("text_shadows", widegl_tsha_on); cfg_set_num("text_shadow_x", widegl_tsha_x); cfg_set_num("text_shadow_y", widegl_tsha_y); cfg_set_num("story_shadow_x", widegl_hsha_x); cfg_set_num("story_shadow_y", widegl_hsha_y); cfg_set_bool("hero_gradient", opt_hero_grad); cfg_set_bool("final_gradient", opt_final_grad); cfg_set_bool("shots_original", host_shots_orig); cfg_set_bool("fixed_delay", scene_fixed_delay); cfg_set_bool("smooth_video", smooth_video); cfg_set_num("smooth_scale", smooth_S);
     cfg_set_num("sound_set", sound_set);
     cfg_set_num("amiga_filter", amiga_filter);
     cfg_set_bool("amiga_16_channels", amsnd_poly);
@@ -482,6 +482,8 @@ static const char *a_txt(int i) { static const char *V[4] = { "val.aspect.0", "v
 static int a_get(void) { return vcfg.aspect; }
 static void a_set(int i) { vcfg.aspect = i; }
 static const char *a_hint(int i) { static const char *H[4] = { "valhint.aspect.0", "valhint.aspect.1", "valhint.aspect.2", "valhint.aspect.3" }; return H[i & 3]; }
+static int fg_get(void) { return opt_final_grad; }
+static void fg_set(int v) { opt_final_grad = v ? 1 : 0; }
 static int hg_get(void) { return opt_hero_grad; }
 static void hg_set(int v) { opt_hero_grad = v ? 1 : 0; }
 static int crt_get(void) { return vcfg.src_mode == 1; }
@@ -798,7 +800,7 @@ static const PEnt PE[] = {
     /* imagen */
     PN("frame_delay", pg_fdl, ps_fdl), PB("snake_smooth", g_snk, s_snk), PB("smooth_video", g_svid, s_svid), PN("smooth_scale", g_ssc, s_ssc), PB("wide_16_9", g_wide, s_wide), PN("wide_zoom", g_zoom, s_zoom),
     PB("force_raster", g_fraster, s_fraster), PB("score_integer_scale", ovi_get, ovi_set), PB("shots_original", g_sho, s_sho),
-    PB("hero_gradient", hg_get, hg_set), PN("aspect", pg_asp, ps_asp),
+    PB("hero_gradient", hg_get, hg_set), PB("final_gradient", fg_get, fg_set), PN("aspect", pg_asp, ps_asp),
     /* sombras */
     PB("sprite_shadows", g_shad, s_shad), PN("shadow_x", g_shx, s_shx), PN("shadow_y", g_shy, s_shy), PN("shadow_alpha", g_sha, s_sha),
     PB("text_shadows", g_tsh, s_tsh), PN("text_shadow_x", g_tsx, s_tsx), PN("text_shadow_y", g_tsy, s_tsy), PN("story_shadow_x", g_hsx, s_hsx), PN("story_shadow_y", g_hsy, s_hsy),
@@ -1021,6 +1023,7 @@ static void fill_options(int have_gl)
         add_choice("menu.fade_mode", "menu.fade_mode.hint", fm_nch, fm_txt, fm_get, fm_set);
         menu_last_valhint(menu_cur, fm_hint);
         add_bool("menu.hero_gradient", "menu.hero_gradient.hint", hg_get, hg_set);
+        add_bool("menu.final_gradient", "menu.final_gradient.hint", fg_get, fg_set);
     }
     add_sep("sep.graphics", 0);
     add_choice("menu.skin_tiles", "menu.skin_tiles.hint", sk_nch, sk_txt, sk_get, sk_set);
@@ -1418,15 +1421,21 @@ static void mark_draw_overlay(void)
  * si ya estaba), Supr lo quita, flechas o cruceta mueven el cursor, Esc / F3 sale.
  * La imagen del heroe de la intro no esta en ningun fichero (va dentro de la intro): se reconoce por sus franjas lisas de cielo a la derecha y la imagen limpia (sin textos) es la copia
  * que el juego guarda en la memoria para borrar los textos (otra copia de las filas de abajo fuera de la pagina que se ve, mejor no alineada a 256: no es una pantalla). */
-#define SD_N 3
+#define SD_N 4
 #define SD_HERO 2
+#define SD_FINAL 3          /* cuadro final (cpayoff.pi1 del disco 2) */
 #define SD_COLS 4
 #define SD_ROWS 13
-static const char *sd_file[SD_N] = { "cbackscr.pi1", "cshop.pi1", NULL }, *sd_key[SD_N] = { "piedras", "tienda", "heroe" };
+static const char *sd_file[SD_N] = { "cbackscr.pi1", "cshop.pi1", NULL, "cpayoff.pi1" }, *sd_key[SD_N] = { "piedras", "tienda", "heroe", "final" };
 static uint8_t sd_bmp[SD_N][200][320]; static uint32_t sd_pal[SD_N][16]; static int sd_have = -1, sd_hero_ok; static uint32_t sd_hero_addr; static unsigned sd_hero_lum;
 /* cielo del heroe ("color 17"): mascara de los pixeles de cielo de la imagen limpia (automatica: relleno desde el borde derecho y la fila de arriba por los colores del borde derecho;
  * retocable en el editor, tecla M, y guardada en mascara_heroe.txt) y, con la opcion, un degradado continuo que pasa por el color de cada franja en lugar de las franjas y su tramado */
-static uint8_t sd_sky[200][320]; static int sd_sky_dirty, sd_mask_mode, sd_paint = -1, sd_band_n, sd_band_c[16], sd_band_i[16];          /* sd_pal: paleta del fichero (la del editor) */
+static uint8_t sd_sky[2][200][320]; static int sd_sky_dirty, sd_mask_mode, sd_paint = -1, sd_band_n[2], sd_band_c[2][16], sd_band_i[2][16];          /* dos cielos: 0 = heroe de la intro, 1 = cuadro final */
+static int sd_skyk(int s) { return s == SD_HERO ? 0 : s == SD_FINAL ? 1 : -1; }          /* que cielo tiene la pantalla (-1 ninguno) */
+static int sd_skys(int k) { return k ? SD_FINAL : SD_HERO; }
+static int sd_grad(int s) { return s == SD_HERO ? opt_hero_grad : s == SD_FINAL ? opt_final_grad : 0; }
+static const char *sd_title_id(int s) { return s == SD_HERO ? "side.hero" : s == SD_FINAL ? "side.final" : s ? "side.shop" : "side.stones"; }
+static void sd_sky_init(int k);          /* sd_pal: paleta del fichero (la del editor) */
 static int16_t sd_cell[SD_N][SD_ROWS][2 * SD_COLS];                    /* bloque de origen (fila * 20 + columna) o -1; columnas 0-3 a la izquierda (x -64..-1), 4-7 a la derecha (x 320..383) */
 static int sd_mode, sd_scr, sd_cc = 1, sd_cr = 6, sd_brush = -1, sd_lb, sd_mx = -1, sd_my = -1, sd_drawn_rw, sd_drawn_rh; static unsigned sd_rev = 1, sd_drawn_rev;
 #define SD_EW 448                                                       /* ancho del lienzo del editor (los laterales enteros) */
@@ -1463,8 +1472,9 @@ static void sd_load(void)
         } else if (sscanf(ln, "%39s %d %d %d", k, &r, &x, &b) == 4) for (int s = 0; s < SD_N; s++) if (!strcmp(k, sd_key[s]) && r >= 0 && r < SD_ROWS && b >= 0 && b < 260) {
             int c = x >= -4 && x <= -1 ? x + 4 : x >= 20 && x <= 23 ? x - 16 : -1; if (c >= 0) sd_cell[s][r][c] = (int16_t)b; }
         fclose(f); }
-    { int any = 0; for (int r = 0; r < SD_ROWS; r++) for (int c = 0; c < 2 * SD_COLS; c++) any |= sd_cell[SD_HERO][r][c] >= 0;
-      if (!any) for (int r = 0; r < SD_ROWS; r++) for (int k = 0; k < SD_COLS; k++) { sd_cell[SD_HERO][r][k] = (int16_t)(r * 20 + 16 + k); sd_cell[SD_HERO][r][SD_COLS + k] = (int16_t)(r * 20 + 16 + k); } }          /* heroe: si no hay laterales guardados, el cielo del borde derecho de la misma fila */
+    for (int sc = SD_HERO; sc <= SD_FINAL; sc++) { int any = 0; for (int r = 0; r < SD_ROWS; r++) for (int c = 0; c < 2 * SD_COLS; c++) any |= sd_cell[sc][r][c] >= 0; for (int r = 0; r < SD_ROWS; r++) for (int c = 0; c < SD_COLS; c++) any |= sd_px[sc][r][c] >= 0;
+      if (!any) for (int r = 0; r < SD_ROWS; r++) for (int k = 0; k < SD_COLS; k++) { sd_cell[sc][r][k] = (int16_t)(r * 20 + 16 + k); sd_cell[sc][r][SD_COLS + k] = (int16_t)(r * 20 + 16 + k); } }          /* heroe y cuadro final: si no hay laterales guardados, el cielo del borde derecho de la misma fila */
+    sd_sky_init(1);          /* el cielo del cuadro final sale de su fichero; el del heroe, de la memoria cuando aparece */
     sd_have = 1;
 }
 static void sd_save(void)
@@ -1486,68 +1496,80 @@ static void sd_decode(const uint8_t *src, uint8_t (*out)[320])           /* 3200
         for (int i = 0; i < 16; i++) { int b = 15 - i; out[y][g * 16 + i] = (uint8_t)(((w[0] >> b) & 1) | (((w[1] >> b) & 1) << 1) | (((w[2] >> b) & 1) << 2) | (((w[3] >> b) & 1) << 3)); }
     }
 }
-static const char *sd_mask_path(void) { static char p[900]; if (getenv("GODS_SIDEFILE")) { snprintf(p, sizeof p, "%s.mascara", getenv("GODS_SIDEFILE")); return p; } snprintf(p, sizeof p, "%s/mascara_heroe.txt", user_dir()); return p; }
-static void sd_sky_bands(void)                                          /* franjas del cielo: filas donde un color ocupa >= 75 % de la mascara; su fila central y su color */
+static const char *sd_mask_path(int k) { static char p[900]; if (getenv("GODS_SIDEFILE")) { snprintf(p, sizeof p, "%s.%s", getenv("GODS_SIDEFILE"), k ? "mascara_final" : "mascara"); return p; } snprintf(p, sizeof p, "%s/%s", user_dir(), k ? "mascara_final.txt" : "mascara_heroe.txt"); return p; }
+static void sd_sky_bands(int k)                                          /* franjas del cielo: filas donde un color ocupa >= 75 % de la mascara; su fila central y su color */
 {
-    sd_band_n = 0; int ba[16], bb[16];                                  /* las filas de tramado (ningun color >= 75 %) no cortan una franja: se unen los trozos del mismo color */
+    sd_band_n[k] = 0; int ba[16], bb[16];                                  /* las filas de tramado (ningun color >= 75 %) no cortan una franja: se unen los trozos del mismo color */
     for (int y = 0; y < 200; y++) {
-        int n[16] = { 0 }, t = 0; for (int x = 0; x < 320; x++) if (sd_sky[y][x]) { n[sd_bmp[SD_HERO][y][x]]++; t++; }
+        int n[16] = { 0 }, t = 0; for (int x = 0; x < 320; x++) if (sd_sky[k][y][x]) { n[sd_bmp[sd_skys(k)][y][x]]++; t++; }
         int m = 0; for (int c = 0; c < 16; c++) if (n[c] > n[m]) m = c;
         if (t < 8 || n[m] * 4 < t * 3) continue;
-        if (sd_band_n && sd_band_i[sd_band_n - 1] == m) { bb[sd_band_n - 1] = y; continue; }
-        if (sd_band_n < 16) { ba[sd_band_n] = bb[sd_band_n] = y; sd_band_i[sd_band_n] = m; sd_band_n++; }
+        if (sd_band_n[k] && sd_band_i[k][sd_band_n[k] - 1] == m) { bb[sd_band_n[k] - 1] = y; continue; }
+        if (sd_band_n[k] < 16) { ba[sd_band_n[k]] = bb[sd_band_n[k]] = y; sd_band_i[k][sd_band_n[k]] = m; sd_band_n[k]++; }
     }
-    for (int i = 0; i < sd_band_n; i++) sd_band_c[i] = (ba[i] + bb[i]) / 2;
+    for (int i = 0; i < sd_band_n[k]; i++) sd_band_c[k][i] = (ba[i] + bb[i]) / 2;
 }
-static void sd_sky_auto(void)
+static void sd_sky_auto(int k)
 {
     /* en cada fila solo es cielo el color del cielo a esa altura (el del borde derecho en esa fila y las vecinas, tramado incluido): el heroe y el hacha usan esos colores en otras alturas */
-    static uint16_t rset[200]; for (int y = 0; y < 200; y++) { rset[y] = 0; for (int k = y - 2; k <= y + 2; k++) if (k >= 0 && k < 200) rset[y] |= (uint16_t)(1u << sd_bmp[SD_HERO][k][319]); }
-    memset(sd_sky, 0, sizeof sd_sky);
+    static uint16_t rset[200]; for (int y = 0; y < 200; y++) { rset[y] = 0; for (int q = y - 2; q <= y + 2; q++) if (q >= 0 && q < 200) rset[y] |= (uint16_t)(1u << sd_bmp[sd_skys(k)][q][319]); }
+    memset(sd_sky[k], 0, sizeof sd_sky[k]);
     static int16_t st[200 * 320][2]; int n = 0;
-#define SD_PUSH(X, Y) do { int X_ = (X), Y_ = (Y); if (X_ >= 0 && X_ < 320 && Y_ >= 0 && Y_ < 200 && !sd_sky[Y_][X_] && (rset[Y_] >> sd_bmp[SD_HERO][Y_][X_] & 1)) { sd_sky[Y_][X_] = 1; st[n][0] = (int16_t)X_; st[n][1] = (int16_t)Y_; n++; } } while (0)
+#define SD_PUSH(X, Y) do { int X_ = (X), Y_ = (Y); if (X_ >= 0 && X_ < 320 && Y_ >= 0 && Y_ < 200 && !sd_sky[k][Y_][X_] && (rset[Y_] >> sd_bmp[sd_skys(k)][Y_][X_] & 1)) { sd_sky[k][Y_][X_] = 1; st[n][0] = (int16_t)X_; st[n][1] = (int16_t)Y_; n++; } } while (0)
     for (int y = 0; y < 200; y++) { SD_PUSH(319, y); SD_PUSH(0, y); }                               /* desde todo el borde */
     for (int x = 0; x < 320; x++) { SD_PUSH(x, 0); SD_PUSH(x, 199); }
     while (n > 0) { n--; int x = st[n][0], y = st[n][1]; SD_PUSH(x + 1, y); SD_PUSH(x - 1, y); SD_PUSH(x, y + 1); SD_PUSH(x, y - 1); }
     /* huecos de cielo encerrados por el heroe (entre el hacha y el casco): trozos grandes (>= 40 pixeles) del color del cielo de su fila; los brillos del heroe son trozos pequenos */
     static uint8_t vis[200][320]; memset(vis, 0, sizeof vis);
     for (int y0 = 0; y0 < 200; y0++) for (int x0 = 0; x0 < 320; x0++) {
-        if (sd_sky[y0][x0] || vis[y0][x0] || !(rset[y0] >> sd_bmp[SD_HERO][y0][x0] & 1)) continue;
-        int m = 0; st[m][0] = (int16_t)x0; st[m][1] = (int16_t)y0; m++; vis[y0][x0] = 1; int k = 0;
-        while (k < m) { int x = st[k][0], y = st[k][1]; k++;
+        if (sd_sky[k][y0][x0] || vis[y0][x0] || !(rset[y0] >> sd_bmp[sd_skys(k)][y0][x0] & 1)) continue;
+        int m = 0; st[m][0] = (int16_t)x0; st[m][1] = (int16_t)y0; m++; vis[y0][x0] = 1; int q = 0;
+        while (q < m) { int x = st[q][0], y = st[q][1]; q++;
             static const int dx[4] = { 1, -1, 0, 0 }, dy[4] = { 0, 0, 1, -1 };
-            for (int d = 0; d < 4; d++) { int X = x + dx[d], Y = y + dy[d]; if (X >= 0 && X < 320 && Y >= 0 && Y < 200 && !vis[Y][X] && !sd_sky[Y][X] && (rset[Y] >> sd_bmp[SD_HERO][Y][X] & 1)) { vis[Y][X] = 1; st[m][0] = (int16_t)X; st[m][1] = (int16_t)Y; m++; } } }
-        if (m >= 40) for (int i = 0; i < m; i++) sd_sky[st[i][1]][st[i][0]] = 1;
+            for (int d = 0; d < 4; d++) { int X = x + dx[d], Y = y + dy[d]; if (X >= 0 && X < 320 && Y >= 0 && Y < 200 && !vis[Y][X] && !sd_sky[k][Y][X] && (rset[Y] >> sd_bmp[sd_skys(k)][Y][X] & 1)) { vis[Y][X] = 1; st[m][0] = (int16_t)X; st[m][1] = (int16_t)Y; m++; } } }
+        if (m >= 40) for (int i = 0; i < m; i++) sd_sky[k][st[i][1]][st[i][0]] = 1;
     }
 #undef SD_PUSH
+    if (k == 1) {          /* cuadro final: bajo el horizonte (las filas donde ya no hay cielo en casi todo el ancho) las montanas y la ciudad comparten colores con el cielo: se corta ahi */
+        int yh = 200;
+        for (int y = 0; y + 2 < 200 && yh == 200; y++) { int low = 1; for (int j = 0; j < 3; j++) { int n = 0; for (int x = 0; x < 320; x++) n += sd_sky[k][y + j][x]; if (n >= 320 * 15 / 100) low = 0; } if (low) yh = y; }
+        for (int y = yh; y < 200; y++) memset(sd_sky[k][y], 0, 320);
+    }
 }
-static void sd_sky_init(void)                                           /* al tener la imagen limpia: la mascara guardada o la automatica */
+static void sd_sky_init(int k)                                           /* al tener la imagen limpia: la mascara guardada o la automatica */
 {
-    char smr[900]; if (getenv("GODS_SIDEFILE")) snprintf(smr, sizeof smr, "%s", sd_mask_path()); else user_or_app_path(smr, sizeof smr, "mascara_heroe.txt");
+    char smr[900]; if (getenv("GODS_SIDEFILE")) snprintf(smr, sizeof smr, "%s", sd_mask_path(k)); else user_or_app_path(smr, sizeof smr, k ? "mascara_final.txt" : "mascara_heroe.txt");
     FILE *f = fopen(smr, "r"); int ok = 0;
-    if (f) { char ln[400]; int y = 0; while (y < 200 && fgets(ln, sizeof ln, f)) { if (ln[0] == '#') continue; if ((int)strlen(ln) < 320) break; for (int x = 0; x < 320; x++) sd_sky[y][x] = ln[x] == '1'; y++; } ok = y == 200; fclose(f); }
-    if (!ok) sd_sky_auto();
-    sd_sky_bands(); sd_sky_dirty = 0;
-    if (getenv("GODS_SIDELOG")) { fprintf(stderr, "laterales: cielo %s, franjas:", ok ? "guardado" : "automatico"); for (int i = 0; i < sd_band_n; i++) fprintf(stderr, " fila %d color %d;", sd_band_c[i], sd_band_i[i]); fprintf(stderr, "%c", 10); }
+    if (f) { char ln[400]; int y = 0; while (y < 200 && fgets(ln, sizeof ln, f)) { if (ln[0] == '#') continue; if ((int)strlen(ln) < 320) break; for (int x = 0; x < 320; x++) sd_sky[k][y][x] = ln[x] == '1'; y++; } ok = y == 200; fclose(f); }
+    if (!ok) sd_sky_auto(k);
+    sd_sky_bands(k); sd_sky_dirty &= ~(1 << k);
+    if (getenv("GODS_SIDELOG")) { fprintf(stderr, "laterales: cielo %d %s, franjas:", k, ok ? "guardado" : "automatico"); for (int i = 0; i < sd_band_n[k]; i++) fprintf(stderr, " fila %d color %d;", sd_band_c[k][i], sd_band_i[k][i]); fprintf(stderr, "%c", 10); }
 }
-static void sd_sky_save(void)
+static void sd_sky_save(int k)
 {
-    FILE *f = fopen(sd_mask_path(), "w"); if (!f) { toast(tr("side.error")); return; }
+    FILE *f = fopen(sd_mask_path(k), "w"); if (!f) { toast(tr("side.error")); return; }
     fprintf(f, "# mascara del cielo del heroe de la intro (editor F3, tecla M): 200 filas de 320 (1 = cielo)\n");
-    for (int y = 0; y < 200; y++) { char ln[322]; for (int x = 0; x < 320; x++) ln[x] = sd_sky[y][x] ? '1' : '0'; ln[320] = '\n'; ln[321] = 0; fputs(ln, f); }
-    fclose(f); sd_sky_dirty = 0;
+    for (int y = 0; y < 200; y++) { char ln[322]; for (int x = 0; x < 320; x++) ln[x] = sd_sky[k][y][x] ? '1' : '0'; ln[320] = '\n'; ln[321] = 0; fputs(ln, f); }
+    fclose(f); sd_sky_dirty &= ~(1 << k);
 }
 /* el color del degradado en la fila y: interpolado entre las franjas vecinas con el color que tiene cada una ahora (col = colores de los indices en esa linea) */
-static uint32_t sd_sky_color(int y, const uint32_t *col)
+static uint32_t sd_sky_color(int k, int y, const uint32_t *col)
 {
-    if (sd_band_n <= 0) return 0xFF000000u;
-    if (y <= sd_band_c[0]) return col[sd_band_i[0]] | 0xFF000000u;
-    for (int i = 0; i + 1 < sd_band_n; i++) if (y < sd_band_c[i + 1]) {
-        uint32_t a = col[sd_band_i[i]], b = col[sd_band_i[i + 1]]; double t = (double)(y - sd_band_c[i]) / (sd_band_c[i + 1] - sd_band_c[i]); uint32_t o = 0xFF000000u;
+    if (sd_band_n[k] <= 0) return 0xFF000000u;
+    if (sd_band_n[k] == 1) {          /* cielo liso (cuadro final): raster propio, de un tono mas oscuro y azulado arriba al color del cielo aclarado y calido en el horizonte */
+        int hor = 1; for (int r = 199; r > 0; r--) { int n = 0; for (int x = 0; x < 320; x += 4) n += sd_sky[k][r][x]; if (n >= 8) { hor = r; break; } }
+        double t = (double)y / hor; if (t > 1) t = 1; uint32_t c = col[sd_band_i[k][0]], o = 0xFF000000u;
+        static const double top[3] = { 0.80, 0.58, 0.52 }, warm[3] = { 255, 205, 175 };          /* b, g, r (de menos a mas significativo) */
+        for (int i = 0; i < 3; i++) { double v = (c >> (8 * i)) & 255, a = v * top[i], b = v + (warm[2 - i] - v) * 0.30, m = a + (b - a) * t; if (m > 255) m = 255; o |= (uint32_t)(int)(m + 0.5) << (8 * i); }
+        return o;
+    }
+    if (y <= sd_band_c[k][0]) return col[sd_band_i[k][0]] | 0xFF000000u;
+    for (int i = 0; i + 1 < sd_band_n[k]; i++) if (y < sd_band_c[k][i + 1]) {
+        uint32_t a = col[sd_band_i[k][i]], b = col[sd_band_i[k][i + 1]]; double t = (double)(y - sd_band_c[k][i]) / (sd_band_c[k][i + 1] - sd_band_c[k][i]); uint32_t o = 0xFF000000u;
         for (int sh = 0; sh < 24; sh += 8) { double va = (a >> sh) & 255, vb = (b >> sh) & 255; o |= (uint32_t)(int)(va + (vb - va) * t + 0.5) << sh; }
         return o;
     }
-    return col[sd_band_i[sd_band_n - 1]] | 0xFF000000u;
+    return col[sd_band_i[k][sd_band_n[k] - 1]] | 0xFF000000u;
 }
 /* la pantalla del heroe de la intro: 4 franjas lisas de cielo (filas 0-14, 88-126, 142-160, 178-199) a la derecha, de colores distintos; la imagen limpia, de la copia en la memoria */
 static int sd_hero_detect(void)
@@ -1567,7 +1589,7 @@ static int sd_hero_detect(void)
         if (!found || (best % 256 == 0 && a % 256 != 0)) { best = a; found = 1; }
     }
     if (!found) return 0;
-    sd_hero_addr = best; sd_hero_ok = 1; sd_hero_lum = 0; sd_decode(ram + best, sd_bmp[SD_HERO]); sd_sky_init();
+    sd_hero_addr = best; sd_hero_ok = 1; sd_hero_lum = 0; sd_decode(ram + best, sd_bmp[SD_HERO]); sd_sky_init(0);
     { static int lg = -1; if (lg < 0) lg = getenv("GODS_SIDELOG") != NULL; if (lg) fprintf(stderr, "[f%llu] laterales: heroe en %06X (pantalla %06X)%c", (unsigned long long)frame_count, best, base, 10); }
     return 1;
 }
@@ -1600,7 +1622,7 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
     static uint8_t ix[SCR_W * SCR_H]; static uint32_t pc[SCR_W * SCR_H]; static int init;
     if (!init) { init = 1; for (int y = 0; y < SCR_H; y++) for (int c = 0; c < 16; c++) ix[y * SCR_W + c] = (uint8_t)c; }
     const uint32_t *rp = machine_rgb_plane; machine_rgb_plane = NULL; machine_resolve_indexed(ix, 1, pc); machine_rgb_plane = rp;
-    int x0 = (CW - 320) / 2; static uint32_t line[SD_EW]; uint32_t seen[16]; int have[16] = { 0 };
+    int x0 = (CW - 320) / 2; static uint32_t line[SD_EW]; uint32_t seen[16]; int have[16] = { 0 }; const int kk = sd_skyk(s), story = s == SD_HERO || s == SD_FINAL;
     /* que indice ensena la pantalla en lugar de cada indice del fichero (lo mas frecuente donde coinciden posiciones): el juego no siempre ensena la imagen tal cual (al entrar en el
      * titulo los colores 2, 8-12 y 14 del fichero salen como 0: son los del logotipo) y los laterales tienen que salir igual que el centro; de toda la pantalla (por linea, el logotipo y los textos la confunden) */
     static uint16_t hf[16][16]; static uint8_t sd_mf[SD_N][16], mf_init; uint8_t mf[16];          /* sd_mf: la ultima aprendida de cada pantalla (la usa el editor) */
@@ -1616,8 +1638,8 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
     /* Sombras de logotipo y textos: lo que se ensena distinto de la imagen limpia (las letras y el logotipo). Si es mucho (pantalla a medio dibujar) no se sombrea */
     static uint8_t tm[200][320]; int tsh = !edit && widegl_tsha_on && widegl_shadow_alpha > 0.0f;
     if (tsh) { static uint8_t cm[200][320]; int n = 0; for (int y = 0; y < 200; y++) { const uint8_t *si = machine_shown_indices(y); for (int x = 0; x < 320; x++) { cm[y][x] = mf[sd_bmp[s][y][x]]; tm[y][x] = (si[x] & 15) != cm[y][x]; n += tm[y][x]; } }
-        if (n > 320 * 200 * 2 / 5) tsh = 0; else if (s != SD_HERO) scene_glyph_mask(tm, machine_shown_indices, cm); }          /* mas las letras del menu sobre fondo de su color */
-    int tdx = s == SD_HERO ? widegl_hsha_x : widegl_tsha_x, tdy = s == SD_HERO ? widegl_hsha_y : widegl_tsha_y;
+        if (n > 320 * 200 * 2 / 5) tsh = 0; else if (!story) scene_glyph_mask(tm, machine_shown_indices, cm); }          /* mas las letras del menu sobre fondo de su color */
+    int tdx = story ? widegl_hsha_x : widegl_tsha_x, tdy = story ? widegl_hsha_y : widegl_tsha_y;
     unsigned keep = (unsigned)((1.0f - (widegl_shadow_alpha > 1.0f ? 1.0f : widegl_shadow_alpha)) * 256.0f + 0.5f);
     /* En un fundido cruzado ("Loading game" -> menu) la imagen es una mezcla de la anterior y la nueva: la sombra se mezcla igual (sw_last = la de la ultima imagen sin cruzar); si no, aparecia o desaparecia de golpe */
     static uint8_t sw_last[200][SD_EW]; static uint64_t sw_frame; extern double machine_xfade(void); double xt = edit ? -1.0 : machine_xfade();
@@ -1634,15 +1656,15 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
             col = mix;
             memcpy(ml, mf, 16);
         }
-        int grad = s == SD_HERO && opt_hero_grad && sd_band_n > 0, tint = edit && s == SD_HERO && sd_mask_mode; uint32_t gc = grad ? sd_sky_color(y, col) : 0;
+        int grad = kk >= 0 && sd_grad(s) && sd_band_n[kk] > 0, tint = edit && kk >= 0 && sd_mask_mode; uint32_t gc = grad ? sd_sky_color(kk, y, col) : 0;
         const uint8_t *shown = edit ? NULL : machine_shown_indices(y);
         for (int x = 0; x < CW; x++) {
             int ix_ = x - x0, sk = 0; uint32_t c = 0xFF000000u;
-            if (ix_ >= 0 && ix_ < 320) { c = edit ? col[ml[sd_bmp[s][y][ix_]]] : framebuf[y * SCR_W + ix_]; sk = s == SD_HERO && sd_sky[y][ix_] && (edit || (shown[ix_] & 15) == ml[sd_bmp[s][y][ix_]]); }          /* el cielo del centro: solo donde se ensena la imagen (no los textos) */
+            if (ix_ >= 0 && ix_ < 320) { c = edit ? col[ml[sd_bmp[s][y][ix_]]] : framebuf[y * SCR_W + ix_]; sk = kk >= 0 && sd_sky[kk][y][ix_] && (edit || (shown[ix_] & 15) == ml[sd_bmp[s][y][ix_]]); }          /* el cielo del centro: solo donde se ensena la imagen (no los textos) */
             else if (ix_ >= -64 && ix_ < 384) {
                 int32_t v = sd_src(s, ix_, y);
                 if (edit && sd_float) { int fx = ix_ + 64 - sd_fx, fy = y - sd_fy; if (fx >= 0 && fx < sd_clip_w && fy >= 0 && fy < sd_clip_h && sd_clip[fy * sd_clip_w + fx] >= 0) v = sd_clip[fy * sd_clip_w + fx]; }          /* lo que flota: como quedaria pegado */
-                if (v >= 0) { int sy = v / 320, sx = v % 320; c = col[ml[sd_bmp[s][sy][sx]]]; sk = s == SD_HERO && sd_sky[sy][sx]; }
+                if (v >= 0) { int sy = v / 320, sx = v % 320; c = col[ml[sd_bmp[s][sy][sx]]]; sk = kk >= 0 && sd_sky[kk][sy][sx]; }
             }
             if (sk && grad) c = gc;
             if (!edit) { int tx = ix_ - tdx, ty = y - tdy; unsigned w = 0;          /* w: cuanta sombra (0..255) */
@@ -1672,7 +1694,7 @@ static void sd_enter(void)
 static void sd_leave(void)
 {
     sd_mode = 0; video_show_cursor(0); sd_drawn_rev = 0; overlay_on = 1; menu_drawn_sig[0] = 0;
-    if (sd_sky_dirty) sd_sky_save();
+    for (int k = 0; k < 2; k++) if (sd_sky_dirty & (1 << k)) sd_sky_save(k);
     sd_mask_mode = 0; sd_paint = -1; sd_rgn = sd_float = sd_sel = sd_drag = 0;
     for (int i = 0; i < 2; i++) pad_fire_blocked[i] = 1;
     toast(tr("side.saved"));
@@ -1747,10 +1769,11 @@ static void key_in_side(const VEvent *ev)
     if (vk == VK_ESCAPE || (!ev->rep && vk == VK_F3)) { sd_leave(); return; }
     if (!ev->rep && vk == VK_F2) { sd_rgn_toggle(); return; }
     if (sd_rgn) { key_in_rgn(ev); return; }
-    if (sd_scr == SD_HERO && !ev->rep) {
+    if (sd_skyk(sd_scr) >= 0 && !ev->rep) {
+        int k = sd_skyk(sd_scr);
         if (vk == 'M') { sd_mask_mode = !sd_mask_mode; sd_rev++; return; }
-        if (vk == 'G') { opt_hero_grad = !opt_hero_grad; save_options(); sd_rev++; return; }
-        if (vk == 'A' && sd_mask_mode) { sd_sky_auto(); sd_sky_bands(); sd_sky_dirty = 1; sd_rev++; return; }
+        if (vk == 'G') { if (sd_scr == SD_HERO) opt_hero_grad = !opt_hero_grad; else opt_final_grad = !opt_final_grad; save_options(); sd_rev++; return; }
+        if (vk == 'A' && sd_mask_mode) { sd_sky_auto(k); sd_sky_bands(k); sd_sky_dirty |= 1 << k; sd_rev++; return; }
     }
     if (sd_mask_mode) return;
     if (jb & J_LEFT) sd_move(-1, 0); else if (jb & J_RIGHT) sd_move(1, 0); else if (jb & J_UP) sd_move(0, -1); else if (jb & J_DOWN) sd_move(0, 1);
@@ -1797,10 +1820,11 @@ static void sd_update(const PadRead *pr, int npads, double now)
             int rx, ry, rw, rh; video_rect(&rx, &ry, &rw, &rh);
             int px = rw > 0 ? (int)((mx - rx) * (double)SD_EW / rw) - 64 : -1, py = rh > 0 ? (int)((my - ry) * 200.0 / rh) : -1;
             if (px >= 0 && px < 320 && py >= 0 && py < 200) {
-                if (sd_paint < 0) sd_paint = !sd_sky[py][px];
-                if (sd_sky[py][px] != sd_paint) { sd_sky[py][px] = (uint8_t)sd_paint; sd_sky_dirty = 1; }
+                int k = sd_skyk(sd_scr); if (k < 0) k = 0;
+                if (sd_paint < 0) sd_paint = !sd_sky[k][py][px];
+                if (sd_sky[k][py][px] != sd_paint) { sd_sky[k][py][px] = (uint8_t)sd_paint; sd_sky_dirty |= 1 << k; }
             }
-        } else if (sd_paint >= 0) { sd_paint = -1; sd_sky_bands(); }
+        } else if (sd_paint >= 0) { sd_paint = -1; sd_sky_bands(sd_skyk(sd_scr) < 0 ? 0 : sd_skyk(sd_scr)); }
         sd_lb = lb; return;
     }
     if (video_mouse(&mx, &my, &lb)) {
@@ -1829,16 +1853,16 @@ static void sd_draw_overlay(void)
         int w = 0, h = 0;
         if (sd_sel) { int a = sd_sx0 < sd_sx1 ? sd_sx0 : sd_sx1, c = sd_sx0 ^ sd_sx1 ^ a, b = sd_sy0 < sd_sy1 ? sd_sy0 : sd_sy1, d = sd_sy0 ^ sd_sy1 ^ b; w = c - a + 1; h = d - b + 1; SD_PRECT(a, b, c, d, x0, y0, x1, y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw, cy_f, cy_e); }
         if (sd_float) { SD_PRECT(sd_fx, sd_fy, sd_fx + sd_clip_w - 1, sd_fy + sd_clip_h - 1, x0, y0, x1, y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw, none, yel_e); }
-        snprintf(t, sizeof t, "%s: %s   %s   %d x %d", tr("side.title"), tr(sd_scr == SD_HERO ? "side.hero" : sd_scr ? "side.shop" : "side.stones"), tr("side.region"), sd_float ? sd_clip_w : w, sd_float ? sd_clip_h : h);
+        snprintf(t, sizeof t, "%s: %s   %s   %d x %d", tr("side.title"), tr(sd_title_id(sd_scr)), tr("side.region"), sd_float ? sd_clip_w : w, sd_float ? sd_clip_h : h);
         if (sd_rpx >= 0) { size_t l = strlen(t); snprintf(t + l, sizeof t - l, "   [%d, %d]", sd_rpx - 64, sd_rpy); }
     } else {
     if (sd_brush >= 0) { SD_RECT(sd_brush % 20 + 4, sd_brush / 20, x0, y0, x1, y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw, cy_f, cy_e); }
     SD_RECT(sd_cc, sd_cr, x0, y0, x1, y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw + 1, yel_f, yel_e);
-    snprintf(t, sizeof t, "%s: %s   [%d, %d]   %s %d", tr("side.title"), tr(sd_scr == SD_HERO ? "side.hero" : sd_scr ? "side.shop" : "side.stones"), sd_cc - 4, sd_cr, tr("side.block"), sd_brush);
+    snprintf(t, sizeof t, "%s: %s   [%d, %d]   %s %d", tr("side.title"), tr(sd_title_id(sd_scr)), sd_cc - 4, sd_cr, tr("side.block"), sd_brush);
     }
 #undef SD_PRECT
-    if (sd_scr == SD_HERO && !sd_rgn) { size_t l = strlen(t); snprintf(t + l, sizeof t - l, "   %s%s: %s", sd_mask_mode ? tr("side.mask") : "", tr("side.gradient"), opt_hero_grad ? "ON" : "OFF"); }
-    uint8_t *top = toast_render(t, rw, rh); toast_bottom = 1; uint8_t *bot = toast_render(tr(sd_rgn ? "side.help_region" : sd_scr != SD_HERO ? "side.help" : sd_mask_mode ? "side.help_mask" : "side.help_hero"), rw, rh); toast_bottom = 0;
+    if (sd_skyk(sd_scr) >= 0 && !sd_rgn) { size_t l = strlen(t); snprintf(t + l, sizeof t - l, "   %s%s: %s", sd_mask_mode ? tr("side.mask") : "", tr("side.gradient"), sd_grad(sd_scr) ? "ON" : "OFF"); }
+    uint8_t *top = toast_render(t, rw, rh); toast_bottom = 1; uint8_t *bot = toast_render(tr(sd_rgn ? "side.help_region" : sd_skyk(sd_scr) < 0 ? "side.help" : sd_mask_mode ? "side.help_mask" : "side.help_hero"), rw, rh); toast_bottom = 0;
     for (size_t i = 0; i < (size_t)rw * rh; i++) { const uint8_t *s = top[i * 4 + 3] ? top + i * 4 : bot[i * 4 + 3] ? bot + i * 4 : NULL; if (s) memcpy(out + i * 4, s, 4); }
     video_overlay(out, rw, rh); overlay_on = 1; free(top); free(bot); free(out);
 #undef SD_RECT
