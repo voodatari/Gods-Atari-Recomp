@@ -33044,7 +33044,7 @@ L_00B75C: ;
 L_00B760: ;
     ITR(0xB760U, 8);
     { /* 00B760 00b760 cmpi.w src=EA(imm r=0 d=0 v=81) dst=EA(dn r=0 d=0 v=0) */
-        { uint32_t t1 = 0x81U;
+        { uint32_t t1 = host_wide ? (uint32_t)((0x81 + rd16(0x3FFF20U) - rd16(0x4D6U)) & 0xFFFF) : 0x81U;
         uint32_t t2 = (d0 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         FLAGS_SUB(t1, t2, t3, 0xFFFFU, 0x8000U, 0);

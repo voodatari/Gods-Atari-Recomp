@@ -33024,7 +33024,7 @@ void e_00B766(void)
 L_00B766: ;
     ITR(0xB766U, 8);
     { /* 00B766 00b766 cmpi.w src=EA(imm r=0 d=0 v=59) dst=EA(dn r=1 d=0 v=0) */
-        { uint32_t t1 = 0x59U;
+        { uint32_t t1 = host_wide ? (uint32_t)((0x59 + rd16(0x3FFF22U) - rd16(0x4D8U)) & 0xFFFF) : 0x59U;
         uint32_t t2 = (d1 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         FLAGS_SUB(t1, t2, t3, 0xFFFFU, 0x8000U, 0);

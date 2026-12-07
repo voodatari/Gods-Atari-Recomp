@@ -33228,7 +33228,7 @@ L_00B960: ;
 L_00B964: ;
     ITR(0xB964U, 8);
     { /* 00B964 00b964 cmpi.w src=EA(imm r=0 d=0 v=81) dst=EA(dn r=0 d=0 v=0) */
-        { uint32_t t1 = 0x81U;
+        { uint32_t t1 = host_wide ? (uint32_t)((0x81 + rd16(0x3FFF20U) - rd16(0x4D6U)) & 0xFFFF) : 0x81U;
         uint32_t t2 = (d0 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         FLAGS_SUB(t1, t2, t3, 0xFFFFU, 0x8000U, 0);
@@ -33242,7 +33242,7 @@ L_00B968: ;
 L_00B96A: ;
     ITR(0xB96AU, 20);
     { /* 00B96A 00b96a move.w src=EA(imm r=0 d=0 v=59) dst=EA(absl r=0 d=0 v=17738) */
-        { uint32_t t1 = 0x59U;
+        { uint32_t t1 = host_wide ? (uint32_t)((0x59 + rd16(0x3FFF22U) - rd16(0x4D8U)) & 0xFFFF) : 0x59U;
         wr16(0x17738U, t1);
         FLAGS_LOGIC(t1, 0xFFFFU, 0x8000U);
         }
