@@ -678,6 +678,8 @@ static void scene_flip_body(void)
         if (b && shown < 12) { shown++; fprintf(stderr, "[f%llu] bgcheck cam=%d,%d distintos=%lu primero=(%lu,%lu) mio=%d juego=%d%c", (unsigned long long)frame_count, c->cx, c->cy, b, first % 320, first / 320, mine[first], c->bg[first], 10); }
         if (tot % 50 == 0) fprintf(stderr, "[f%llu] bgcheck %lu pasos, %lu con diferencias, %lu sin contar (ids >= 124)%c", (unsigned long long)frame_count, tot, bad, skipped, 10);
     }
+    { int ax = -1; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == 0xBFBC && c->spr[i].sid == 448) ax = c->spr[i].x;          /* calavera del jefe final ($BFBC): sus tres piezas de ojo (3608-3610) se pintan alineadas a 16 px de la pantalla, no del mundo; mientras la camara se desplaza el ojo izquierdo se deslizaba de lado (4 px por paso y vuelta de golpe). Se colocan donde les toca respecto a la pieza 448 */
+      if (ax >= 0) for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == 0xBFBC && c->spr[i].sid >= 3608 && c->spr[i].sid <= 3610) c->spr[i].x = (int16_t)(ax + 16 * (c->spr[i].sid - 3607)); }
     { static uint8_t whole[SC_W * SC_H]; scene_compose(c, whole); encode_page(c->page, whole); }   /* la pagina del juego queda completa (con los sprites que no se pintaron): si el nivel termina, lo que se ve es correcto */
     { int ci = rec_i, pi = nclosed ? closed[nclosed - 1] : -1;
       memset(&g_vel[ci], 0, sizeof g_vel[ci]); g_prev_of[ci] = -1; for (int i = 0; i < SC_MAXSPR; i++) g_mprev[ci][i] = -1;
@@ -852,6 +854,7 @@ static void build_matches(const Scene *a, const Scene *b, const Scene *main, con
             { const SprRec *pa_ = main == a ? r : q, *pb_ = main == a ? q : r; int hy = (pb_->y - pa_->y) + dcy;
               hand = (pa_->ret == 0x00846A || pa_->ret == 0x0084B2) && pb_->ret == 0x0048AE && pa_->sid == pb_->sid && (pb_->x - pa_->x) + dcx == 0 && hy >= 0 && hy <= 8 && !slotold; }
             if ((q->ret != r->ret && !hand) || (q->kind != r->kind && (q->kind > 1 || r->kind > 1))) continue;                 /* el bloque opaco ($19634, kind 1) pasa a kind 0 al salirse por los lados (x > $120): es el mismo objeto */
+            if (r->ret == 0xBFBC && q->sid != r->sid) continue;                                                  /* las piezas de la calavera del jefe: cada una con la suya (con el ojo desalineado se emparejaban con otra y se dibujaban dos veces) */
             if (r->kind == 3 && q->id != r->id) continue;                                                        /* los puntos tienen identidad propia */
             const SprRec *ra = main == a ? r : q, *rb = main == a ? q : r;
             int ddx = rb->x - ra->x, ddy = rb->y - ra->y;
@@ -969,8 +972,9 @@ static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *p
       } else build_matches(a, b, main, other, match, NULL);
     }
     int mi_hw_used = 0;
-    for (int i = 0; i < main->nspr; i++) {
+    for (int ph = 0; ph < 2; ph++) for (int i = 0; i < main->nspr; i++) {
         const SprRec *r = &main->spr[i];
+        if (((r->ret == 0xB772 || r->ret == 0xB978) ? 0 : 1) != ph) continue;          /* la serpiente del jefe final ($B772 cuerpo, $B978 cabeza) se pinta antes que la calavera: sale por detras de ella (en el original el borde de la calavera la tapa) */
         double ix = r->x, iy = r->y;
         const Scene *gs = main; const SprRec *gr = r;                                                     /* de donde sale el grafico que se dibuja */
         if (match[i] >= 0) {

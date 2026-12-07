@@ -33544,7 +33544,7 @@ L_00BD30: ;
 L_00BD32: ;
     ITR(0xBD32U, 12);
     { /* 00BD32 00bd32 add.w src=EA(absw r=0 d=0 v=4d6) dst=EA(dn r=0 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D6U);
+        { uint32_t t1 = (host_wide ? rd16(0x3FFF20U) : rd16(0x4D6U));
         uint32_t t2 = (d0 & 0xFFFF);
         uint32_t t3 = (t2 + t1) & 0xFFFFU;
         SETW(d0, t3);

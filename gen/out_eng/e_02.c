@@ -33499,7 +33499,7 @@ L_00BD24: ;
 L_00BD28: ;
     ITR(0xBD28U, 12);
     { /* 00BD28 00bd28 add.w src=EA(absw r=0 d=0 v=4d6) dst=EA(dn r=0 d=0 v=0) */
-        { uint32_t t1 = rd16(0x4D6U);
+        { uint32_t t1 = (host_wide ? rd16(0x3FFF20U) : rd16(0x4D6U));
         uint32_t t2 = (d0 & 0xFFFF);
         uint32_t t3 = (t2 + t1) & 0xFFFFU;
         SETW(d0, t3);
