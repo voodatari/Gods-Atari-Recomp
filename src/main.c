@@ -17,24 +17,6 @@ int machine_boot_native(const char *go1, const char *go2);
 int gods_window_run(const char *go1, const char *go2, const char *joyscript, const char *keyscript);
 #endif
 
-/* aviso de que faltan los discos, en el idioma elegido en el menu (ingles si no se ha elegido) */
-static void disks_missing(void)
-{
-    char p[900], m[1400];
-    const char *dd = getenv("GODS_DATA_DIR"), *dir = dd && dd[0] ? dd : app_dir(), *sub = dd && dd[0] ? "/" : "/data/";
-    snprintf(p, sizeof p, "%s/data/languages", app_dir()); lang_init(p);
-    snprintf(p, sizeof p, "%s/options.json", user_dir()); if (file_exists(p)) cfg_load(p);
-    lang_set(cfg_str("language", "en"));
-#ifdef _WIN32
-    (void)dir; (void)sub;
-    snprintf(m, sizeof m, "%s", lang_count() ? tr("msg.no_disks") : "The original game disks (GO1 and GO2) were not found. Copy them to the data folder next to gods.exe (data/GO1 and data/GO2).");
-#else
-    if (lang_count()) trf(m, sizeof m, "msg.no_disks_at", dir, sub);
-    else snprintf(m, sizeof m, "The original game disks (GO1 and GO2) were not found. Copy them to %s%s", dir, sub);
-#endif
-    port_alert("Gods", m);
-}
-
 /* ---------------------------------------------------------------------------- BMP */
 static void save_bmp_buf_s(const char *path, const uint32_t *buf, int S)
 {
@@ -283,10 +265,7 @@ int main(int argc, char **argv)
               char p1[700], p2[700]; snprintf(p1, sizeof p1, "%s/%s", dd, dr[k][0]); snprintf(p2, sizeof p2, "%s/%s", dd, dr[k][1]);
               if (file_exists(p1)) { snprintf(found[0], 700, "%s", p1); snprintf(found[1], 700, "%s", p2); boot1 = found[0]; boot2 = found[1]; break; }
           } }
-        if (!boot1 && !headless) {
-            disks_missing();
-            return 1;
-        }
+        if (!boot1 && !headless) return gods_window_run(NULL, NULL, NULL, NULL);          /* faltan los discos: pantalla propia en la ventana (host/startup.c) */
     }
 #endif
     machine_init();

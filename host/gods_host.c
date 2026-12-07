@@ -34,6 +34,7 @@
 #include "input.h"
 #include "cfg.h"
 #include "padmap.h"
+#include "startup.h"
 #include "../src/machine.h"
 #include "../src/audio.h"
 
@@ -157,7 +158,7 @@ static void load_options(void)
     cpu_original = cfg_bool("cpu_original", 0); if (getenv("GODS_CPUORIG")) cpu_original = atoi(getenv("GODS_CPUORIG")); machine_cpu_original = cpu_original;          /* prueba: GODS_CPUORIG=0/1 */
     smooth_audio = cfg_bool("smooth_audio", 1); audio_lowpass = smooth_audio;
     opt_zoom = cfg_num("wide_zoom", 1.0); if (opt_zoom < 1.0) opt_zoom = 1.0; if (opt_zoom > 3.0) opt_zoom = 3.0; if (getenv("GODS_ZOOMOPT")) opt_zoom = atof(getenv("GODS_ZOOMOPT"));
-    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 1); scene_snake_smooth = cfg_bool("snake_smooth", 1); fd_set((int)cfg_num("frame_delay", 0)); host_gems_any = cfg_bool("gems_any_time", 1); worldx_menu = getenv("GODS_WXMENU") ? atoi(getenv("GODS_WXMENU")) : cfg_bool("world_x", 0); widegl_shadow_on = getenv("GODS_SHADOWS") ? atoi(getenv("GODS_SHADOWS")) : cfg_bool("sprite_shadows", 1); widegl_shadow_x = (int)cfg_num("shadow_x", 4); widegl_shadow_y = (int)cfg_num("shadow_y", 4); widegl_shadow_alpha = (float)cfg_num("shadow_alpha", 0.6); widegl_tsha_on = getenv("GODS_TEXTSHADOWS") ? atoi(getenv("GODS_TEXTSHADOWS")) : cfg_bool("text_shadows", 1); widegl_tsha_x = (int)cfg_num("text_shadow_x", 2); widegl_tsha_y = (int)cfg_num("text_shadow_y", 2); widegl_hsha_x = (int)cfg_num("story_shadow_x", 1); widegl_hsha_y = (int)cfg_num("story_shadow_y", 1); host_smooth_turn = cfg_bool("smooth_turn", 1); scene_fire_smooth = getenv("GODS_FIRESMOOTH") ? atoi(getenv("GODS_FIRESMOOTH")) : cfg_bool("dragon_fire_smooth", 1); opt_hero_grad = cfg_bool("hero_gradient", 0); if (getenv("GODS_HEROGRAD")) opt_hero_grad = atoi(getenv("GODS_HEROGRAD")); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = atoi(getenv("GODS_SMOOTHTURN")); host_shots_orig = cfg_bool("shots_original", 0); scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
+    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 1); scene_snake_smooth = cfg_bool("snake_smooth", 1); show_startup = cfg_bool("startup_screen", 1); fd_set((int)cfg_num("frame_delay", 0)); host_gems_any = cfg_bool("gems_any_time", 1); worldx_menu = getenv("GODS_WXMENU") ? atoi(getenv("GODS_WXMENU")) : cfg_bool("world_x", 0); widegl_shadow_on = getenv("GODS_SHADOWS") ? atoi(getenv("GODS_SHADOWS")) : cfg_bool("sprite_shadows", 1); widegl_shadow_x = (int)cfg_num("shadow_x", 4); widegl_shadow_y = (int)cfg_num("shadow_y", 4); widegl_shadow_alpha = (float)cfg_num("shadow_alpha", 0.6); widegl_tsha_on = getenv("GODS_TEXTSHADOWS") ? atoi(getenv("GODS_TEXTSHADOWS")) : cfg_bool("text_shadows", 1); widegl_tsha_x = (int)cfg_num("text_shadow_x", 2); widegl_tsha_y = (int)cfg_num("text_shadow_y", 2); widegl_hsha_x = (int)cfg_num("story_shadow_x", 1); widegl_hsha_y = (int)cfg_num("story_shadow_y", 1); host_smooth_turn = cfg_bool("smooth_turn", 1); scene_fire_smooth = getenv("GODS_FIRESMOOTH") ? atoi(getenv("GODS_FIRESMOOTH")) : cfg_bool("dragon_fire_smooth", 1); opt_hero_grad = cfg_bool("hero_gradient", 0); if (getenv("GODS_HEROGRAD")) opt_hero_grad = atoi(getenv("GODS_HEROGRAD")); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = atoi(getenv("GODS_SMOOTHTURN")); host_shots_orig = cfg_bool("shots_original", 0); scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
     if (!sound_set) sound_set = (int)cfg_num("sound_set", 0);
     amiga_filter = (int)cfg_num("amiga_filter", 0);
     amsnd_poly = cfg_bool("amiga_16_channels", 1);
@@ -226,7 +227,7 @@ static void save_options(void)
     cfg_set_bool("low_latency_audio", low_latency_audio);
     cfg_set_bool("cpu_original", cpu_original);
     cfg_set_bool("smooth_audio", smooth_audio);
-    cfg_set_bool("wide_16_9", opt_wide); cfg_set_num("wide_zoom", opt_zoom); cfg_set_bool("smooth_vertical", scene_smooth_vert); cfg_set_bool("snake_smooth", scene_snake_smooth); cfg_set_num("frame_delay", opt_fdelay); cfg_set_bool("smooth_turn", host_smooth_turn); cfg_set_bool("dragon_fire_smooth", scene_fire_smooth); cfg_set_bool("gems_any_time", host_gems_any); cfg_set_bool("world_x", worldx_menu); cfg_set_bool("sprite_shadows", widegl_shadow_on); cfg_set_num("shadow_x", widegl_shadow_x); cfg_set_num("shadow_y", widegl_shadow_y); cfg_set_num("shadow_alpha", widegl_shadow_alpha); cfg_set_bool("text_shadows", widegl_tsha_on); cfg_set_num("text_shadow_x", widegl_tsha_x); cfg_set_num("text_shadow_y", widegl_tsha_y); cfg_set_num("story_shadow_x", widegl_hsha_x); cfg_set_num("story_shadow_y", widegl_hsha_y); cfg_set_bool("hero_gradient", opt_hero_grad); cfg_set_bool("shots_original", host_shots_orig); cfg_set_bool("fixed_delay", scene_fixed_delay); cfg_set_bool("smooth_video", smooth_video); cfg_set_num("smooth_scale", smooth_S);
+    cfg_set_bool("wide_16_9", opt_wide); cfg_set_num("wide_zoom", opt_zoom); cfg_set_bool("smooth_vertical", scene_smooth_vert); cfg_set_bool("snake_smooth", scene_snake_smooth); cfg_set_bool("startup_screen", show_startup); cfg_set_num("frame_delay", opt_fdelay); cfg_set_bool("smooth_turn", host_smooth_turn); cfg_set_bool("dragon_fire_smooth", scene_fire_smooth); cfg_set_bool("gems_any_time", host_gems_any); cfg_set_bool("world_x", worldx_menu); cfg_set_bool("sprite_shadows", widegl_shadow_on); cfg_set_num("shadow_x", widegl_shadow_x); cfg_set_num("shadow_y", widegl_shadow_y); cfg_set_num("shadow_alpha", widegl_shadow_alpha); cfg_set_bool("text_shadows", widegl_tsha_on); cfg_set_num("text_shadow_x", widegl_tsha_x); cfg_set_num("text_shadow_y", widegl_tsha_y); cfg_set_num("story_shadow_x", widegl_hsha_x); cfg_set_num("story_shadow_y", widegl_hsha_y); cfg_set_bool("hero_gradient", opt_hero_grad); cfg_set_bool("shots_original", host_shots_orig); cfg_set_bool("fixed_delay", scene_fixed_delay); cfg_set_bool("smooth_video", smooth_video); cfg_set_num("smooth_scale", smooth_S);
     cfg_set_num("sound_set", sound_set);
     cfg_set_num("amiga_filter", amiga_filter);
     cfg_set_bool("amiga_16_channels", amsnd_poly);
@@ -298,6 +299,8 @@ static int skm_get(void) { return skin_map; }
 static void skm_set(int i) { skin_map = i; }
 static int g_stn(void) { return host_smooth_turn; }
 static void s_stn(int v) { host_smooth_turn = v; }
+static int g_stu(void) { return show_startup; }
+static void s_stu(int v) { show_startup = v ? 1 : 0; }
 static int g_snk(void) { return scene_snake_smooth; }
 static void s_snk(int v) { scene_snake_smooth = v ? 1 : 0; }
 static int g_fire(void) { return scene_fire_smooth; }
@@ -988,6 +991,7 @@ static void fill_options(int have_gl)
     add_tab("tab.image", "tab.image.hint");
     add_sep("sep.screen", 0);
     add_bool("menu.fullscreen_f11", "menu.fullscreen_f11.hint", g_fs, s_fs);
+    add_bool("menu.startup_screen", "menu.startup_screen.hint", g_stu, s_stu);
     add_choice("menu.video_hz", "menu.video_hz.hint", hz_nch, hz_txt, hz_get, hz_set);
     menu_last_valhint(menu_cur, hz_hint);
     if (have_gl) {
@@ -2094,6 +2098,7 @@ static void script_input(const char *joyscript, const char *keyscript, long f, i
     }
 }
 
+static const char *base_name(const char *p) { const char *a = strrchr(p, '/'), *b = strrchr(p, 92); if (b > a) a = b; return a ? a + 1 : p; }          /* 92 = barra invertida */
 int gods_window_run(const char *go1, const char *go2, const char *joyscript, const char *keyscript)
 {
     (void)go1; (void)go2;
@@ -2118,9 +2123,26 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
     int test_run = getenv("GODS_TEST") != NULL;
     if (!getenv("GODS_WINDOWED") && cfg_bool("fullscreen", !test_run)) { fullscreen = 1; video_set_fullscreen(1); }
     video_title("Gods");
+    if (!go1) {          /* faltan los discos: pantalla propia (sin cuadro del sistema), como en Dogs of War */
+        const char *dd = getenv("GODS_DATA_DIR"); char dir[900];
+        if (dd && dd[0]) snprintf(dir, sizeof dir, "%s", dd); else snprintf(dir, sizeof dir, "%s/data", app_dir_path);
+        startup_missing_data(dir);
+        return 1;
+    }
+    startup_begin();
+    {   /* la lista de lo encontrado: los discos del Atari, el de Amiga (si esta) */
+        extern int amiga_available(void); extern const char *amiga_status(void);
+        const char *b1 = base_name(go1), *b2 = base_name(go2);
+        startup_line(SL_DISK1, tr("startup.l.disk1"), b1, 0);
+        startup_line(SL_DISK2, tr("startup.l.disk2"), b2, 0);
+        startup_line(SL_AMIGA, tr("startup.l.amiga"), "", 1);
+        startup_line(SL_SKIN, tr("startup.l.skins"), "", 1);
+        if (!startup_progress(0.05, tr("startup.d.audio"))) return 0;
+    }
     if (sound_on) audio_out = audio_open(AUDIO_FS, AUD_MS_NORMAL);
     if (!audio_out) sound_on = 0;
     apply_audio_mode();
+    if (!startup_progress(0.12, tr("startup.d.video"))) return 0;
     menu_build(!video_is_software());
     menu_cur = menu_options;
 #ifdef _WIN32
@@ -2141,22 +2163,34 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
 
     {   /* precarga: todo lo que se haria de forma perezosa durante el juego (compilar/crear recursos de la GPU del area ampliada, abrir el sonido de Amiga y la musica de la intro) se hace antes del primer fotograma, para que no cuesten fotogramas */
         double tw0 = now_s();
+        if (!startup_progress(0.2, tr("startup.d.graphics"))) return 0;
         if (opt_wide && smooth_video && !video_is_software() && !getenv("GODS_NOWIDE") && widegl_init()) {
             int S = smooth_S, vw = (int)lrint(427.0 * opt_zoom), vh = (int)lrint(200.0 * opt_zoom) - 8, ow, oh;
             uint32_t *blk = (uint32_t *)calloc((size_t)320 * S * 200 * S, 4);
             if (blk) { widegl_render_raw(blk, S, vw, vh, &ow, &oh); free(blk); }
         }
         if (smooth_video) { memset(scaled_buf, 0, sizeof scaled_buf); upload_argb(scaled_buf, smooth_S); }          /* imagen suave a 1x (titulo, tienda): la textura y el bufer ya reservados y tocados */
-        if (!getenv("GODS_NOPRELOAD")) { extern int amiga_available(void); extern const uint8_t *bg_owner_mask(int, int); amiga_available(); amsnd_init(); skin_scan(); bg_owner_mask(1, 0); }          /* sonido de Amiga, lista de pieles y mascara de duenos de tiles: ficheros y desempaquetados que si no se harian al primer nivel */
+        if (!getenv("GODS_NOPRELOAD")) { extern int amiga_available(void); extern const uint8_t *bg_owner_mask(int, int); 
+            if (!startup_progress(0.4, tr("startup.d.amiga"))) return 0;
+            int am = amiga_available(); amsnd_init();
+            startup_line(SL_AMIGA, tr("startup.l.amiga"), am ? tr("startup.found") : tr("startup.none"), 0);
+            if (!startup_progress(0.6, tr("startup.d.skins"))) return 0;
+            skin_scan();
+            { char nm[200]; trf(nm, sizeof nm, "startup.skins_n", skin_count() + 1); startup_line(SL_SKIN, tr("startup.l.skins"), nm, 0); }
+            bg_owner_mask(1, 0); }          /* sonido de Amiga, lista de pieles y mascara de duenos de tiles: ficheros y desempaquetados que si no se harian al primer nivel */
         if (!getenv("GODS_NOPRELOAD")) {          /* menu predibujado (como en Dogs of War): sobre la pantalla 4:3 y, con el area ampliada, sobre el nivel */
             int rw, rh, ww, wh;
             video_rect_for(320, 192, &rw, &rh);
+            if (!startup_progress(0.8, tr("startup.d.menu"))) return 0;
             menu_warmup(menu_options, rw, rh);
             if (opt_wide && smooth_video && !video_is_software()) {
                 video_rect_for((int)lrint(427.0 * opt_zoom), (int)lrint(200.0 * opt_zoom) - 8, &ww, &wh);
                 if (ww != rw || wh != rh) menu_warmup(menu_options, ww, wh);
             }
         }
+        startup_progress(0.95, tr("startup.d.game"));
+        if (!startup_finish()) return 0;          /* dos segundos, o un boton de disparo */
+        startup_end();
         if (getenv("GODS_HITCH")) fprintf(stderr, "PRECARGA: %.1f ms%c", (now_s() - tw0) * 1000, 10);
     }
     double t_prev = now_s(), acc = 0, t0 = t_prev, last_title = t_prev;
