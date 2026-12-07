@@ -2,6 +2,8 @@
 
 Port nativo para Windows y Linux de *Gods* (Atari ST) hecho como recompilacion estatica del codigo 68000 a C, con area de juego ampliada (16:9 + zoom 1-3x) compuesta en la GPU.
 
+Documentacion completa (estructura, fallos del original corregidos y mejoras): [`docs/DOCUMENTACION.md`](docs/DOCUMENTACION.md).
+
 - `src/`, `host/`: nucleo del port y anfitrion (ventana, audio, presentacion, GPU, menu).
 - `gen/`: C generado a partir del codigo 68000 del juego.
 - `data/`, `shaders/`: idiomas, mapa de la zona ampliada y filtros de pantalla.
