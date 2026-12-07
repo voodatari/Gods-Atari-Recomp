@@ -596,14 +596,14 @@
   <string id="startup.go">Fire or Enter: start now  -  starting in %d s</string>
   <string id="startup.missing.title">Game disks not found</string>
   <string id="startup.missing.1">Gods needs your own copy of the Atari ST game. The program does not include any game files.</string>
-  <string id="startup.missing.2">Put BOTH disk files in this folder:</string>
+  <string id="startup.missing.2">Put BOTH disk files in this folder (originals):</string>
   <string id="startup.missing.3">GO1  (disk 1)</string>
   <string id="startup.missing.4">GO2  (disk 2)</string>
   <string id="startup.missing.5">Then start the program again. Esc: quit.</string>
-  <string id="startup.missing.6">Optional: the disk images of the Amiga version (Disk.1 and Disk.2, in a folder called Amiga next to the program) add its sound and music.</string>
+  <string id="startup.missing.6">Optional: the disk images of the Amiga version (Disk.1 and Disk.2, inside an Amiga folder in originals) add its sound and music.</string>
   <string id="menu.startup_screen">Startup screen</string>
   <string id="menu.startup_screen.hint">While the game loads, shows which files were found and are going to be used, with a progress bar. It goes on by itself after two seconds, or with a fire button. Off: the game starts at once.</string>
-  <string id="msg.no_disks">The original game disks (GO1 and GO2) were not found. Copy them to the data folder next to gods.exe (data/GO1 and data/GO2).</string>
+  <string id="msg.no_disks">The original game disks (GO1 and GO2) were not found. Copy them to the originals folder next to gods.exe (originals/GO1 and originals/GO2).</string>
   <string id="msg.no_disks_at">The original game disks (GO1 and GO2) were not found. Copy them to %s%s</string>
   <string id="menu.low_latency_audio">Low-latency sound (Windows)</string>
   <string id="menu.low_latency_audio.hint">Plays through WASAPI, which keeps much less sound waiting than the normal Windows output, so sounds are heard about 50 ms sooner. Turn it off if you hear clicks or gaps.</string>

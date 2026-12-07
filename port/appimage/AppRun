@@ -1,6 +1,6 @@
 #!/bin/sh
 # La AppImage es de solo lectura: opciones, partidas, registros y graficos extraidos van a la carpeta del usuario; los discos
-# del juego (GO1, GO2 y, para la version de Amiga, Amiga/Disk.1 y Amiga/Disk.2) se leen de la carpeta de datos del usuario.
+# del juego (originals/GO1, originals/GO2 y, para la version de Amiga, originals/Amiga/Disk.1 y Disk.2) se leen de la carpeta "originals" dentro de la de datos del usuario.
 set -eu
 
 APPDIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
@@ -9,8 +9,7 @@ data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
 
 export GODS_USER_DIR="${GODS_USER_DIR:-$config_home/gods}"
 export GODS_DATA_DIR="${GODS_DATA_DIR:-$data_home/gods}"
-export GODS_AMIGA="${GODS_AMIGA:-$GODS_DATA_DIR/Amiga}"
-mkdir -p "$GODS_USER_DIR/saves" "$GODS_DATA_DIR/Amiga"
+mkdir -p "$GODS_USER_DIR/saves" "$GODS_DATA_DIR/originals/Amiga"
 
 export LD_LIBRARY_PATH="$APPDIR/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 exec "$APPDIR/gods" "$@"

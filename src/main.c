@@ -247,24 +247,10 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--saveat") && i + 2 < argc) { saveat = (int)strtol(argv[++i], NULL, 16); savepath = argv[++i]; }
     }
 #ifdef NATIVE
-    if (!boot1 && !snap_given) {                          /* sin argumentos: buscar los discos del juego (junto al exe, en data/ o en la carpeta actual) */
-        static const char *rel[][2] = { { "data/GO1", "data/GO2" }, { "data/FILES/GO1", "data/FILES/GO2" }, { "GO1", "GO2" }, { "FILES/GO1", "FILES/GO2" },
-                                        { "GODS/FILES/GO1", "GODS/FILES/GO2" }, { "../GODS/FILES/GO1", "../GODS/FILES/GO2" }, { "../../GODS/FILES/GO1", "../../GODS/FILES/GO2" } };
+    if (!boot1 && !snap_given) {                          /* sin argumentos: los discos del juego se leen SIEMPRE de la carpeta "originals" (junto al exe, o dentro de GODS_DATA_DIR en el AppImage): originals/GO1, GO2 y Amiga/Disk.1, Disk.2 */
         static char found[2][700];
-        for (int base = 0; base < 2 && !boot1; base++)
-            for (int k = 0; k < 7 && !boot1; k++) {
-                char p1[700], p2[700];
-                snprintf(p1, sizeof p1, "%s%s%s", base == 0 ? app_dir() : "", base == 0 ? "/" : "", rel[k][0]);
-                snprintf(p2, sizeof p2, "%s%s%s", base == 0 ? app_dir() : "", base == 0 ? "/" : "", rel[k][1]);
-                FILE *t = fopen(p1, "rb");
-                if (t) { fclose(t); snprintf(found[0], 700, "%s", p1); snprintf(found[1], 700, "%s", p2); boot1 = found[0]; boot2 = found[1]; }
-            }
-        { const char *dd = getenv("GODS_DATA_DIR");          /* la carpeta de datos del usuario (AppImage): manda sobre las demas; los nombres, en mayusculas o minusculas */
-          static const char *dr[][2] = { { "GO1", "GO2" }, { "go1", "go2" } };
-          for (int k = 0; dd && dd[0] && k < 2; k++) {
-              char p1[700], p2[700]; snprintf(p1, sizeof p1, "%s/%s", dd, dr[k][0]); snprintf(p2, sizeof p2, "%s/%s", dd, dr[k][1]);
-              if (file_exists(p1)) { snprintf(found[0], 700, "%s", p1); snprintf(found[1], 700, "%s", p2); boot1 = found[0]; boot2 = found[1]; break; }
-          } }
+        { char p1[700], p2[700]; snprintf(p1, sizeof p1, "%s/GO1", originals_dir()); snprintf(p2, sizeof p2, "%s/GO2", originals_dir());
+          if (file_exists(p1) && file_exists(p2)) { snprintf(found[0], 700, "%s", p1); snprintf(found[1], 700, "%s", p2); boot1 = found[0]; boot2 = found[1]; } }
         if (!boot1 && !headless) return gods_window_run(NULL, NULL, NULL, NULL);          /* faltan los discos: pantalla propia en la ventana (host/startup.c) */
     }
 #endif

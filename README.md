@@ -27,11 +27,11 @@ Hace falta gcc/g++, pkg-config, SDL2 y OpenGL (Debian/Ubuntu: `sudo apt install 
 En GitHub se compila a mano con Actions (`gh workflow run linux.yml`); la AppImage queda como artefacto.
 
 La AppImage lleva SDL2; hacen falta OpenGL 3.3 (perfil de compatibilidad) y su controlador. Opciones, partidas y
-registros se guardan en `~/.config/gods/`; los discos del juego se ponen en `~/.local/share/gods/` (`GO1`, `GO2` y,
-opcional, `Amiga/Disk.1` y `Amiga/Disk.2`). Variables: `GODS_USER_DIR`, `GODS_DATA_DIR`, `GODS_AMIGA`, `SDL_AUDIODRIVER`.
+registros se guardan en `~/.config/gods/`; los discos del juego se ponen en `~/.local/share/gods/originals/` (`GO1`, `GO2` y,
+opcional, `Amiga/Disk.1` y `Amiga/Disk.2`). Variables: `GODS_USER_DIR`, `GODS_DATA_DIR`, `SDL_AUDIODRIVER`.
 
 ## Ficheros del juego
-Los discos originales no estan en el repositorio. Copialos en `build/data/`:
+Los discos originales no estan en el repositorio. Copialos en la carpeta `originals` junto al ejecutable (`build/originals/`); el programa solo los lee de ahi:
 
 - Atari ST (obligatorio): `GO1` y `GO2`.
 - Amiga (opcional, para su sonido y graficos): `Amiga/Disk.1` y `Amiga/Disk.2`.

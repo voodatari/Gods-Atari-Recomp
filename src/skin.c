@@ -198,7 +198,7 @@ int skin_extract_amiga(void)
     if (!sheets) return 0;
     char path[900]; snprintf(path, sizeof path, "%s/skin.txt", dir);
     FILE *f = fopen(path, "wb");
-    if (f) { fputs("name=Amiga\r\nversion=3\r\nsource=Amiga disk image (data/Amiga/Disk.2)\r\n", f); fclose(f); }
+    if (f) { fputs("name=Amiga\r\nversion=3\r\nsource=Amiga disk image (originals/Amiga/Disk.2)\r\n", f); fclose(f); }
     return 1;
 }
 

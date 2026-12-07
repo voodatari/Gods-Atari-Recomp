@@ -2148,9 +2148,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
     if (!getenv("GODS_WINDOWED") && cfg_bool("fullscreen", !test_run)) { fullscreen = 1; video_set_fullscreen(1); }
     video_title("Gods");
     if (!go1) {          /* faltan los discos: pantalla propia (sin cuadro del sistema), como en Dogs of War */
-        const char *dd = getenv("GODS_DATA_DIR"); char dir[900];
-        if (dd && dd[0]) snprintf(dir, sizeof dir, "%s", dd); else snprintf(dir, sizeof dir, "%s/data", app_dir_path);
-        startup_missing_data(dir);
+        { char dir[900]; snprintf(dir, sizeof dir, "%s", originals_dir()); startup_missing_data(dir); }
         return 1;
     }
     startup_begin();

@@ -596,14 +596,14 @@
   <string id="startup.go">Disparo o Intro: empezar ya  -  empieza en %d s</string>
   <string id="startup.missing.title">No se encuentran los discos del juego</string>
   <string id="startup.missing.1">Gods necesita tu propia copia del juego de Atari ST. El programa no incluye ningún fichero del juego.</string>
-  <string id="startup.missing.2">Pon LOS DOS ficheros de disco en esta carpeta:</string>
+  <string id="startup.missing.2">Pon LOS DOS ficheros de disco en esta carpeta (originals):</string>
   <string id="startup.missing.3">GO1  (disco 1)</string>
   <string id="startup.missing.4">GO2  (disco 2)</string>
   <string id="startup.missing.5">Después vuelve a iniciar el programa. Esc: salir.</string>
-  <string id="startup.missing.6">Opcional: las imágenes de disco de la versión Amiga (Disk.1 y Disk.2, en una carpeta Amiga junto al programa) añaden su sonido y su música.</string>
+  <string id="startup.missing.6">Opcional: las imágenes de disco de la versión Amiga (Disk.1 y Disk.2, dentro de una carpeta Amiga en originals) añaden su sonido y su música.</string>
   <string id="menu.startup_screen">Pantalla de inicio</string>
   <string id="menu.startup_screen.hint">Mientras carga el juego, muestra qué ficheros se han encontrado y se van a usar, con una barra de progreso. Pasa sola a los dos segundos, o con un botón de disparo. Desactivada: el juego empieza enseguida.</string>
-  <string id="msg.no_disks">No se encontraron los discos originales del juego (GO1 y GO2). Cópialos en la carpeta data junto a gods.exe (data/GO1 y data/GO2).</string>
+  <string id="msg.no_disks">No se encontraron los discos originales del juego (GO1 y GO2). Cópialos en la carpeta originals junto a gods.exe (originals/GO1 y originals/GO2).</string>
   <string id="msg.no_disks_at">No se encontraron los discos originales del juego (GO1 y GO2). Cópialos en %s%s</string>
   <string id="menu.low_latency_audio">Sonido de baja latencia (Windows)</string>
   <string id="menu.low_latency_audio.hint">Reproduce con WASAPI, que mantiene mucho menos sonido en espera que la salida normal de Windows, así los sonidos se oyen unos 50 ms antes. Desactívalo si oyes chasquidos o cortes.</string>

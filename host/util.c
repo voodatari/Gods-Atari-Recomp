@@ -161,6 +161,20 @@ const char *app_dir(void) {
     return dir;
 }
 
+/* The folder with the original game disks: "originals" next to the executable (inside GODS_DATA_DIR in the AppImage, which is read only).
+ * Atari ST: originals/GO1 and GO2. Amiga (optional): originals/Amiga/Disk.1 and Disk.2. The program reads the disks only from here. */
+const char *originals_dir(void) {
+    static char dir[900];
+    if (!dir[0]) {
+        const char *dd = getenv("GODS_DATA_DIR");
+        snprintf(dir, sizeof dir, "%s/originals", dd && dd[0] ? dd : app_dir());
+        for (char *c = dir; *c; c++)
+            if (*c == 0x5C)
+                *c = '/';
+    }
+    return dir;
+}
+
 /* The folder where the program writes (options, saves, logs, extracted graphics, the user's music): the folder of the
  * executable, unless GODS_USER_DIR says otherwise (the AppImage is read only and sets it to the user's config folder). */
 const char *user_dir(void) {
