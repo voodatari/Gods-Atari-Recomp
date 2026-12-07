@@ -1687,6 +1687,7 @@ void host_end_palette(void)
     uint32_t p = a0 & 0xFFFFFF;
     for (int i = 0; i < 16; i++) wr16(0x10BA + (uint32_t)i * 2u, rd16(p + (uint32_t)i * 2u));
     wr16(0x10B8, 0xFFFF);
+    { extern void amiga_end_music(void); amiga_end_music(); }          /* musica del cuadro final: el modulo de la intro desde su segundo 15 */
 }
 
 /* Puertas heredadas (ver gen/wide_patch.py): vacia la lista de puertas ($1A7AE: 10 entradas de 8 bytes, x, y, tipo, datos) como hace $1A5EA al cargar un nivel. */

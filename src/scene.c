@@ -981,13 +981,9 @@ static void snake_path(const Scene *a, const Scene *b, double f, const Scene *ma
         idx[n] = i; px[n] = x + c; py[n] = y + c; n++;
     }
     if (head < 0 || n < 3) return;
-    int ord[64], used[64] = { 0 }, m = 0; ord[m++] = head; used[head] = 1;           /* cadena: cabeza, cuello y cada segmento el mas cercano al anterior */
-    while (m < n) {
-        int last = ord[m - 1], best = -1; double bd = 1e9;
-        for (int k = 0; k < n; k++) if (!used[k]) { double d = hypot(px[k] - px[last], py[k] - py[last]); if (d < bd) { bd = d; best = k; } }
-        if (best < 0 || bd > 40) break;
-        ord[m++] = best; used[best] = 1;
-    }
+    int ord[64], m = 0; ord[m++] = head;          /* cadena: cabeza y los segmentos en el orden en que los dibuja el juego (cuello, cabeza, resto del cuerpo). Antes era "el mas cercano al anterior", que
+                                                     * con el cuerpo doblado junto a la cabeza podia coger otro segmento por cuello y la cabeza saltaba de angulo */
+    for (int k = 0; k < n; k++) { if (k == head) continue; if (hypot(px[k] - px[ord[m - 1]], py[k] - py[ord[m - 1]]) > 40) break; ord[m++] = k; }
     if (m < 3) return;
     double nx = px[ord[1]], ny = py[ord[1]], tx = nx, ty = ny, left = 10.0;           /* punto de la cadena 10 px por detras del cuello */
     for (int k = 2; k < m && left > 0; k++) {
@@ -995,7 +991,15 @@ static void snake_path(const Scene *a, const Scene *b, double f, const Scene *ma
         if (d >= left) { tx += sx * left / d; ty += sy * left / d; left = 0; } else { tx += sx; ty += sy; left -= d; }
     }
     double ddx = nx - tx, ddy = ny - ty; if (ddx * ddx + ddy * ddy < 4) return;
-    snk_th = atan2(ddy, ddx) * 180.0 / 3.14159265358979; if (snk_th < 0) snk_th += 360;
+    double th = atan2(ddy, ddx) * 180.0 / 3.14159265358979;
+    {   /* el angulo de la cabeza sigue al de la trayectoria con un limite de giro por imagen (y un poco de inercia): en un quiebro de la trayectoria la cabeza giraba de golpe y temblaba */
+        static double prev_th; static uint64_t prev_fc; static const Scene *prev_a; static double prev_f; static int prev_ok;
+        int same = prev_ok && prev_a == a && prev_f == f;
+        if (same) th = prev_th;
+        else if (prev_ok && frame_count - prev_fc <= 3) { double d = fmod(th - prev_th + 540.0, 360.0) - 180.0; d *= 0.6; if (d > 9) d = 9; if (d < -9) d = -9; th = prev_th + d; }
+        prev_th = th; prev_fc = frame_count; prev_a = a; prev_f = f; prev_ok = 1;
+    }
+    snk_th = fmod(th + 720.0, 360.0);
     double cs = cos(snk_th * 3.14159265358979 / 180.0), sn = sin(snk_th * 3.14159265358979 / 180.0);
     snk_hx = nx + cs * 19.0 - sn * 5.0 - 15.5; snk_hy = ny + sn * 19.0 + cs * 5.0 - 15.5;
     snk_head = idx[head]; snk_on = 1;

@@ -198,17 +198,27 @@ int amiga_music_mix(float *out, int n)
 /* ---- ganchos del juego: la intro del Atari llama a su piloto de sonido (Timer A) mientras toca su version de la melodia ---- */
 /* La musica de los dos sonidos va a la par: la del Atari corre siempre (el juego es el mismo); la del modulo se pone en el segundo que lleva la intro, asi que
  * al alternar de uno a otro (o al abrir el menu) sigue por el mismo punto */
-static int g_intro_started, g_intro_t0set; static uint64_t g_intro_t0, g_left_f;
+static int g_intro_started, g_intro_t0set, g_end_started; static uint64_t g_intro_t0, g_left_f;
 void amiga_intro_tick(void)
 {
     if (!g_intro_t0set) { g_intro_t0 = frame_count; g_intro_t0set = 1; }
-    if (sound_set != 1) { if (g_intro_started) { amiga_music_stop(); g_intro_started = 0; } return; }
+    if (sound_set != 1) { if (g_intro_started || g_end_started) { amiga_music_stop(); g_intro_started = 0; g_end_started = 0; } return; }          /* (tambien la musica del cuadro final al volver al titulo) */
     if (g_intro_started) return;
-    g_intro_started = 1;
+    g_intro_started = 1; g_end_started = 0;
     amiga_music_start();
     if (g_mpt && frame_count > g_intro_t0) openmpt_module_set_position_seconds(g_mpt, (double)(frame_count - g_intro_t0) / (machine_hz60() ? 60.0 : 50.0));
 }
-int amiga_intro_mutes_ym(void) { return sound_set == 1 && (g_intro_started || (g_left_f && frame_count < g_left_f + 60)); }          /* toda la intro con la musica de Amiga y 1 s despues: la version del Atari no se oye (sus ultimas notas llevan continua y al pararse daban un chasquido, y al arrancar el juego el chip da un escalon) */
+int amiga_intro_mutes_ym(void) { return (g_end_started && g_playing) || (sound_set == 1 && (g_intro_started || (g_left_f && frame_count < g_left_f + 60))); }          /* toda la intro con la musica de Amiga y 1 s despues: la version del Atari no se oye (sus ultimas notas llevan continua y al pararse daban un chasquido, y al arrancar el juego el chip da un escalon) */
+/* Cuadro final del juego (tras derrotar al jefe final; se llama al ponerse su paleta, host_end_palette): suena el modulo de la intro desde la posicion 4 de su lista,
+ * el patron que entra al final del segundo 15 de la intro (15,36 s). Mientras suena, el chip del Atari no se oye. */
+void amiga_end_music(void)
+{
+    if (g_end_started && g_playing) return;
+    if (!amiga_available()) return;
+    amiga_music_start_at(4);
+    g_end_started = g_playing;
+    if (getenv("GODS_MODLOG")) fprintf(stderr, "[f%llu] musica: cuadro final, posicion %d fila %d (%d)%c", (unsigned long long)frame_count, g_mpt ? openmpt_module_get_current_order(g_mpt) : -1, g_mpt ? openmpt_module_get_current_row(g_mpt) : -1, g_playing, 10);
+}
 void amiga_leave_intro(void)
 {
     if (g_intro_started) g_left_f = frame_count;

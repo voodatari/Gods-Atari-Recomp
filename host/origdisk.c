@@ -331,7 +331,7 @@ static int amiga_entry(const char *name, const uint8_t *d, size_t n, void *ctx)
     if (!disk || fd->img[disk] || n == 819200) return fd->img[1] && fd->img[2];          /* (819200 bytes: imagen del Atari, mismo directorio) */
     uint32_t c = crc32_buf(d, n);
     for (int i = 0; i < 3; i++) if (c == AMIGA_BAD[i]) return fd->img[1] && fd->img[2];
-    int known = crc_disk(&AMIGA_CRC[0][0], 15, c);          /* CRC32 conocido: vale sin mas; si no (otro nombre u otra variante), se miran los datos que usa el port */
+    int known = crc_disk(&AMIGA_CRC[0][0], 15, c);          /* CRC32 conocido (tambien Disk.1 / Disk.2 dentro de un .lha de WHDLoad): vale sin mas; si no (otro nombre u otra variante), se miran los datos que usa el port */
     if (known == disk || amiga_usable(d, n, disk)) take(fd, disk, d, n, base_name(name));
     return fd->img[1] && fd->img[2];
 }
@@ -345,7 +345,7 @@ static void scan_dir(const char *dir, EntryFn fn, Found *fd)
     qsort(l.names, (size_t)l.n, sizeof l.names[0], cmp_name);
     for (int i = 0; i < l.n && !(fd->img[1] && fd->img[2]); i++) {
         const char *nm = l.names[i];
-        if (!ends_with(nm, ".zip") && !ends_with(nm, ".stx") && !ends_with(nm, ".st") && !ends_with(nm, ".adf") && !ends_with(nm, ".lha") && !ends_with(nm, ".lzh") && strcmp(nm, "Disk.1") && strcmp(nm, "Disk.2")) continue;
+        if (!ends_with(nm, ".zip") && !ends_with(nm, ".stx") && !ends_with(nm, ".st") && !ends_with(nm, ".adf") && !ends_with(nm, ".lha") && !ends_with(nm, ".lzh") && !((ends_with(nm, "disk.1") || ends_with(nm, "disk.2")) && strlen(base_name(nm)) == 6)) continue;
         char p[1200]; snprintf(p, sizeof p, "%s/%s", dir, nm);
         size_t n; uint8_t *d = od_read_file(p, &n); if (!d) continue;
         fd->src = nm; fn(nm, d, n, fd); free(d);

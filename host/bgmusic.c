@@ -233,9 +233,20 @@ extern uint64_t frame_count;
 /* La pantalla de puntuacion va a tocar su jingle (el juego espera antes a que acabe el sonido, $13540): la musica se apaga del todo en 0,4 s y el juego espera a que acabe */
 void bgm_quick_out(void) { if (cur >= 0 && gain > 0) quick = 1; if (getenv("GODS_BGMLOG")) fprintf(stderr, "[f%llu] musica de fondo: fundido rapido pedido (sonando %d, %.2f)%c", (unsigned long long)frame_count, cur, gain, 10); }
 int bgm_fading_out(void) { return quick && cur >= 0 && gain > 0 && frame_count < mix_frame + 3; }
-/* Pista que corresponde ahora (-1 = ninguna) */
+/* Calavera del mundo 4 (jefe final) derrotada: el juego pone el bit 5 de $52E al matarla ($BED4, donde da las vidas de premio; lo borra al empezar la pelea, $B68E).
+ * Desde ahi la musica se apaga con un fundido y ya no vuelve la del nivel (antes, al irse el guardian, volvia a sonar la del mundo). Solo si en esta partida se ha visto
+ * al guardian ($3B8): el bit se queda puesto tras ganar y no debe callar el mundo 4 de la partida siguiente antes del jefe. */
+static int final_seen;
+static int final_done(void)
+{
+    if (rw(0x352) != 4) return 0;
+    if (rw(0x3B8)) final_seen = 1;
+    return final_seen && (ram[0x52E] & 0x20);
+}
+/* Pista que corresponde ahora (-1 = ninguna; -2 = ninguna y sin la espera de las paradas cortas) */
 static int wanted(void)
 {
+    if (final_done()) return -2;
     int stopped = cur < 0 || off_samples >= FS * 3 / 2;          /* callada o ya apagandose: no vuelve hasta que se juega de verdad (host_level_steady) */
     if (!bgm_on || !host_in_engine() || host_at_title() || !(stopped ? host_level_steady() : host_level_running()) || rw(0x3AE)) return -1;          /* (recien entrado en el titulo, el bucle del nivel aun cuenta como en marcha) */
     int w = rw(0x352); if (w < 1 || w > 4) return -1;
@@ -256,10 +267,11 @@ int bgm_mix(float *out, int n)
         request(w - 1); request(w + 3); world_loaded = w - 1;
     }
     mix_frame = frame_count;
-    { static unsigned seen; if (host_title_seq() != seen) { seen = host_title_seq(); cur = -1; gain = 0; off_samples = 0; quick = 0; for (int t = 0; t < NT; t++) tr[t].pos = 0; } }          /* se ha entrado en el titulo: sin el margen de las paradas cortas (al salir al menu principal la musica volvia a sonar) y la siguiente partida la oye desde el principio */
-    int want = wanted();
+    { static unsigned seen; if (host_title_seq() != seen) { seen = host_title_seq(); cur = -1; gain = 0; off_samples = 0; quick = 0; final_seen = 0; for (int t = 0; t < NT; t++) tr[t].pos = 0; } }          /* se ha entrado en el titulo: sin el margen de las paradas cortas (al salir al menu principal la musica volvia a sonar) y la siguiente partida la oye desde el principio */
+    int want = wanted(), now_off = want == -2; if (now_off) want = -1;
+    { static int logged; if (now_off && !logged && getenv("GODS_BGMLOG")) fprintf(stderr, "[f%llu] musica de fondo: jefe final derrotado, fundido y fin%c", (unsigned long long)frame_count, 10); logged = now_off; }
     if (quick) { if (want >= 0 && cur < 0) quick = 0; else want = -1; }          /* hasta que vuelva a sonar otra pista */
-    if (want < 0 && cur >= 0) { off_samples += n; if (off_samples < FS * 3 / 2 && bgm_on && !quick) want = cur; }   /* una parada corta del bucle (mensajes, muerte): sigue */
+    if (want < 0 && cur >= 0) { off_samples += n; if (off_samples < FS * 3 / 2 && bgm_on && !quick && !now_off) want = cur; }   /* una parada corta del bucle (mensajes, muerte): sigue */
     else off_samples = 0;
     if (cur < 0 && !bgm_on) return 0;
     if (want != cur) {                                           /* cambio: la que suena se apaga (1,5 s) y despues entra la nueva */
