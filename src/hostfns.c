@@ -427,9 +427,20 @@ static void host_wide_raster(int dy)
  * Modo 1: el bucle lleva parado un rato y se sigue viendo el nivel (pantalla de puntuacion, combate con el guardian): el anfitrion hace un zoom suave hasta 1x (host_wide_zoomed = 1 al llegar: ahi la logica vuelve a la original)
  * y, si el bucle se reanuda, otro hacia atras. Un tramo sin bucle es "de juego" si el nivel se ve sin interrupcion desde el ultimo paso; el fundido de entrada de un nivel nuevo no lo es (otro umbral). */
 static unsigned run_ticks; static uint64_t load_frame;                                           /* pasos del bucle de nivel seguidos; al cargar una partida se da por jugando (no hay fundido de entrada que confundir con la puntuacion) */
+/* Rotulo del cuadro final ("ENJOY YOUR LIFE..."): la imagen no trae la barra del rotulo (en el juego, plano 2 en las lineas 192-199) y el texto (plano 1) salia con el indice 2 de
+ * la imagen, un verde azulado casi negro, sobre negro. El raster sigue poniendo ahi los colores 4 (barra) y 6 (texto con brillo): mientras se ve el cuadro, machine.c pinta en esas
+ * lineas el 0 con el color 4 y el 2 con el 6 y el rotulo sale como en el juego (sin tocar la RAM: el juego copia esas lineas de un sitio a otro y la barra volvia a salir con el
+ * resto del texto en la pantalla de carga). GODS_ENDTKOLD=1: como antes */
+static void host_end_ticker(void)
+{
+    static int old = -1; if (old < 0) old = getenv("GODS_ENDTKOLD") != NULL;
+    extern int machine_end_ticker; machine_end_ticker = !old && rd16(0x352) == 4 && rd16(0xBE94) == 0x4E71;          /* jefe final muerto (ver bgmusic.c) */
+}
 static void host_wide_gate(void)
 {
     static uint64_t llstart, seen_tick; static int prev_ll;
+    { extern void amiga_end_check(void); amiga_end_check(); }          /* musica del cuadro final: se funde al salir de el */
+    host_end_ticker();
     if (last_loop_frame != seen_tick) { seen_tick = last_loop_frame; run_ticks++; }                  /* pasos del bucle de nivel seguidos sin salir del nivel */
     if (!host_wide_req) { host_wide = 0; host_wide_mode = 0; host_wide_zoomed = 0; return; }
     int mode;
@@ -442,6 +453,7 @@ static void host_wide_gate(void)
         uint64_t from = last_loop_frame > llstart ? last_loop_frame : llstart, dur = frame_count - from;
         int from_play = llstart <= last_loop_frame + 8 && run_ticks >= 40, dying = (int16_t)rd16(0xF40) <= 0;
         mode = from_play && dur > 24u && !dying && frame_count > cam_set_frame + 90 ? 1 : 0;                                 /* solo si venia del juego: el fundido de entrada de un nivel, una carga o el combate con el guardian tras cargar se quedan ampliados */
+        if (mode == 1 && rd16(0x352) == 4 && rd16(0xBE94) == 0x4E71) mode = 0;          /* jefe final derrotado (su bucle con NOP en $BE94, ver bgmusic.c): el fundido hacia el cuadro final se queda ampliado; antes hacia el zoom hacia 1x de las pausas y saltaba al cuadro */
     }
     { static int fa = -2, fl; if (fa == -2) { const char *e = getenv("GODS_WIDEFORCE"); fa = e ? atoi(e) : -1; fl = e && strchr(e, ':') ? atoi(strchr(e, ':') + 1) : 0; }   /* prueba: GODS_WIDEFORCE=fotograma:duracion simula un tramo sin bucle */
       if (fa >= 0 && (long)frame_count >= fa && (long)frame_count < fa + fl && mode == 0) mode = 1; }

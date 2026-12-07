@@ -233,15 +233,18 @@ extern uint64_t frame_count;
 /* La pantalla de puntuacion va a tocar su jingle (el juego espera antes a que acabe el sonido, $13540): la musica se apaga del todo en 0,4 s y el juego espera a que acabe */
 void bgm_quick_out(void) { if (cur >= 0 && gain > 0) quick = 1; if (getenv("GODS_BGMLOG")) fprintf(stderr, "[f%llu] musica de fondo: fundido rapido pedido (sonando %d, %.2f)%c", (unsigned long long)frame_count, cur, gain, 10); }
 int bgm_fading_out(void) { return quick && cur >= 0 && gain > 0 && frame_count < mix_frame + 3; }
-/* Calavera del mundo 4 (jefe final) derrotada: el juego pone el bit 5 de $52E al matarla ($BED4, donde da las vidas de premio; lo borra al empezar la pelea, $B68E).
- * Desde ahi la musica se apaga con un fundido y ya no vuelve la del nivel (antes, al irse el guardian, volvia a sonar la del mundo). Solo si en esta partida se ha visto
- * al guardian ($3B8): el bit se queda puesto tras ganar y no debe callar el mundo 4 de la partida siguiente antes del jefe. */
+/* Jefe final (mundo 4) derrotado: al matarlo ($B7F8 / $B8AE) el juego cambia el RTS de $BE94 por un NOP para que su bucle entre en la secuencia final ($BE96: espera, vidas de premio,
+ * fin del nivel); al empezar la pelea vuelve a poner el RTS ($B686). Desde ahi la musica se apaga con un fundido y queda en silencio (tambien en el recuento y despues) hasta el cuadro
+ * final, que pone su modulo; solo cambia este jefe. Antes se miraba el bit 5 de $52E, que el juego pone en $BED4 solo si $472 vale 0: en una partida real no llegaba a ponerse y, al irse
+ * el guardian, volvia la musica del mundo. Queda fijo hasta otro mundo (la vuelta al mundo 1) o el titulo. */
 static int final_seen;
 static int final_done(void)
 {
-    if (rw(0x352) != 4) return 0;
-    if (rw(0x3B8)) final_seen = 1;
-    return final_seen && (ram[0x52E] & 0x20);
+    int w = rw(0x352);
+    if (w >= 1 && w <= 3) final_seen = 0;
+    else if (w == 4 && rw(0xBE94) == 0x4E71) final_seen = 1;
+    else if (w == 4 && rw(0x3B8) && rw(0xBE94) == 0x4E75) final_seen = 0;          /* la pelea vuelve a empezar (partida cargada, pruebas) */
+    return final_seen;
 }
 /* Pista que corresponde ahora (-1 = ninguna; -2 = ninguna y sin la espera de las paradas cortas) */
 static int wanted(void)

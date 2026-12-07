@@ -211,12 +211,23 @@ void amiga_intro_tick(void)
 int amiga_intro_mutes_ym(void) { return (g_end_started && g_playing) || (sound_set == 1 && (g_intro_started || (g_left_f && frame_count < g_left_f + 60))); }          /* toda la intro con la musica de Amiga y 1 s despues: la version del Atari no se oye (sus ultimas notas llevan continua y al pararse daban un chasquido, y al arrancar el juego el chip da un escalon) */
 /* Cuadro final del juego (tras derrotar al jefe final; se llama al ponerse su paleta, host_end_palette): suena el modulo de la intro desde la posicion 4 de su lista,
  * el patron que entra al final del segundo 15 de la intro (15,36 s). Mientras suena, el chip del Atari no se oye. */
+static uint16_t g_end_402;
+/* Al salir del cuadro final ($3494: arriba / fuego) el juego funde la imagen, sube la dificultad ($402) y vuelve a empezar en el mundo 1 ($352 = 1, "LOADING LEVEL 1"): el modulo se funde
+ * en 1 s. Antes seguia sonando en la carga y el mundo 1, y parecia que el juego volvia a la intro. Lo llama host_wide_gate en cada fotograma del motor. */
+void amiga_end_check(void)
+{
+    if (!g_end_started) return;
+    uint16_t df = (uint16_t)((ram[0x402] << 8) | ram[0x403]), wd = (uint16_t)((ram[0x352] << 8) | ram[0x353]);
+    if (df == g_end_402 && wd == 4 && g_playing) return;
+    g_end_started = 0; amiga_music_stop();
+    if (getenv("GODS_MODLOG")) fprintf(stderr, "[f%llu] musica: fin del cuadro final, fundido%c", (unsigned long long)frame_count, 10);
+}
 void amiga_end_music(void)
 {
     if (g_end_started && g_playing) return;
     if (!amiga_available()) return;
     amiga_music_start_at(4);
-    g_end_started = g_playing;
+    g_end_started = g_playing; g_end_402 = (uint16_t)((ram[0x402] << 8) | ram[0x403]);
     if (getenv("GODS_MODLOG")) fprintf(stderr, "[f%llu] musica: cuadro final, posicion %d fila %d (%d)%c", (unsigned long long)frame_count, g_mpt ? openmpt_module_get_current_order(g_mpt) : -1, g_mpt ? openmpt_module_get_current_row(g_mpt) : -1, g_playing, 10);
 }
 void amiga_leave_intro(void)

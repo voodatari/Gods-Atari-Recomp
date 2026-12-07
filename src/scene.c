@@ -790,8 +790,10 @@ static int snake_rot(const SprRec *ra, const SprRec *rb, double f, const Scene *
 {
     static uint8_t buf[16][512]; static Scene sc; static int n;          /* sc: escena falsa con las imagenes giradas (la ruta de la GPU busca cada sprite en la tabla de su escena) */
     int ma, mb, aa = snake_dir(ra->sid, &ma), ab = snake_dir(rb->sid, &mb); if (aa < 0 || ab < 0) return 0;
-    double th = th_set >= 0 ? th_set : aa + (double)(((ab - aa + 540) % 360) - 180) * f, phi = th * 3.14159265358979 / 180.0;
-    int sid = (f < 0.5 ? ma : mb) == 0 ? 479 : (f < 0.5 ? ma : mb) == 1 ? 496 : 497;
+    double th = th_set >= 0 ? th_set : aa + (double)(((ab - aa + 540) % 360) - 180) * f;
+    int mo = f < 0.5 ? ma : mb, sid = mo == 0 ? 479 : mo == 1 ? 496 : 497;
+    if (mo == 0 && ((int)floor(fmod(th + 720.0, 360.0) / 45.0 + 0.5) & 1)) { sid = 480; th -= 45.0; }          /* cerca de una diagonal: el dibujo diagonal del juego (480), no el 479 girado 45 grados (en un angulo exacto sale el grafico original) */
+    double phi = th * 3.14159265358979 / 180.0;
     uint32_t tab = rd32(0x10E6) & 0xFFFFFF, e = tab + (uint32_t)sid * 8u; if (e + 8 > RAMSZ) return 0;
     int rows = (int16_t)rd16(e + 2) + 1; uint32_t g = rd32(e + 4) & 0xFFFFFF; if (rows < 1 || rows > 32 || (int16_t)rd16(e) != -31 || g + 512 > RAMSZ) return 0;
     uint8_t src[32][32]; memset(src, 0, sizeof src);
@@ -961,8 +963,8 @@ static void fire_pass(const Scene *a, const Scene *b, double f, const Scene *mai
 }
 /* Giro suave de la cabeza de la serpiente del jefe final: el juego ya mueve la serpiente por una curva suave (la direccion del movimiento gira unos 10 grados por paso hacia la que apunta), pero la
  * cabeza solo tiene ocho imagenes (cada 45 grados) y cada una la coloca en un sitio distinto respecto al cuello, asi que la cabeza saltaba en angulo y en posicion. El primer segmento (el cuello) va
- * pegado a la cabeza y sigue la trayectoria real. Aqui la cabeza se orienta con la direccion de esa trayectoria en el cuello (del punto de la cadena 10 px por detras hasta el cuello, con las
- * posiciones interpoladas: cambia de forma continua) y se coloca girando la imagen de partida (479, que mira a la derecha con el cuello en (-19,-5) desde su centro) alrededor del cuello.
+ * pegado a la cabeza y sigue la trayectoria real. Aqui el angulo pasa de forma continua del grafico de un paso al del siguiente, la imagen se gira desde la mas cercana del juego (479 recta,
+ * 480 diagonal) y la cabeza se coloca respecto al cuello con las distancias que usa el juego en cada angulo: con el juego en una direccion fija se ve exactamente el original.
  * snk_th: angulo (grados, horario desde la derecha); snk_hx/hy: esquina de la cabeza; snk_head: su indice en la escena principal */
 static double snk_th, snk_hx, snk_hy; static int snk_head = -1, snk_on;
 static void snake_path(const Scene *a, const Scene *b, double f, const Scene *main, const Scene *other, const int *match, int dx, int dy)
@@ -984,24 +986,29 @@ static void snake_path(const Scene *a, const Scene *b, double f, const Scene *ma
     int ord[64], m = 0; ord[m++] = head;          /* cadena: cabeza y los segmentos en el orden en que los dibuja el juego (cuello, cabeza, resto del cuerpo). Antes era "el mas cercano al anterior", que
                                                      * con el cuerpo doblado junto a la cabeza podia coger otro segmento por cuello y la cabeza saltaba de angulo */
     for (int k = 0; k < n; k++) { if (k == head) continue; if (hypot(px[k] - px[ord[m - 1]], py[k] - py[ord[m - 1]]) > 40) break; ord[m++] = k; }
-    if (m < 3) return;
-    double nx = px[ord[1]], ny = py[ord[1]], tx = nx, ty = ny, left = 10.0;           /* punto de la cadena 10 px por detras del cuello */
-    for (int k = 2; k < m && left > 0; k++) {
-        double sx = px[ord[k]] - tx, sy = py[ord[k]] - ty, d = hypot(sx, sy);
-        if (d >= left) { tx += sx * left / d; ty += sy * left / d; left = 0; } else { tx += sx; ty += sy; left -= d; }
-    }
-    double ddx = nx - tx, ddy = ny - ty; if (ddx * ddx + ddy * ddy < 4) return;
-    double th = atan2(ddy, ddx) * 180.0 / 3.14159265358979;
-    {   /* el angulo de la cabeza sigue al de la trayectoria con un limite de giro por imagen (y un poco de inercia): en un quiebro de la trayectoria la cabeza giraba de golpe y temblaba */
+    if (m < 2) return;
+    double nx = px[ord[1]], ny = py[ord[1]];
+    /* angulo: el del grafico del juego, del paso a al b por el camino corto. Antes era la direccion de la trayectoria del cuello, que se adelantaba a la del juego: al subir junto a la puerta,
+     * con el cuerpo empezando a doblarse, la cabeza iba 20 grados torcida (y girada fuera de los angulos del juego el dibujo se rompe) mientras el original la pinta recta */
+    const SprRec *hr = &main->spr[idx[head]], *hq = &other->spr[match[idx[head]]], *ha = f < 0.5 ? hr : hq, *hb = f < 0.5 ? hq : hr;
+    int mha, mhb, aa = snake_dir(ha->sid, &mha), ab = snake_dir(hb->sid, &mhb); if (aa < 0 || ab < 0) return;
+    double th = aa + (double)(((ab - aa + 540) % 360) - 180) * f;
+    {   /* limite de giro por imagen (y un poco de inercia): sin saltos si el juego cambia de golpe mas de un paso */
         static double prev_th; static uint64_t prev_fc; static const Scene *prev_a; static double prev_f; static int prev_ok;
         int same = prev_ok && prev_a == a && prev_f == f;
         if (same) th = prev_th;
-        else if (prev_ok && frame_count - prev_fc <= 3) { double d = fmod(th - prev_th + 540.0, 360.0) - 180.0; d *= 0.6; if (d > 9) d = 9; if (d < -9) d = -9; th = prev_th + d; }
+        else if (prev_ok && frame_count - prev_fc <= 3) { double d = fmod(th - prev_th + 540.0, 360.0) - 180.0; if (d > 12) d = 12; if (d < -12) d = -12; th = prev_th + d; }
         prev_th = th; prev_fc = frame_count; prev_a = a; prev_f = f; prev_ok = 1;
     }
     snk_th = fmod(th + 720.0, 360.0);
-    double cs = cos(snk_th * 3.14159265358979 / 180.0), sn = sin(snk_th * 3.14159265358979 / 180.0);
-    snk_hx = nx + cs * 19.0 - sn * 5.0 - 15.5; snk_hy = ny + sn * 19.0 + cs * 5.0 - 15.5;
+    {   /* centro de la cabeza respecto al del cuello: el que usa el juego en cada uno de sus ocho angulos (medido; no son giros exactos unos de otros: arriba va 3 px mas lejos), y entre dos
+         * de ellos se interpolan distancia y angulo */
+        static const double OX[8] = {19, 11, -5, -18, -19, -9, 4, 17}, OY[8] = {5, 15, 18, 9, -5, -17, -22, -10};
+        double u = snk_th / 45.0; int k0 = (int)floor(u) & 7, k1 = (k0 + 1) & 7; double w = u - floor(u);
+        double r0 = hypot(OX[k0], OY[k0]), r1 = hypot(OX[k1], OY[k1]), a0 = atan2(OY[k0], OX[k0]), a1 = atan2(OY[k1], OX[k1]), da = fmod(a1 - a0 + 3 * 3.14159265358979, 2 * 3.14159265358979) - 3.14159265358979;
+        double rr = r0 + (r1 - r0) * w, an = a0 + da * w;
+        snk_hx = nx + rr * cos(an) - 15.5; snk_hy = ny + rr * sin(an) - 15.5;
+    }
     snk_head = idx[head]; snk_on = 1;
 }
 static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *pa, double camoff, int S, uint8_t *out, WideItems *wi)

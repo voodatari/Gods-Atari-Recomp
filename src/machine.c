@@ -150,6 +150,7 @@ static void host_palette_written(void) { }
  * puede cambiar la profundidad de los degradados de fondo, que el juego hace cambiando la paleta linea a linea con el Timer B. */
 static uint8_t line_idx[SCR_H][SCR_W];
 static uint16_t line_pal[SCR_H][16];
+int machine_end_ticker;          /* rotulo del cuadro final: ver hostfns.c (host_end_ticker) */
 static uint8_t line_blank[SCR_H];
 int machine_palette_mode = 0;                                /* 0 = 4096 colores (STE / Amiga, como el original), 1 = 512 (ST), 2 = 24 bits (degradados suaves) */
 
@@ -1104,6 +1105,10 @@ void machine_run_frame(void)
         mfp_advance(lcyc);
         if (disp >= 0 && disp < SCR_H) render_line(disp);
     }
+    if (machine_end_ticker) for (int y = 192; y < 200 && y < SCR_H; y++) {          /* rotulo del cuadro final (hostfns.c, host_end_ticker): la imagen no trae su barra; en las lineas con solo los indices 0 y 2, el 0 va con el color de la barra (4) y el texto con el del juego (6) */
+        int ok = 1; for (int x = 0; x < 320 && ok; x++) ok = !(line_idx[y][x] & 13);
+        if (ok) { line_pal[y][0] = line_pal[y][4]; line_pal[y][2] = line_pal[y][6]; }
+    }
     { static uint32_t prevfb[SCR_W * SCR_H]; static uint32_t pbase; int sl = fd_slow();
       if (sl && !xf_on) memcpy(prevfb, framebuf, sizeof prevfb);                 /* lo ultimo que se ha ensenado */
       hold_update();
@@ -1115,7 +1120,7 @@ void machine_run_frame(void)
       }
       pbase = vid.latched; }
     { static int fl = -1; if (fl < 0) fl = getenv("GODS_FRLOG") != NULL; if (fl) { int nz[3] = { 0, 0, 0 }; for (int y = 0; y < 192; y++) for (int x = 0; x < 320; x += 4) if (line_idx[y][x]) nz[y / 64]++; fprintf(stderr, "[f%llu] base=%06X pal1=%03X pal8=%03X tercios %d %d %d%c", (unsigned long long)frame_count, vid.latched, line_pal[100][1], line_pal[100][8], nz[0], nz[1], nz[2], 10); } }          /* prueba: cada fotograma, pagina, paleta y pixeles no nulos por tercio */
-    { static int pl = -1; static uint16_t lp[16]; if (pl < 0) pl = getenv("GODS_PALLOG") != NULL; if (pl && memcmp(lp, line_pal[100], sizeof lp)) { memcpy(lp, line_pal[100], sizeof lp); fprintf(stderr, "[f%llu] base=%06X pal", (unsigned long long)frame_count, vid_base()); for (int i = 0; i < 16; i++) fprintf(stderr, " %03X", lp[i] & 0xFFF); fprintf(stderr, "%c", 10); } }          /* prueba: paleta de la linea 100 cuando cambia */
+    { static int pl = -1; static uint16_t lp[16]; static int pln = -1; if (pl < 0) { pl = getenv("GODS_PALLOG") != NULL; pln = pl && atoi(getenv("GODS_PALLOG")) > 1 ? atoi(getenv("GODS_PALLOG")) : 100; } if (pl && memcmp(lp, line_pal[pln], sizeof lp)) { memcpy(lp, line_pal[pln], sizeof lp); fprintf(stderr, "[f%llu] base=%06X pal%d", (unsigned long long)frame_count, vid_base(), pln); for (int i = 0; i < 16; i++) fprintf(stderr, " %03X", lp[i] & 0xFFF); { int h[16] = { 0 }; for (int x = 0; x < 320; x++) h[line_idx[pln][x] & 15]++; fprintf(stderr, " | indices"); for (int i = 0; i < 16; i++) if (h[i]) fprintf(stderr, " %d:%d", i, h[i]); } fprintf(stderr, "%c", 10); } }          /* prueba: paleta de la linea 100 (o la de GODS_PALLOG=linea) cuando cambia, con los indices que usa */
     { static int vf = -1; if (vf < 0) vf = getenv("GODS_VIDFR") != NULL; if (vf && frame_count < 400) { int nz = 0; for (int i = 0; i < SCR_W * SCR_H; i++) if (framebuf[i] & 0xFFFFFFu) nz++; fprintf(stderr, "[f%llu] base=%06X pal=%03X %03X %03X %03X visibles=%d en_negro=%d%c", (unsigned long long)frame_count, vid_base(), vid.pal[0], vid.pal[1], vid.pal[2], vid.pal[15], nz, host_blank_video(0), 10); } }
     { static long ra = -2, rb; static char rd[600]; if (ra == -2) { const char *e = getenv("GODS_RAMDUMP"); ra = -1; if (e) sscanf(e, "%ld:%ld:%599s", &ra, &rb, rd); }          /* prueba: la RAM de cada fotograma entre ra y rb en rd/ramNNNN.bin */
       if (ra >= 0 && (long)frame_count >= ra && (long)frame_count <= rb) { char pth[700]; snprintf(pth, sizeof pth, "%s/ram%04ld.bin", rd, (long)frame_count); FILE *f = fopen(pth, "wb"); if (f) { fwrite(ram, 1, 0x100000, f); fclose(f); } } }

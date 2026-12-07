@@ -1638,7 +1638,32 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
     /* Sombras de logotipo y textos: lo que se ensena distinto de la imagen limpia (las letras y el logotipo). Si es mucho (pantalla a medio dibujar) no se sombrea */
     static uint8_t tm[200][320]; int tsh = !edit && widegl_tsha_on && widegl_shadow_alpha > 0.0f;
     if (tsh) { static uint8_t cm[200][320]; int n = 0; for (int y = 0; y < 200; y++) { const uint8_t *si = machine_shown_indices(y); for (int x = 0; x < 320; x++) { cm[y][x] = mf[sd_bmp[s][y][x]]; tm[y][x] = (si[x] & 15) != cm[y][x]; n += tm[y][x]; } }
-        if (n > 320 * 200 * 2 / 5) tsh = 0; else if (!story) scene_glyph_mask(tm, machine_shown_indices, cm); }          /* mas las letras del menu sobre fondo de su color */
+        if (n > 320 * 200 * 2 / 5) tsh = 0; else if (!story) scene_glyph_mask(tm, machine_shown_indices, cm);          /* mas las letras del menu sobre fondo de su color */
+        if (s == SD_FINAL) memset(tm[192], 0, 8 * 320); }          /* el rotulo del cuadro final (con su barra) no echa sombra: la barra entera es distinta de la imagen limpia y oscurecia los lados */
+    /* Rotulo del cuadro final: el juego solo lo pinta en sus 320 px y los mensajes largos se cortaban en los bordes. Se sigue a los lados con el texto del mensaje ($DD8) y la fuente
+     * del juego ($1F3E4, filas 0-6 en las lineas 193-199): el pixel x del centro es el pixel x + tk_o del mensaje; tk_o se busca para que coincida con lo que se ensena (la RAM va por
+     * delante de la imagen) y si no coincide del todo se deja la barra sola */
+    static int tk_o; int tk_ok = 0, tk_len = 0; const uint8_t *tk_s = NULL;
+    if (!edit && s == SD_FINAL) {
+        uint32_t ptr = (((uint32_t)ram[0xDD9] << 16) | ((uint32_t)ram[0xDDA] << 8) | ram[0xDDB]);
+        while (tk_len < 255 && ptr + (uint32_t)tk_len < RAMSIZE && ram[ptr + tk_len]) tk_len++;
+        int any = 0; for (int y = 193; y < 200 && !any; y++) { const uint8_t *si = machine_shown_indices(y); for (int x = 0; x < 320; x++) if (si[x] & 2) { any = 1; break; } }
+        if (tk_len && any) {
+            tk_s = ram + ptr;
+            int best = -1, bo = 0;
+            for (int pass = 0; pass < 2 && best != 0; pass++) {
+                int lo = pass ? -320 : tk_o - 2, hi = pass ? tk_len * 8 : tk_o + 4;
+                for (int o = lo; o <= hi; o++) {
+                    int bad = 0, lim = best < 0 ? 40 : best;
+                    for (int y = 1; y < 8 && bad <= lim; y++) { const uint8_t *si = machine_shown_indices(192 + y);
+                        for (int x = 0; x < 320; x++) { int p = x + o, on = p >= 0 && p < tk_len * 8 ? (ram[0x1F3E4 + (uint32_t)tk_s[p >> 3] * 8 + (uint32_t)(y - 1)] >> (7 - (p & 7))) & 1 : 0; bad += on != ((si[x] >> 1) & 1); } }
+                    if (bad <= lim && (best < 0 || bad < best)) { best = bad; bo = o; if (!bad) break; }
+                }
+            }
+            if (best >= 0 && best <= 40) { tk_o = bo; tk_ok = 1; }
+            { static int lg = -1; if (lg < 0) lg = getenv("GODS_ENDTKLOG") != NULL; if (lg) fprintf(stderr, "[f%llu] rotulo final: '%.*s' desplazamiento %d (distintos %d)%c", (unsigned long long)frame_count, tk_len < 50 ? tk_len : 50, (const char *)tk_s, bo, best, 10); }
+        }
+    }
     int tdx = story ? widegl_hsha_x : widegl_tsha_x, tdy = story ? widegl_hsha_y : widegl_tsha_y;
     unsigned keep = (unsigned)((1.0f - (widegl_shadow_alpha > 1.0f ? 1.0f : widegl_shadow_alpha)) * 256.0f + 0.5f);
     /* En un fundido cruzado ("Loading game" -> menu) la imagen es una mezcla de la anterior y la nueva: la sombra se mezcla igual (sw_last = la de la ultima imagen sin cruzar); si no, aparecia o desaparecia de golpe */
@@ -1658,9 +1683,12 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
         }
         int grad = kk >= 0 && sd_grad(s) && sd_band_n[kk] > 0, tint = edit && kk >= 0 && sd_mask_mode; uint32_t gc = grad ? sd_sky_color(kk, y, col) : 0;
         const uint8_t *shown = edit ? NULL : machine_shown_indices(y);
+        int tkbg = -1;          /* rotulo del cuadro final (lineas 192-199): a los lados, la barra (el valor mas frecuente de la linea) y no la imagen limpia; asi va de lado a lado como en el juego */
+        if (!edit && s == SD_FINAL && y >= 192) { int cnt[16] = { 0 }; tkbg = 0; for (int x = 0; x < 320; x++) cnt[shown[x] & 13]++; for (int v = 1; v < 16; v++) if (cnt[v] > cnt[tkbg]) tkbg = v; }          /* sin el plano del texto (en una linea con mucho texto ganaba su color) */
         for (int x = 0; x < CW; x++) {
             int ix_ = x - x0, sk = 0; uint32_t c = 0xFF000000u;
             if (ix_ >= 0 && ix_ < 320) { c = edit ? col[ml[sd_bmp[s][y][ix_]]] : framebuf[y * SCR_W + ix_]; sk = kk >= 0 && sd_sky[kk][y][ix_] && (edit || (shown[ix_] & 15) == ml[sd_bmp[s][y][ix_]]); }          /* el cielo del centro: solo donde se ensena la imagen (no los textos) */
+            else if (tkbg >= 0) { int p = ix_ + tk_o, on = tk_ok && y > 192 && p >= 0 && p < tk_len * 8 ? (ram[0x1F3E4 + (uint32_t)tk_s[p >> 3] * 8 + (uint32_t)(y - 193)] >> (7 - (p & 7))) & 1 : 0; c = col[on ? tkbg | 2 : tkbg]; }
             else if (ix_ >= -64 && ix_ < 384) {
                 int32_t v = sd_src(s, ix_, y);
                 if (edit && sd_float) { int fx = ix_ + 64 - sd_fx, fy = y - sd_fy; if (fx >= 0 && fx < sd_clip_w && fy >= 0 && fy < sd_clip_h && sd_clip[fy * sd_clip_w + fx] >= 0) v = sd_clip[fy * sd_clip_w + fx]; }          /* lo que flota: como quedaria pegado */
