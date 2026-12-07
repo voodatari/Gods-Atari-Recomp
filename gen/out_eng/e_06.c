@@ -33779,7 +33779,7 @@ L_00BCF0: ;
 L_00BCF4: ;
     ITR(0xBCF4U, 8);
     { /* 00BCF4 00bcf4 cmpi.w src=EA(imm r=0 d=0 v=110) dst=EA(dn r=0 d=0 v=0) */
-        { uint32_t t1 = rd16(0xBCF6U);
+        { uint32_t t1 = host_wide ? (uint32_t)(0x110 + rd16(0x3FFF20U) - rd16(0x4D6U)) : 0x110U;
         uint32_t t2 = (d0 & 0xFFFF);
         uint32_t t3 = (t2 - t1) & 0xFFFFU;
         FLAGS_SUB(t1, t2, t3, 0xFFFFU, 0x8000U, 0);

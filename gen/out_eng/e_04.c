@@ -33543,7 +33543,7 @@ L_00BDB4: ;
 L_00BDB6: ;
     ITR(0xBDB6U, 8);
     { /* 00BDB6 00bdb6 move.w src=EA(imm r=0 d=0 v=40) dst=EA(dn r=0 d=0 v=0) */
-        { uint32_t t1 = 0x40U;
+        { uint32_t t1 = host_wide ? (uint32_t)(0x40 + rd16(0x3FFF20U) - rd16(0x4D6U)) : 0x40U;
         SETW(d0, t1);
         }
     }

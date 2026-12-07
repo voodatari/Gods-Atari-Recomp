@@ -29,6 +29,7 @@ const uint8_t *tos_disk(int n, uint32_t *size) { if (size) *size = disksz[n]; re
 /* lee 'count' sectores logicos (512 bytes, orden de la imagen) del disco n a la direccion dst de la RAM */
 int tos_read_sectors(int n, uint32_t first, uint32_t count, uint32_t dst)
 {
+    { static int rl = -1; if (rl < 0) rl = getenv("GODS_READLOG") != NULL; if (rl) fprintf(stderr, "READ disco %d sectores %u..%u%c", n + 1, first, first + count - 1, 10); }
     if (!disk[n] || (first + count) * 512u > disksz[n]) return -1;
     for (uint32_t i = 0; i < count * 512u; i++) tos_wr8(dst + i, disk[n][first * 512u + i]);
     return 0;

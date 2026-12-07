@@ -652,7 +652,7 @@ static void scene_flip_body(void)
             if (c->hudn < 32) { c->hudc[c->hudn].x0 = x0 * 8; c->hudc[c->hudn].y0 = y0 * 8; c->hudc[c->hudn].x1 = x1 * 8 + 8; c->hudc[c->hudn].y1 = y1 * 8 + 8; c->hudn++; }
         }
     }
-    if (getenv("GODS_HUDLOG") && (tick_no % 15) == 0) { fprintf(stderr, "hud t%u:", tick_no); for (int q = 0; q < c->hudn; q++) fprintf(stderr, " [%d,%d-%d,%d]", c->hudc[q].x0, c->hudc[q].y0, c->hudc[q].x1, c->hudc[q].y1); fprintf(stderr, "%c", 10); }
+    if (getenv("GODS_HUDLOG") && ((tick_no % 15) == 0 || getenv("GODS_HUDLOG")[0] == 'a')) { fprintf(stderr, "hud f%llu t%u:", (unsigned long long)frame_count, tick_no); for (int q = 0; q < c->hudn; q++) fprintf(stderr, " [%d,%d-%d,%d]", c->hudc[q].x0, c->hudc[q].y0, c->hudc[q].x1, c->hudc[q].y1); fprintf(stderr, "%c", 10); }
     { extern void bg_view_set(int); if (!getenv("GODS_NOVIEWFIX")) bg_view_set(0); }          /* un paso del bucle de nivel dibuja con el nivel de la RAM: fuera la vista del nivel anterior (puesta mientras se veia la puntuacion); con ella la primera escena tras la puntuacion salia con los tiles de la otra parte */
     if (host_wide_req) capture_ids(c);
     c->nospr = host_pass_screen ? 1 : rd16(0x3AE) != 0 ? 2 : 0; c->arrived = 0;
@@ -786,11 +786,11 @@ static int snake_dir(int sid, int *mouth)
     if (sid >= 496 && sid <= 503) { *mouth = 1 + ((sid - 496) & 1); return ((sid - 496) >> 1) * 90; }
     return -1;
 }
-static int snake_rot(const SprRec *ra, const SprRec *rb, double f, const Scene **gs, const SprRec **gr)
+static int snake_rot(const SprRec *ra, const SprRec *rb, double f, const Scene **gs, const SprRec **gr, double th_set)
 {
     static uint8_t buf[16][512]; static Scene sc; static int n;          /* sc: escena falsa con las imagenes giradas (la ruta de la GPU busca cada sprite en la tabla de su escena) */
     int ma, mb, aa = snake_dir(ra->sid, &ma), ab = snake_dir(rb->sid, &mb); if (aa < 0 || ab < 0) return 0;
-    double th = aa + (double)(((ab - aa + 540) % 360) - 180) * f, phi = th * 3.14159265358979 / 180.0;
+    double th = th_set >= 0 ? th_set : aa + (double)(((ab - aa + 540) % 360) - 180) * f, phi = th * 3.14159265358979 / 180.0;
     int sid = (f < 0.5 ? ma : mb) == 0 ? 479 : (f < 0.5 ? ma : mb) == 1 ? 496 : 497;
     uint32_t tab = rd32(0x10E6) & 0xFFFFFF, e = tab + (uint32_t)sid * 8u; if (e + 8 > RAMSZ) return 0;
     int rows = (int16_t)rd16(e + 2) + 1; uint32_t g = rd32(e + 4) & 0xFFFFFF; if (rows < 1 || rows > 32 || (int16_t)rd16(e) != -31 || g + 512 > RAMSZ) return 0;
@@ -959,6 +959,47 @@ static void fire_pass(const Scene *a, const Scene *b, double f, const Scene *mai
         }
     }
 }
+/* Giro suave de la cabeza de la serpiente del jefe final: el juego ya mueve la serpiente por una curva suave (la direccion del movimiento gira unos 10 grados por paso hacia la que apunta), pero la
+ * cabeza solo tiene ocho imagenes (cada 45 grados) y cada una la coloca en un sitio distinto respecto al cuello, asi que la cabeza saltaba en angulo y en posicion. El primer segmento (el cuello) va
+ * pegado a la cabeza y sigue la trayectoria real. Aqui la cabeza se orienta con la direccion de esa trayectoria en el cuello (del punto de la cadena 10 px por detras hasta el cuello, con las
+ * posiciones interpoladas: cambia de forma continua) y se coloca girando la imagen de partida (479, que mira a la derecha con el cuello en (-19,-5) desde su centro) alrededor del cuello.
+ * snk_th: angulo (grados, horario desde la derecha); snk_hx/hy: esquina de la cabeza; snk_head: su indice en la escena principal */
+static double snk_th, snk_hx, snk_hy; static int snk_head = -1, snk_on;
+static void snake_path(const Scene *a, const Scene *b, double f, const Scene *main, const Scene *other, const int *match, int dx, int dy)
+{
+    snk_on = 0; snk_head = -1;
+    if (!scene_snake_smooth || b == a) return;
+    int idx[64], n = 0, head = -1; double px[64], py[64];
+    for (int i = 0; i < main->nspr && n < 64; i++) {
+        const SprRec *r = &main->spr[i]; if ((r->ret != 0xB772 && r->ret != 0xB978) || r->dest != main->page) continue;
+        double x, y;
+        if (match[i] >= 0) { const SprRec *q = &other->spr[match[i]], *ra = f < 0.5 ? r : q, *rb = f < 0.5 ? q : r; x = ra->x + (rb->x - ra->x) * f; y = ra->y + (rb->y - ra->y) * f; }
+        else if (r->ret == 0xB978) return;                                                /* la cabeza sin pareja (aparece o cambia de grafico raro): como la pone el juego */
+        else { x = r->x + main->cx - (a->cx + f * dx); y = r->y + main->cy - (a->cy + f * dy); }
+        double c = r->ret == 0xB978 ? 15.5 : 7.5;                                       /* centro del grafico: cabeza 32 x 32, segmento 16 x 16 */
+        if (r->ret == 0xB978) { if (head >= 0) return; head = n; }
+        idx[n] = i; px[n] = x + c; py[n] = y + c; n++;
+    }
+    if (head < 0 || n < 3) return;
+    int ord[64], used[64] = { 0 }, m = 0; ord[m++] = head; used[head] = 1;           /* cadena: cabeza, cuello y cada segmento el mas cercano al anterior */
+    while (m < n) {
+        int last = ord[m - 1], best = -1; double bd = 1e9;
+        for (int k = 0; k < n; k++) if (!used[k]) { double d = hypot(px[k] - px[last], py[k] - py[last]); if (d < bd) { bd = d; best = k; } }
+        if (best < 0 || bd > 40) break;
+        ord[m++] = best; used[best] = 1;
+    }
+    if (m < 3) return;
+    double nx = px[ord[1]], ny = py[ord[1]], tx = nx, ty = ny, left = 10.0;           /* punto de la cadena 10 px por detras del cuello */
+    for (int k = 2; k < m && left > 0; k++) {
+        double sx = px[ord[k]] - tx, sy = py[ord[k]] - ty, d = hypot(sx, sy);
+        if (d >= left) { tx += sx * left / d; ty += sy * left / d; left = 0; } else { tx += sx; ty += sy; left -= d; }
+    }
+    double ddx = nx - tx, ddy = ny - ty; if (ddx * ddx + ddy * ddy < 4) return;
+    snk_th = atan2(ddy, ddx) * 180.0 / 3.14159265358979; if (snk_th < 0) snk_th += 360;
+    double cs = cos(snk_th * 3.14159265358979 / 180.0), sn = sin(snk_th * 3.14159265358979 / 180.0);
+    snk_hx = nx + cs * 19.0 - sn * 5.0 - 15.5; snk_hy = ny + sn * 19.0 + cs * 5.0 - 15.5;
+    snk_head = idx[head]; snk_on = 1;
+}
 static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *pa, double camoff, int S, uint8_t *out, WideItems *wi)
 {
     int dx = b->cx - a->cx, dy = b->cy - a->cy;
@@ -971,6 +1012,7 @@ static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *p
           else for (int j = 0; j < b->nspr; j++) if (g_mprev[bi][j] >= 0 && g_mprev[bi][j] < a->nspr) match[g_mprev[bi][j]] = j;
       } else build_matches(a, b, main, other, match, NULL);
     }
+    snake_path(a, b, f, main, other, match, dx, dy);
     int mi_hw_used = 0;
     for (int ph = 0; ph < 2; ph++) for (int i = 0; i < main->nspr; i++) {
         const SprRec *r = &main->spr[i];
@@ -1029,11 +1071,12 @@ static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *p
             Con su posicion de pantalla de ese paso iba con la camara (que sigue al heroe) medio paso y despues saltaba: objetos "enganchados" al heroe, la pieza del mosaico 1 px desplazada (GODS_UNMATCHOLD=1: como antes) */
         mi_hw_used = 0;
         if (match[i] < 0 && b != a && r->ret == 0xCFF4 && scene_fire_smooth) continue;          /* llamas del dragon que aparecen o se apagan: las dibuja fire_pass */
+        if (snk_on && snk_head == i) { ix = snk_hx; iy = snk_hy; }                         /* cabeza de la serpiente del jefe final: girada alrededor del cuello (snake_path) */
         if (scene_smooth_vert) iy -= camoff;
         if (main->page != r->dest) continue;
         if (r->ret == 0x01303E && getenv("GODS_HEROLOG")) fprintf(stderr, "H f=%.3f ix=%.3f iy=%.3f cam=%.3f camy=%.3f a=%d,%d b=%d,%d S=%d rows=%d hs=%d,%d m=%d%c", f, ix, iy, a->cx + f * dx, a->cy + f * dy + camoff, a->cx, a->cy, b->cx, b->cy, S, r->rows, a->hstate, b->hstate, match[i], 10);
         if (r->ret != 0x01303E && getenv("GODS_SPRLOG") && (r->y < 100 || getenv("GODS_SPRLOG")[0] == 'a')) fprintf(stderr, "SP fr=%llu sid=%d at=%.4f f=%.3f i=%d m=%d qx=%d mn=%d ret=%06X k=%d wx=%.2f wy=%.2f rx=%d ry=%d a=%d,%d b=%d,%d%c", (unsigned long long)frame_count, gr->sid, a->t, f, i, match[i], match[i] >= 0 ? other->spr[match[i]].x : -1, main == a, r->ret, r->kind, ix + a->cx + f * dx, iy + a->cy + f * dy, r->x, r->y, a->cx, a->cy, b->cx, b->cy, 10);
-        if (match[i] >= 0 && b != a && r->ret == 0xB978 && scene_snake_smooth) { int ia_ = main == a ? i : match[i], ib_ = main == a ? match[i] : i; snake_rot(&a->spr[ia_], &b->spr[ib_], f, &gs, &gr); }          /* cabeza de la serpiente del jefe final: giro suave */
+        if (match[i] >= 0 && b != a && r->ret == 0xB978 && scene_snake_smooth) { int ia_ = main == a ? i : match[i], ib_ = main == a ? match[i] : i; snake_rot(&a->spr[ia_], &b->spr[ib_], f, &gs, &gr, snk_on && snk_head == i ? snk_th : -1.0); }          /* cabeza de la serpiente del jefe final: giro suave */
         if (wi) { if (wi->n < SC_MAXSPR) { wi->it[wi->n].spr = gr; wi->it[wi->n].sc = gs == main ? NULL : gs; wi->it[wi->n].xs = rnd(ix * S) + gr->ox * S; wi->it[wi->n].ys = rnd(iy * S) + gr->oy * S; wi->n++; } }
         else draw_spr(gs, gr, out, S, rnd(ix * S) + gr->ox * S, rnd(iy * S) + gr->oy * S);
     }
