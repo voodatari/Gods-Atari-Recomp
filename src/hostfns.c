@@ -1575,6 +1575,22 @@ uint32_t host_spr_obj_wide(void)
     { static int bl = -1; if (bl < 0) bl = getenv("GODS_BOSSLOG") != NULL; if (bl) fprintf(stderr, "OBJ48 f%llu x=%d y=%d sprite=%d grupos=%d filas=%d -> %u%c", (unsigned long long)frame_count, (int16_t)d0, (int16_t)d1, idx, groups, rr + 1, r, 10); }
     return r;
 }
+/* Calavera del guardian final (mundo 4): $BF7C dibuja sus piezas con una lista (dx, dy, tipo) y por cada tipo una rutina distinta ($17B7A, $176D0 y la generica $1FAFC, esta con un jsr indirecto
+ * en $BFBA que no pasaba por las primitivas registradas): las piezas de $1FAFC no se anotaban y en el area ampliada (o con movimiento suave) la calavera salia a trozos. Gancho a la entrada de
+ * $1FAFC solo cuando viene de $BFBC: se anota la pieza como columnas de 16 px y se vuelve sin dibujar. $1087 = 8 (sin bit 1): la x se alinea a 16. 1 = anotada */
+uint32_t host_spr_boss_gen(void)
+{
+    extern uint32_t scene_strip_ret;
+    if ((rd32(a7) & 0xFFFFFF) != 0xBFBC) return 0;
+    int idx = (int16_t)(d2 & 0xFFFF), x = (int16_t)d0; uint32_t e = (rd32(0x10E6) & 0xFFFFFF) + (uint32_t)idx * 8u;
+    int w = (int16_t)rd16(e), rr = (int16_t)rd16(e + 2);
+    if (w >= 0 || rr < 0 || (ram[0x1087] & 0x20)) return 0;                                       /* (otros formatos: el juego lo dibuja) */
+    int groups = (-w + 1 + 15) / 16, shift = 0;
+    if (ram[0x1087] & 2) { shift = x & 15; } x &= ~15;
+    scene_strip_ret = 0xBFBC; uint32_t r = scene_sprite_strip(x, (int16_t)d1, groups, rr + 1, rd32(e + 4) & 0xFFFFFF, idx, shift) ? 1u : 0u; scene_strip_ret = 0;
+    { static int bl = -1; if (bl < 0) bl = getenv("GODS_BOSSLOG") != NULL; if (bl) fprintf(stderr, "BOSSGEN f%llu x=%d y=%d sprite=%d grupos=%d filas=%d -> %u%c", (unsigned long long)frame_count, x, (int16_t)d1, idx, groups, rr + 1, r, 10); }
+    return r;
+}
 uint32_t host_spr_d51a(void) { return boss_spr(3, 0, 1); }
 uint32_t host_spr_d5c0(void) { return boss_spr(2, 0, 0); }
 uint32_t host_spr_d662(void) { return boss_spr(1, 0, 0); }                                       /* $C9F0: punto de 2x2 (particulas del guardian), d0 = x, d1 = y de pantalla; a0 = su ficha en la tabla $10EE */
@@ -1655,3 +1671,16 @@ int machine_boot_native(const char *go1, const char *go2)
     return 0;
 }
 
+
+/* Cuadro final del juego ($3436): el disco trae vacia la rutina $1E98A, a la que el juego llama con a0 = paleta del cuadro recien copiado a la pagina; sin ella el cuadro no sale de
+   negro tras el fundido. Solo en esa llamada (retorno $3430): se vuelca la paleta a $10BA y se avisa al VBL ($10B8), que la pone en el hardware. */
+void host_end_palette(void)
+{
+    if ((rd32(a7) & 0xFFFFFF) != 0x3430) return;
+    uint32_t p = a0 & 0xFFFFFF;
+    for (int i = 0; i < 16; i++) wr16(0x10BA + (uint32_t)i * 2u, rd16(p + (uint32_t)i * 2u));
+    wr16(0x10B8, 0xFFFF);
+}
+
+/* Puertas heredadas (ver gen/wide_patch.py): vacia la lista de puertas ($1A7AE: 10 entradas de 8 bytes, x, y, tipo, datos) como hace $1A5EA al cargar un nivel. */
+void host_clear_doors(void) { for (uint32_t i = 0; i < 10; i++) { wr16(0x1A7AEu + i * 8, 0xFFFF); wr16(0x1A7AEu + i * 8 + 2, 0xFFFF); wr16(0x1A7AEu + i * 8 + 4, 0xFFFF); } }

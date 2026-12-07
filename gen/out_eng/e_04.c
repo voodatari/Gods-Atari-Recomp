@@ -66458,6 +66458,7 @@ void e_01E98A(void)
 {
     FN_ENTER(0x1E98AU);
 L_01E98A: ;
+    { extern void host_end_palette(void); host_end_palette(); }
     ITR(0x1E98AU, 16);
     { /* 01E98A 01e98a rts src=None dst=None */
         RTS();

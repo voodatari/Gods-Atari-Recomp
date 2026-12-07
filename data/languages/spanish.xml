@@ -310,6 +310,8 @@
   <string id="side.gradient">degradado</string>
   <string id="side.help_hero">Clic / Espacio: coger o poner bloque | Supr: quitar | M: máscara del cielo | G: degradado | F2: regiones | Esc / F3: salir</string>
   <string id="side.help_mask">Clic y arrastrar: pintar o borrar cielo | A: máscara automática | M: bloques | G: degradado | F2: regiones | Esc / F3: salir</string>
+  <string id="menu.snake_smooth">Giro suave de la serpiente del jefe final</string>
+  <string id="menu.snake_smooth.hint">La cabeza de la serpiente que sale de la calavera del jefe final gira a saltos de 22,5 grados. Con esto sus giros se suavizan (se gira la imagen más cercana la diferencia). Solo con el movimiento suave. No es como el original.</string>
   <string id="menu.hero_gradient">Cielo de la intro en degradado</string>
   <string id="menu.hero_gradient.hint">En la imagen del héroe de la intro, las cinco franjas del cielo y su tramado se sustituyen por un degradado suave que pasa por los mismos colores a la misma altura (solo con el área ampliada 16:9).</string>
   <string id="side.region">región</string>
@@ -505,7 +507,7 @@
   <string id="msg.state_none">No hay ninguna partida guardada en esa ranura</string>
   <string id="msg.state_error">No se pudo escribir o leer la partida guardada</string>
   <string id="msg.state_textscreen">No se puede guardar ni cargar en las pantallas de texto</string>
-  <string id="msg.state_notengine">Solo se puede guardar jugando un nivel (no en la intro ni en los menús)</string>
+  <string id="msg.state_notengine">Solo se puede guardar o cargar una partida desde el menú principal (no durante la intro)</string>
   <string id="menu.rapid_fire">Disparo sin esperas</string>
   <string id="menu.rapid_fire.hint">El arma admite como mucho 3 salvas en vuelo y cada una ocupa su hueco hasta salir de la pantalla o chocar, así que al disparar hacia el lado con más pantalla hay pausas entre tandas. Activado, si sigues disparando y todos los huecos están ocupados, desaparece la salva más antigua para poder lanzar la siguiente. Desactivado: igual que el original.</string>
   <string id="menu.start_weapon">Tienda al elegir nivel</string>

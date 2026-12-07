@@ -435,11 +435,12 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
         int x0 = m->hudc[n].x0, y0 = m->hudc[n].y0, x1 = m->hudc[n].x1, y1 = m->hudc[n].y1, cxm = (x0 + x1) / 2;
         static const int zlo[3] = { 0, 96, 224 }, zhi[3] = { 96, 224, 320 };
         int whole = cxm >= 136 && cxm <= 184;                                                          /* simetrico respecto al centro (inventario, mensajes): entero y centrado */
+        int rowl = !whole && x0 <= 8 && y0 < 8 && y1 <= 24;                                            /* la fila de vidas (arriba a la izquierda): entera pegada a la izquierda aunque pase de 96 px (las vidas del premio final iban partidas en tres) */
         for (int z = 0; z < 3; z++) {
-            int a0 = whole ? x0 : (x0 > zlo[z] ? x0 : zlo[z]), a1 = whole ? x1 : (x1 < zhi[z] ? x1 : zhi[z]);
-            if (whole && z) break;
+            int a0 = whole || rowl ? x0 : (x0 > zlo[z] ? x0 : zlo[z]), a1 = whole || rowl ? x1 : (x1 < zhi[z] ? x1 : zhi[z]);
+            if ((whole || rowl) && z) break;
             if (a0 >= a1) continue;
-            int ox = whole ? (vw - 320) / 2 : z == 0 ? 0 : z == 2 ? vw - 320 : (vw - 320) / 2, oy = (y0 + y1) / 2 < 96 ? 0 : vh - 192;
+            int ox = rowl ? 0 : whole ? (vw - 320) / 2 : z == 0 ? 0 : z == 2 ? vw - 320 : (vw - 320) / 2, oy = (y0 + y1) / 2 < 96 ? 0 : vh - 192;
             p_glUniform1f((GLint)u_off, (float)oy);
             quad((float)((a0 + ox) * S), (float)((y0 + oy) * S), (float)((a1 + ox) * S), (float)((y1 + oy) * S), a0 / 320.0f, y0 / 200.0f, a1 / 320.0f, y1 / 200.0f, 0);
         }

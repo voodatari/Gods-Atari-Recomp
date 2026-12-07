@@ -310,6 +310,8 @@
   <string id="side.gradient">gradient</string>
   <string id="side.help_hero">Click / Space: pick or place block | Del: remove | M: sky mask | G: gradient | F2: regions | Esc / F3: exit</string>
   <string id="side.help_mask">Click and drag: paint or erase sky | A: automatic mask | M: blocks | G: gradient | F2: regions | Esc / F3: exit</string>
+  <string id="menu.snake_smooth">Smooth final boss snake rotation</string>
+  <string id="menu.snake_smooth.hint">The head of the snake that comes out of the final boss skull turns in 22.5 degree steps. With this its turns are smoothed (the nearest picture is rotated by the difference). Only with smooth motion. Not as in the original.</string>
   <string id="menu.hero_gradient">Intro sky as a gradient</string>
   <string id="menu.hero_gradient.hint">On the intro hero picture, the five sky bands and their dithering are replaced by a smooth gradient through the same colours at the same heights (only with the wide 16:9 area).</string>
   <string id="side.region">region</string>
@@ -505,7 +507,7 @@
   <string id="msg.state_none">There is no saved game in that slot</string>
   <string id="msg.state_error">The saved game could not be written or read</string>
   <string id="msg.state_textscreen">You cannot save or load during the text screens</string>
-  <string id="msg.state_notengine">A game can only be saved while playing a level (not on the intro or the menus)</string>
+  <string id="msg.state_notengine">A game can only be saved or loaded from the main menu onwards (not during the intro)</string>
   <string id="menu.rapid_fire">Rapid fire (no waits)</string>
   <string id="menu.rapid_fire.hint">The weapon allows at most 3 volleys in flight and each one keeps its slot until it leaves the screen or hits something, so shooting towards the side with more screen gives pauses between bursts. When on, if you keep shooting and every slot is taken, the oldest volley vanishes so the next one can be fired. Off: same as the original.</string>
   <string id="menu.start_weapon">Shop when choosing a level</string>

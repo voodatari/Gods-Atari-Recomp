@@ -52143,6 +52143,7 @@ void e_013B96(void)
         case 0x13BDAU: goto L_013BDA;
         default: break; } }
 L_013B96: ;
+    { extern void host_clear_doors(void); host_clear_doors(); }
     ITR(0x13B96U, 24);
     { /* 013B96 013b96 move.l src=EA(absw r=0 d=0 v=f8c) dst=EA(pre r=7 d=0 v=0) */
         { uint32_t t1 = rd32(0xF8CU);
@@ -67626,6 +67627,7 @@ void e_01FAFC(void)
         case 0x1FBD0U: goto L_01FBD0;
         default: break; } }
 L_01FAFC: ;
+    { extern uint32_t host_spr_boss_gen(void); if (host_spr_boss_gen() == 1u) { RTS(); } }
     ITR(0x1FAFCU, 128);
     { /* 01FAFC 01fafc movem_to_mem.l src=None dst=EA(pre r=7 d=0 v=0) */
         {

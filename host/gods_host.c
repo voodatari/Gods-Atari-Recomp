@@ -51,7 +51,7 @@ static const char *rb_tab, *rb_item;                                  /* fila en
 static int profile_entry; static char profile_name[41];               /* escribiendo el nombre de un perfil */
 #define MAXS 4
 static int sound_on = 1, cpu_original = 0, smooth_audio = 1, smooth_video = 1, smooth_S = 3;
-extern int host_smooth_turn, host_shots_orig, scene_fire_smooth, host_gems_any;
+extern int host_smooth_turn, host_shots_orig, scene_fire_smooth, host_gems_any, scene_snake_smooth;
 extern int widegl_shadow_on, widegl_shadow_x, widegl_shadow_y; extern float widegl_shadow_alpha;
 extern int widegl_tsha_on, widegl_tsha_x, widegl_tsha_y, widegl_hsha_x, widegl_hsha_y;
 extern void scene_glyph_mask(uint8_t (*mask)[320], const uint8_t *(*shown)(int), uint8_t (*clean)[320]);
@@ -150,7 +150,7 @@ static void load_options(void)
     cpu_original = cfg_bool("cpu_original", 0); if (getenv("GODS_CPUORIG")) cpu_original = atoi(getenv("GODS_CPUORIG")); machine_cpu_original = cpu_original;          /* prueba: GODS_CPUORIG=0/1 */
     smooth_audio = cfg_bool("smooth_audio", 1); audio_lowpass = smooth_audio;
     opt_zoom = cfg_num("wide_zoom", 1.0); if (opt_zoom < 1.0) opt_zoom = 1.0; if (opt_zoom > 3.0) opt_zoom = 3.0; if (getenv("GODS_ZOOMOPT")) opt_zoom = atof(getenv("GODS_ZOOMOPT"));
-    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 1); host_gems_any = cfg_bool("gems_any_time", 1); worldx_menu = getenv("GODS_WXMENU") ? atoi(getenv("GODS_WXMENU")) : cfg_bool("world_x", 0); widegl_shadow_on = getenv("GODS_SHADOWS") ? atoi(getenv("GODS_SHADOWS")) : cfg_bool("sprite_shadows", 1); widegl_shadow_x = (int)cfg_num("shadow_x", 4); widegl_shadow_y = (int)cfg_num("shadow_y", 4); widegl_shadow_alpha = (float)cfg_num("shadow_alpha", 0.6); widegl_tsha_on = getenv("GODS_TEXTSHADOWS") ? atoi(getenv("GODS_TEXTSHADOWS")) : cfg_bool("text_shadows", 1); widegl_tsha_x = (int)cfg_num("text_shadow_x", 2); widegl_tsha_y = (int)cfg_num("text_shadow_y", 2); widegl_hsha_x = (int)cfg_num("story_shadow_x", 1); widegl_hsha_y = (int)cfg_num("story_shadow_y", 1); host_smooth_turn = cfg_bool("smooth_turn", 1); scene_fire_smooth = getenv("GODS_FIRESMOOTH") ? atoi(getenv("GODS_FIRESMOOTH")) : cfg_bool("dragon_fire_smooth", 1); opt_hero_grad = cfg_bool("hero_gradient", 0); if (getenv("GODS_HEROGRAD")) opt_hero_grad = atoi(getenv("GODS_HEROGRAD")); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = atoi(getenv("GODS_SMOOTHTURN")); host_shots_orig = cfg_bool("shots_original", 0); scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
+    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 1); scene_snake_smooth = cfg_bool("snake_smooth", 1); host_gems_any = cfg_bool("gems_any_time", 1); worldx_menu = getenv("GODS_WXMENU") ? atoi(getenv("GODS_WXMENU")) : cfg_bool("world_x", 0); widegl_shadow_on = getenv("GODS_SHADOWS") ? atoi(getenv("GODS_SHADOWS")) : cfg_bool("sprite_shadows", 1); widegl_shadow_x = (int)cfg_num("shadow_x", 4); widegl_shadow_y = (int)cfg_num("shadow_y", 4); widegl_shadow_alpha = (float)cfg_num("shadow_alpha", 0.6); widegl_tsha_on = getenv("GODS_TEXTSHADOWS") ? atoi(getenv("GODS_TEXTSHADOWS")) : cfg_bool("text_shadows", 1); widegl_tsha_x = (int)cfg_num("text_shadow_x", 2); widegl_tsha_y = (int)cfg_num("text_shadow_y", 2); widegl_hsha_x = (int)cfg_num("story_shadow_x", 1); widegl_hsha_y = (int)cfg_num("story_shadow_y", 1); host_smooth_turn = cfg_bool("smooth_turn", 1); scene_fire_smooth = getenv("GODS_FIRESMOOTH") ? atoi(getenv("GODS_FIRESMOOTH")) : cfg_bool("dragon_fire_smooth", 1); opt_hero_grad = cfg_bool("hero_gradient", 0); if (getenv("GODS_HEROGRAD")) opt_hero_grad = atoi(getenv("GODS_HEROGRAD")); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = atoi(getenv("GODS_SMOOTHTURN")); host_shots_orig = cfg_bool("shots_original", 0); scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
     if (!sound_set) sound_set = (int)cfg_num("sound_set", 0);
     amiga_filter = (int)cfg_num("amiga_filter", 0);
     amsnd_poly = cfg_bool("amiga_16_channels", 1);
@@ -219,7 +219,7 @@ static void save_options(void)
     cfg_set_bool("low_latency_audio", low_latency_audio);
     cfg_set_bool("cpu_original", cpu_original);
     cfg_set_bool("smooth_audio", smooth_audio);
-    cfg_set_bool("wide_16_9", opt_wide); cfg_set_num("wide_zoom", opt_zoom); cfg_set_bool("smooth_vertical", scene_smooth_vert); cfg_set_bool("smooth_turn", host_smooth_turn); cfg_set_bool("dragon_fire_smooth", scene_fire_smooth); cfg_set_bool("gems_any_time", host_gems_any); cfg_set_bool("world_x", worldx_menu); cfg_set_bool("sprite_shadows", widegl_shadow_on); cfg_set_num("shadow_x", widegl_shadow_x); cfg_set_num("shadow_y", widegl_shadow_y); cfg_set_num("shadow_alpha", widegl_shadow_alpha); cfg_set_bool("text_shadows", widegl_tsha_on); cfg_set_num("text_shadow_x", widegl_tsha_x); cfg_set_num("text_shadow_y", widegl_tsha_y); cfg_set_num("story_shadow_x", widegl_hsha_x); cfg_set_num("story_shadow_y", widegl_hsha_y); cfg_set_bool("hero_gradient", opt_hero_grad); cfg_set_bool("shots_original", host_shots_orig); cfg_set_bool("fixed_delay", scene_fixed_delay); cfg_set_bool("smooth_video", smooth_video); cfg_set_num("smooth_scale", smooth_S);
+    cfg_set_bool("wide_16_9", opt_wide); cfg_set_num("wide_zoom", opt_zoom); cfg_set_bool("smooth_vertical", scene_smooth_vert); cfg_set_bool("snake_smooth", scene_snake_smooth); cfg_set_bool("smooth_turn", host_smooth_turn); cfg_set_bool("dragon_fire_smooth", scene_fire_smooth); cfg_set_bool("gems_any_time", host_gems_any); cfg_set_bool("world_x", worldx_menu); cfg_set_bool("sprite_shadows", widegl_shadow_on); cfg_set_num("shadow_x", widegl_shadow_x); cfg_set_num("shadow_y", widegl_shadow_y); cfg_set_num("shadow_alpha", widegl_shadow_alpha); cfg_set_bool("text_shadows", widegl_tsha_on); cfg_set_num("text_shadow_x", widegl_tsha_x); cfg_set_num("text_shadow_y", widegl_tsha_y); cfg_set_num("story_shadow_x", widegl_hsha_x); cfg_set_num("story_shadow_y", widegl_hsha_y); cfg_set_bool("hero_gradient", opt_hero_grad); cfg_set_bool("shots_original", host_shots_orig); cfg_set_bool("fixed_delay", scene_fixed_delay); cfg_set_bool("smooth_video", smooth_video); cfg_set_num("smooth_scale", smooth_S);
     cfg_set_num("sound_set", sound_set);
     cfg_set_num("amiga_filter", amiga_filter);
     cfg_set_bool("amiga_16_channels", amsnd_poly);
@@ -291,6 +291,8 @@ static int skm_get(void) { return skin_map; }
 static void skm_set(int i) { skin_map = i; }
 static int g_stn(void) { return host_smooth_turn; }
 static void s_stn(int v) { host_smooth_turn = v; }
+static int g_snk(void) { return scene_snake_smooth; }
+static void s_snk(int v) { scene_snake_smooth = v ? 1 : 0; }
 static int g_fire(void) { return scene_fire_smooth; }
 static void s_fire(int v) { scene_fire_smooth = v; }
 static int g_wxm(void) { return worldx_menu; }
@@ -651,8 +653,10 @@ static int do_save(void)
     for (int i = 0; i < 12 && host_state_save_pending(); i++) { machine_set_joy(0); machine_run_frame(); audio_frame_ex(master_volume, 1); }
     return host_state_save_result() == 0 ? 0 : -2;
 }
+static int load_test;                                                      /* pruebas (GODS_HOSTLOAD...): cargan desde el arranque, sin esperar al menu */
 static int do_load(void)
 {
+    if (!host_in_engine() && !load_test) return -1;                        /* ni en la intro ni antes del menu principal: como al guardar */
     { extern int host_text_screen(void); if (host_in_engine() && host_text_screen()) return -4; }
     if (!file_exists(slot_path(state_slot))) return -3;
     if (machine_load_snapshot(slot_path(state_slot)) != 0) return -2;
@@ -663,7 +667,7 @@ static void act_state_save(void) { int r = do_save(); say(tr(r == 0 ? "msg.state
 static void act_state_load(void)
 {
     int r = do_load(); if (getenv("GODS_HOSTKEYS")) fprintf(stderr, "cargar desde el menu: ranura %d -> %d%c", state_slot + 1, r, 10);
-    if (r == 0) { say(tr("msg.state_loaded")); close_menu(); } else say(tr(r == -3 ? "msg.state_none" : r == -4 ? "msg.state_textscreen" : "msg.state_error"));
+    if (r == 0) { say(tr("msg.state_loaded")); close_menu(); } else say(tr(r == -3 ? "msg.state_none" : r == -4 ? "msg.state_textscreen" : r == -1 ? "msg.state_notengine" : "msg.state_error"));
 }
 
 static void toast(const char *t);
@@ -782,7 +786,7 @@ static const PEnt PE[] = {
     /* base: Atari o Amiga */
     PN("sound_set", pg_sset, ps_sset), PB("amiga_16_channels", g_poly, s_poly), PN("palette_mode", pg_pal, ps_pal), PN("fade_mode", pg_fad, ps_fad),
     /* imagen */
-    PB("smooth_video", g_svid, s_svid), PN("smooth_scale", g_ssc, s_ssc), PB("wide_16_9", g_wide, s_wide), PN("wide_zoom", g_zoom, s_zoom),
+    PB("snake_smooth", g_snk, s_snk), PB("smooth_video", g_svid, s_svid), PN("smooth_scale", g_ssc, s_ssc), PB("wide_16_9", g_wide, s_wide), PN("wide_zoom", g_zoom, s_zoom),
     PB("force_raster", g_fraster, s_fraster), PB("score_integer_scale", ovi_get, ovi_set), PB("shots_original", g_sho, s_sho),
     PB("hero_gradient", hg_get, hg_set), PN("aspect", pg_asp, ps_asp),
     /* sombras */
@@ -810,7 +814,7 @@ static const PEnt PE[] = {
     PN("params.p_scan", pg_p_scan, ps_p_scan), PN("params.p_mask", pg_p_mask, ps_p_mask), PN("params.p_curv", pg_p_curv, ps_p_curv),
     PN("params.p_bright", pg_p_bright, ps_p_bright), PN("params.p_vig", pg_p_vig, ps_p_vig), PN("params.p_bloom", pg_p_bloom, ps_p_bloom),
     /* sistema, pruebas y trucos */
-    PN("state_slot", pg_slot, ps_slot), PB("copy_punishment", g_eorig, s_eorig),
+    PB("copy_punishment", g_eorig, s_eorig),
 };
 #define NPE ((int)(sizeof PE / sizeof *PE))
 static const char *pkey(const char *name, const char *key) { static char k[2][160]; static int n; n ^= 1; snprintf(k[n], sizeof k[n], "profiles.%s.%s", name, key); return k[n]; }
@@ -992,6 +996,7 @@ static void fill_options(int have_gl)
     if (have_gl) add_bool("menu.score_int_scale", "menu.score_int_scale.hint", ovi_get, ovi_set);
     add_sep("sep.smooth", 0);
     add_bool("menu.smooth_video", "menu.smooth_video.hint", g_svid, s_svid);
+    add_bool("menu.snake_smooth", "menu.snake_smooth.hint", g_snk, s_snk);
     add_choice("menu.smooth_scale", "menu.smooth_scale.hint", sub_nch, sub_txt, sub_get, sub_set);
     menu_last_enabled(menu_cur, sub_enabled);
 #ifdef GODS_GPUWAIT
@@ -1846,7 +1851,7 @@ static void key_in_game(const VEvent *ev)
         snprintf(pth, sizeof pth, "%s/saves/diag_scene.txt", user_dir()); scene_dump_ring(pth);
         toast(r == 0 ? "Diagnostico guardado (saves/diag.sav)" : "Diagnostico: solo durante un nivel");
     }
-    if (down && !ev->rep && vk == VK_F7) { int r = do_load(); toast(tr(r == 0 ? "msg.state_loaded" : r == -3 ? "msg.state_none" : r == -4 ? "msg.state_textscreen" : "msg.state_error")); }
+    if (down && !ev->rep && vk == VK_F7) { int r = do_load(); toast(tr(r == 0 ? "msg.state_loaded" : r == -3 ? "msg.state_none" : r == -4 ? "msg.state_textscreen" : r == -1 ? "msg.state_notengine" : "msg.state_error")); }
     int joy_bit = kbd_joy_bit(vk);
     if (joy_bit) kbd_state = down ? (kbd_state | joy_bit) : (kbd_state & ~joy_bit);
     int sc = kbd_scancode(vk);
@@ -2198,9 +2203,9 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
                 if (held) { machine_run_held_frame(); audio_frame_ex(master_volume, !sound_on || leave_mute()); acc -= 1.0 / rate; continue; }
                 scene_vtime = vtime;
                 int j = joy;
-                { static int hr = -2; if (hr == -2) hr = getenv("GODS_HOSTREPLAY") ? atoi(getenv("GODS_HOSTREPLAY")) : -1; if (hr >= 0 && game_frames == hr) rec_play(); }          /* prueba: R3 (cargar la ranura 6 y reproducir) en ese fotograma, por el mismo camino que el juego */
-                { static int hl = -2; if (hl == -2) hl = getenv("GODS_HOSTLOAD") ? atoi(getenv("GODS_HOSTLOAD")) : -1; if (hl >= 0 && game_frames == hl) { int r = do_load(); host_log("prueba: do_load = %d", r); } }          { static int hs = -2, hl2 = -2; if (hs == -2) { hs = getenv("GODS_HOSTSAVE") ? atoi(getenv("GODS_HOSTSAVE")) : -1; hl2 = getenv("GODS_HOSTLOAD2") ? atoi(getenv("GODS_HOSTLOAD2")) : -1; }
-            if (hs >= 0 && game_frames == hs) { int r = do_save(); host_log("prueba: do_save = %d", r); } if (hl2 >= 0 && game_frames == hl2) { int r = do_load(); host_log("prueba: do_load2 = %d", r); } }          /* prueba: cargar la ranura actual en ese fotograma */
+                { static int hr = -2; if (hr == -2) hr = getenv("GODS_HOSTREPLAY") ? atoi(getenv("GODS_HOSTREPLAY")) : -1; if (hr >= 0 && game_frames == hr) { load_test = 1; rec_play(); load_test = 0; } }          /* prueba: R3 (cargar la ranura 6 y reproducir) en ese fotograma, por el mismo camino que el juego */
+                { static int hl = -2; if (hl == -2) hl = getenv("GODS_HOSTLOAD") ? atoi(getenv("GODS_HOSTLOAD")) : -1; if (hl >= 0 && game_frames == hl) { load_test = 1; int r = do_load(); load_test = 0; host_log("prueba: do_load = %d", r); } }          { static int hs = -2, hl2 = -2; if (hs == -2) { hs = getenv("GODS_HOSTSAVE") ? atoi(getenv("GODS_HOSTSAVE")) : -1; hl2 = getenv("GODS_HOSTLOAD2") ? atoi(getenv("GODS_HOSTLOAD2")) : -1; }
+            if (hs >= 0 && game_frames == hs) { int r = do_save(); host_log("prueba: do_save = %d", r); } if (hl2 >= 0 && game_frames == hl2) { load_test = 1; int r = do_load(); load_test = 0; host_log("prueba: do_load2 = %d", r); } }          /* prueba: cargar la ranura actual en ese fotograma */
                 script_input(joyscript, keyscript, game_frames, &j);
                 inlog_gf = game_frames; if (getenv("GODS_INPUTFILE")) inf_apply(game_frames, &j);
                 { static int lj = -1; if (j != lj) { lj = j; inlog_line("J %ld %d%.0d\n", j, 0); } }

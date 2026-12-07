@@ -493,6 +493,37 @@ static void fixed_step(Scene *c)
         r->ord = (uint16_t)g->ord; r->id = 0; r->ox = r->oy = 0; c->nspr++;
     }
 }
+/* Calavera del guardian final (mundo 4): sube dibujando sus piezas cada paso ($BF3E y $BF7C; retornos $BF5C, $BF7A y $BFBC) y, al terminar de subir, el juego deja de llamarlas: lo que quedo dibujado en la
+ * pagina sigue ahi, porque en esa sala no se vuelve a pintar el fondo. Con la escena (area ampliada o movimiento suave) la imagen sale de los sprites anotados en cada paso y la calavera desaparecia
+ * (solo quedaba el casco de arriba). Se guardan las piezas del ultimo paso en que se dibujaron y se anotan en cada paso (debajo de todo lo demas) mientras dure el combate ($3B8 != 0). */
+#define BP_MAX 24
+static struct { SprRec r; int wx, wy; uint8_t gfx[16 * 128]; } bp[BP_MAX]; static int bp_n, bp_world = -1, bp_part = -1;
+static int is_bosspiece(const SprRec *r) { return r->ret == 0x00BFBC || r->ret == 0x00BF5C || r->ret == 0x00BF7A; }
+static void boss_persist(Scene *c)
+{
+    int w = rd16(0x352), pt = rd16(0x3E4);
+    if (w != bp_world || pt != bp_part || !rd16(0x3B8)) { bp_n = 0; bp_world = w; bp_part = pt; }          /* otro nivel o sin combate: nada que guardar */
+    if (w != 4 || !rd16(0x3B8)) return;
+    int any = 0; for (int i = 0; i < c->nspr; i++) if (is_bosspiece(&c->spr[i])) { any = 1; break; }
+    if (any) {                                                          /* se esta dibujando: se guardan las piezas de este paso */
+        bp_n = 0;
+        for (int i = 0; i < c->nspr && bp_n < BP_MAX; i++) {
+            const SprRec *r = &c->spr[i]; if (!is_bosspiece(r)) continue;
+            uint32_t bpr = r->kind == 2 ? 8u : 16u, n = (uint32_t)r->rows * bpr; if (n > sizeof bp[0].gfx) continue;
+            bp[bp_n].r = *r; bp[bp_n].wx = r->x + c->cx; bp[bp_n].wy = r->y + c->cy; memcpy(bp[bp_n].gfx, c->pool + r->goff, n); bp_n++;
+        }
+        return;
+    }
+    if (!bp_n || c->nspr + bp_n > SC_MAXSPR) return;
+    uint32_t need = 0; for (int k = 0; k < bp_n; k++) need += (uint32_t)bp[k].r.rows * (bp[k].r.kind == 2 ? 8u : 16u);
+    if (c->pool_used + need > c->pool_cap) return;
+    memmove(c->spr + bp_n, c->spr, (size_t)c->nspr * sizeof c->spr[0]);          /* debajo de los demas: en la pagina estaban dibujadas antes que el heroe y los enemigos */
+    for (int k = 0; k < bp_n; k++) {
+        SprRec *r = &c->spr[k]; *r = bp[k].r; uint32_t n = (uint32_t)r->rows * (r->kind == 2 ? 8u : 16u);
+        r->x = (int16_t)(bp[k].wx - c->cx); r->y = (int16_t)(bp[k].wy - c->cy); r->dest = c->page; r->gptr = 0; r->goff = c->pool_used; memcpy(c->pool + c->pool_used, bp[k].gfx, n); c->pool_used += n;
+    }
+    c->nspr += bp_n;
+}
 static void scene_flip_body(void);
 void scene_flip(void)
 {
@@ -579,6 +610,7 @@ static void scene_flip_body(void)
         if (abs(dcx) > 24 || abs(dcy) > 24) { for (int i = 0; i < c->nspr; i++) { c->spr[i].x = (int16_t)(c->spr[i].x + dcx); c->spr[i].y = (int16_t)(c->spr[i].y + dcy); } c->cx = (int16_t)rcx; c->cy = (int16_t)rcy; }
     }
     fixed_step(c);
+    boss_persist(c);
     { static int cl = -1; if (cl < 0) cl = getenv("GODS_CAMLOG") != NULL; if (cl) fprintf(stderr, "[f%llu] escena grabada: t=%.4f camara del fondo %d,%d (RAM %d,%d) heroe %d,%d%c", (unsigned long long)frame_count, c->t, c->cx, c->cy, (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8), (int16_t)rd16(0x35E), (int16_t)rd16(0x360), 10); }
     { int pv_i = nclosed ? closed[nclosed - 1] : -1;                    /* al reaparecer el heroe en otro punto (la camara salta) el primer paso aun dibuja a los enemigos del sitio anterior en sus mismas posiciones de pantalla: se quitan */
       if (pv_i >= 0 && S[pv_i].valid) {
@@ -737,6 +769,31 @@ static void draw_spr(const Scene *s, const SprRec *r, uint8_t *out, int S, int x
             }
         }
     }
+}
+
+/* Opcion "giro suave de la serpiente del jefe final" (scene_snake_smooth): la cabeza de la serpiente que sale de la calavera ($B978) tiene 16 imagenes (479-486 y 496-503: una cada 22,5 grados,
+ * sentido horario desde "derecha") y el juego salta de una a otra en cada paso. Aqui, entre el paso a y el b, el angulo va de uno al otro por el camino corto y se dibuja la imagen mas
+ * cercana girada la diferencia (<= 11,25 grados, vecino mas cercano alrededor del centro de los 32 x 32). Los graficos se leen de la tabla de sprites del juego ($10E6). */
+int scene_snake_smooth = 1;
+static int snake_k(int sid) { return sid >= 479 && sid <= 486 ? 2 * (sid - 479) : sid >= 496 && sid <= 503 ? 2 * (sid - 496) + 1 : -1; }
+static int snake_rot(const SprRec *ra, const SprRec *rb, double f, const Scene **gs, const SprRec **gr)
+{
+    static uint8_t buf[16][512]; static Scene sc; static int n;          /* sc: escena falsa con las 16 imagenes (la ruta de la GPU busca cada sprite en la tabla de su escena) */
+    int ka = snake_k(ra->sid), kb = snake_k(rb->sid); if (ka < 0 || kb < 0) return 0;
+    double kf = ka + (double)(((kb - ka + 24) % 16) - 8) * f; int kn = (int)floor(kf + 0.5); double phi = (kf - kn) * 22.5 * 3.14159265358979 / 180.0; kn = ((kn % 16) + 16) % 16;
+    int sid = (kn & 1) ? 496 + kn / 2 : 479 + kn / 2;
+    uint32_t tab = rd32(0x10E6) & 0xFFFFFF, e = tab + (uint32_t)sid * 8u; if (e + 8 > RAMSZ) return 0;
+    int rows = (int16_t)rd16(e + 2) + 1; uint32_t g = rd32(e + 4) & 0xFFFFFF; if (rows < 1 || rows > 32 || (int16_t)rd16(e) != -31 || g + 512 > RAMSZ) return 0;
+    uint8_t src[32][32]; memset(src, 0, sizeof src);
+    for (int y = 0; y < rows; y++) for (int x = 0; x < 32; x++) { const uint8_t *p = ram + g + y * 16 + (x >> 4) * 8; int b = 15 - (x & 15); src[y][x] = (uint8_t)(((((p[0] << 8) | p[1]) >> b) & 1) | (((((p[2] << 8) | p[3]) >> b) & 1) << 1) | (((((p[4] << 8) | p[5]) >> b) & 1) << 2) | (((((p[6] << 8) | p[7]) >> b) & 1) << 3)); }
+    double cs = cos(phi), sn = sin(phi); uint8_t *o = buf[n & 15]; memset(o, 0, 512);
+    for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) {
+        double dx = x - 15.5, dy = y - 15.5; int sx = (int)floor(15.5 + cs * dx + sn * dy + 0.5), sy = (int)floor(15.5 - sn * dx + cs * dy + 0.5), c;
+        if (sx < 0 || sx > 31 || sy < 0 || sy > 31 || !(c = src[sy][sx])) continue;
+        uint8_t *q = o + y * 16 + (x >> 4) * 8; int b = 15 - (x & 15); for (int k = 0; k < 4; k++) if ((c >> k) & 1) q[2 * k + (b >> 3 ? 0 : 1)] |= (uint8_t)(1u << (b & 7));
+    }
+    SprRec *r = &sc.spr[n & 15]; n++; *r = *rb; r->sid = (int16_t)sid; r->rows = 32; r->gptr = 0; r->goff = (uint32_t)((o - &buf[0][0]));
+    sc.pool = &buf[0][0]; sc.pool_cap = sizeof buf; sc.nspr = 16; sc.frame++; *gs = &sc; *gr = r; return 1;
 }
 
 void scene_compose(const Scene *s, uint8_t *out)
@@ -964,6 +1021,7 @@ static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *p
         if (main->page != r->dest) continue;
         if (r->ret == 0x01303E && getenv("GODS_HEROLOG")) fprintf(stderr, "H f=%.3f ix=%.3f iy=%.3f cam=%.3f camy=%.3f a=%d,%d b=%d,%d S=%d rows=%d hs=%d,%d m=%d%c", f, ix, iy, a->cx + f * dx, a->cy + f * dy + camoff, a->cx, a->cy, b->cx, b->cy, S, r->rows, a->hstate, b->hstate, match[i], 10);
         if (r->ret != 0x01303E && getenv("GODS_SPRLOG") && (r->y < 100 || getenv("GODS_SPRLOG")[0] == 'a')) fprintf(stderr, "SP fr=%llu sid=%d at=%.4f f=%.3f i=%d m=%d qx=%d mn=%d ret=%06X k=%d wx=%.2f wy=%.2f rx=%d ry=%d a=%d,%d b=%d,%d%c", (unsigned long long)frame_count, gr->sid, a->t, f, i, match[i], match[i] >= 0 ? other->spr[match[i]].x : -1, main == a, r->ret, r->kind, ix + a->cx + f * dx, iy + a->cy + f * dy, r->x, r->y, a->cx, a->cy, b->cx, b->cy, 10);
+        if (match[i] >= 0 && b != a && r->ret == 0xB978 && scene_snake_smooth) { int ia_ = main == a ? i : match[i], ib_ = main == a ? match[i] : i; snake_rot(&a->spr[ia_], &b->spr[ib_], f, &gs, &gr); }          /* cabeza de la serpiente del jefe final: giro suave */
         if (wi) { if (wi->n < SC_MAXSPR) { wi->it[wi->n].spr = gr; wi->it[wi->n].sc = gs == main ? NULL : gs; wi->it[wi->n].xs = rnd(ix * S) + gr->ox * S; wi->it[wi->n].ys = rnd(iy * S) + gr->oy * S; wi->n++; } }
         else draw_spr(gs, gr, out, S, rnd(ix * S) + gr->ox * S, rnd(iy * S) + gr->oy * S);
     }
