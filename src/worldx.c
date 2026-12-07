@@ -9,12 +9,10 @@
 #include "worldx.h"
 #include "../host/host.h"
 
-/* Packs de niveles propios (el selector de mundos del menu del titulo): 0 = ORIGINAL (el juego tal cual), 1 = JOTD (niveles de gods-deluxe convertidos: los cuatro mundos, solo la parte A de cada uno),
- * 2 = WORLD X (mundo propio de una parte). Cada pack es una carpeta data/<dir> con ficheros que sustituyen, con el mismo nombre, a los del disco. */
+/* Packs de niveles propios (el selector de mundos del menu del titulo): 0 = ORIGINAL (el juego tal cual), 1 = WORLD X (mundo propio de una parte). Cada pack es una carpeta data/<dir> con ficheros que sustituyen, con el mismo nombre, a los del disco. */
 typedef struct { const char *label, *dir; int n; const char *files[8]; } Pack;
 static const Pack PK[] = {
     { "ORIGINAL", NULL, 0, { NULL } },
-    { "JOTD", "packs/jotd", 8, { "clev1a.map", "calfils.0a1", "clev2a.map", "calfils.0a2", "clev3a.map", "calfils.0a3", "clev4a.map", "calfils.0a4" } },
     { "WORLD X", "worldx", 2, { "clev1a.map", "calfils.0a1" } },          /* WORLD X solo tiene la parte A del mundo 1 */
 };
 #define NPK ((int)(sizeof PK / sizeof *PK))
@@ -57,11 +55,8 @@ int worldx_next_pack(int from, int dir) { for (int k = 1; k <= NPK; k++) { int i
 /* el nivel que hay en la RAM es de WORLD X: sus calfils llevan la marca "WRLX" en la ficha de grupo 99 ($1CBFC; docs/mundo_x). Vale tambien con partidas guardadas. Con ella se quitan los
  * apanos del port que son del mapa del mundo 1 original (mapa del mundo con la otra parte, casillas corregidas, pieles de Amiga, plataforma adelantada). */
 int worldx_level(void) { return rd32(0x1CBFC) == 0x57524C58u; }
-/* que pack es el nivel de la RAM: el byte siguiente a la marca lleva el numero (los ficheros de WORLD X, hechos antes, no lo llevan: 0 = WORLD X); 0 si no es un nivel propio */
-int worldx_level_pack(void) { if (!worldx_level()) return 0; int k = rd8(0x1CC00); return k > 0 && k < NPK ? k : 2; }
-
-/* el pack i trae el mundo w (su clevWa.map): si no, al terminar el mundo anterior se vuelve al titulo en vez de seguir con el del disco */
-int worldx_pack_has_world(int i, int w) { char n[24]; snprintf(n, sizeof n, "clev%da.map", w); return i > 0 && i < NPK && own_exists(i, n); }
+/* que pack es el nivel de la RAM: 1 = WORLD X; 0 si no es un nivel propio */
+int worldx_level_pack(void) { return worldx_level() ? 1 : 0; }
 
 /* el fichero name pertenece al pack i */
 static int pack_has(int i, const char *name, size_t len)
@@ -80,26 +75,6 @@ static int put_own(int i, const char *name, uint32_t d, uint32_t max)
     memcpy(ram + d, buf, n);
     host_log("%s: %s (%u bytes) en %06X", PK[i].label, name, (unsigned)n, d);
     return 1;
-}
-
-/* Punto de salida del heroe en cada mundo: no va en el nivel sino en una tabla del programa ($2E0A, x.w y.w por mundo; $2A6E la copia en $398 y $FD66 pone ahi al heroe). Un pack puede
- * traer otra en inicio.txt ("mundo x y" por linea); los mundos que no salgan ahi, y el juego sin pack, usan la del original. Se escribe al empezar cada partida y tras cada lectura del disco. */
-static const uint16_t START_ORIG[8] = { 64, 944, 3888, 112, 64, 48, 384, 496 };
-static void start_table(void)
-{
-    static int loaded = -1; static uint16_t own[8]; static int has[4];
-    uint16_t cur[8]; for (int k = 0; k < 8; k++) cur[k] = rd16(0x2E0Au + 2u * k);
-    for (int k = 0; k < 8; k++) if (!cur[k] || cur[k] & 15 || cur[k] >= 4096) return;          /* aun no esta el programa en la RAM */
-    if (loaded != worldx_active) {
-        loaded = worldx_active; memset(has, 0, sizeof has);
-        if (worldx_active > 0 && worldx_active < NPK) {
-            char p[900]; snprintf(p, sizeof p, "%s/inicio.txt", pack_dir(worldx_active));
-            FILE *f = fopen(p, "r"); char l[200]; int w, x, y;
-            while (f && fgets(l, sizeof l, f)) if (sscanf(l, "%d %d %d", &w, &x, &y) == 3 && w >= 1 && w <= 4 && x >= 0 && x < 4096 && y >= 0 && y < 1024) { own[2 * (w - 1)] = (uint16_t)(x & ~15); own[2 * (w - 1) + 1] = (uint16_t)(y & ~15); has[w - 1] = 1; }
-            if (f) fclose(f);
-        }
-    }
-    for (int w = 0; w < 4; w++) for (int k = 0; k < 2; k++) wr16(0x2E0Au + 4u * w + 2u * k, has[w] ? own[2 * w + k] : START_ORIG[2 * w + k]);
 }
 
 /* El juego guarda en RAM los ficheros que lee y la segunda vez no vuelve al disco ($1EE34: nombres en ($1ED1E), "largo, nombre, 0" hasta un byte >= $80; fichas en ($1ED1A), 6 bytes: sectores.w,
@@ -126,14 +101,12 @@ void worldx_cache_sync(void)
             break;
         }
     }
-    start_table();
 }
 
 /* llamada tras cada lectura de sectores del juego: si es un fichero de nivel del pack en marcha, lo sustituye en el destino */
 void worldx_disk_read(int dn, uint32_t lba, uint32_t dest)
 {
-    { static int env = -1; if (env < 0) { const char *e = getenv("GODS_WORLDX"); env = !e ? 0 : (e[0] == 'j' || e[0] == 'J') ? 1 : 2; } if (env) worldx_active = env; }          /* prueba: un pack sin pasar por el menu (GODS_WORLDX=jotd o =1 / worldx) */
-    start_table();
+    { static int env = -1; if (env < 0) { const char *e = getenv("GODS_WORLDX"); env = e ? 1 : 0; } if (env) worldx_active = env; }          /* prueba: un pack sin pasar por el menu (GODS_WORLDX=1) */
     if (!worldx_active) return;
     for (int k = 0; k < PK[worldx_active].n; k++) {
         if (file_lba(dn, PK[worldx_active].files[k]) != (long)lba) continue;

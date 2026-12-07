@@ -162,7 +162,7 @@
   <string id="menu.story_shadow_x">  Historia: sombra horizontal</string>
   <string id="menu.story_shadow_y">  Historia: sombra vertical</string>
   <string id="menu.world_x">Selector de mundos en el menú principal</string>
-  <string id="menu.world_x.hint">Añade una tercera opción al menú principal del juego para elegir el mundo: ORIGINAL (el juego tal cual), JOTD (los cuatro niveles de gods-deluxe adaptados) o WORLD X (un mundo nuevo propio). Con la línea marcada, izquierda y derecha cambian de mundo; la partida empieza con «BEGIN QUEST» en el mundo elegido. Solo aparecen los mundos cuyos ficheros están en la carpeta data.</string>
+  <string id="menu.world_x.hint">Añade una tercera opción al menú principal del juego para elegir el mundo: ORIGINAL (el juego tal cual) o WORLD X (un mundo nuevo propio). Con la línea marcada, izquierda y derecha cambian de mundo; la partida empieza con «BEGIN QUEST» en el mundo elegido. Solo aparecen los mundos cuyos ficheros están en la carpeta data.</string>
   <string id="menu.gems_any">Gemas sin llevarlas una a una (mundo 2)</string>
   <string id="menu.gems_any.hint">En el original, cada hueco pide su gema concreta, no puedes llevar las de los huecos siguientes y hay que recorrerlos en orden. Con esto vale cualquier gema: al pasar bajo cualquiera de las luces se colocan todas las que lleves y la repisa baja un nivel por cada una.</string>
   <string id="menu.fire_smooth">Fuego del dragón suave</string>

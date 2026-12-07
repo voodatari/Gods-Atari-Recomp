@@ -277,7 +277,7 @@ uint32_t host_start_level(void)
 {
     cheated = 0; lsb_spr = 0;
     worldx_cache_sync();                  /* los ficheros de nivel ya guardados en RAM, los de esta partida (WORLD X o el original) */
-    if (worldx_active && !getenv("GODS_STARTLEVEL")) return 0;          /* WORLD X: siempre desde su principio (en pruebas, GODS_STARTLEVEL elige mundo tambien con un pack) */
+    if (worldx_active) return 0;          /* WORLD X: siempre desde su principio */
     static int env = -2; static int ew, ep;
     if (env == -2) { env = getenv("GODS_STARTLEVEL") != NULL; if (env) sscanf(getenv("GODS_STARTLEVEL"), "%d:%d", &ew, &ep); }
     int w = env ? ew : host_start_world, p = env ? ep : host_start_part;
@@ -1007,22 +1007,17 @@ uint32_t host_wx_menu_fire(void)
     else if (sel == 1) worldx_active = 0;          /* contrasena del juego original ("CONTINUE GAME" sigue con lo que se jugaba) */
     return 0;
 }
-/* paso al mundo siguiente ($13CA8, tras "LEVEL ... COMPLETED"): WORLD X acaba ahi y se vuelve al titulo; JOTD sigue con la parte A del mundo siguiente (la B y el guardian no estan en sus niveles) y acaba tras el cuarto */
+/* paso al mundo siguiente ($13CA8, tras "LEVEL ... COMPLETED"): WORLD X acaba ahi y se vuelve al titulo */
 void host_wx_next_world(void)
 {
-    int pk = worldx_level_pack();
-    if (!pk) return;
-    if (pk == 1) {
-        int w = rd16(0x352);
-        if (w >= 1 && w < 4 && worldx_pack_has_world(1, w + 1)) { wr16(0x3E4, 1); return; }          /* como si acabara de terminar la parte B: el juego pasa al mundo siguiente, parte A */
-    }
+    if (!worldx_level_pack()) return;
     worldx_active = 0; exit_to_title();
 }
 /* con el nivel en marcha la marca de la RAM manda (vale para partidas guardadas; en el titulo y las cargas se conserva lo elegido en el menu) y el rotulo del final del mundo dice "WORLD X" */
 static void wx_step(void)
 {
     static const char orig[21] = "     LEVEL  ONE     ", wx[21] = "      WORLD  X      ";
-    int pk = worldx_level_pack(), on = pk != 0, isx = pk == 2;
+    int pk = worldx_level_pack(), on = pk != 0, isx = on;
     if (host_in_engine() && frame_count < last_loop_frame + 3) worldx_active = pk;
     if (!memcmp(ram + 0x149D0, isx ? orig : wx, 20)) memcpy(ram + 0x149D0, isx ? wx : orig, 20);
     if (rd16(0x14964) == (on ? 3 : 0x7FFF)) wr16(0x14964, on ? 0x7FFF : 3);          /* guion del mundo 1 (puntos de control 3, 6 = pasar a la parte B, ...): los mundos propios no tienen parte B y acaban en su puerta de salida */
