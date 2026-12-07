@@ -161,8 +161,8 @@
   <string id="menu.text_shadow_y">  Text: vertical shadow</string>
   <string id="menu.story_shadow_x">  Story: horizontal shadow</string>
   <string id="menu.story_shadow_y">  Story: vertical shadow</string>
-  <string id="menu.world_x">WORLD X in the main menu</string>
-  <string id="menu.world_x.hint">Adds a third option, WORLD X, to the game's main menu: a new world (under construction, for now a test room) built with the graphics of world 1.</string>
+  <string id="menu.world_x">World selector in the main menu</string>
+  <string id="menu.world_x.hint">Adds a third option to the game's main menu to choose the world: ORIGINAL (the game as it is), JOTD (the four gods-deluxe levels, adapted) or WORLD X (a new world of our own). With the line selected, left and right change the world and fire starts the game. Only the worlds whose files are in the data folder are offered.</string>
   <string id="menu.gems_any">Carry all the gems at once (world 2)</string>
   <string id="menu.gems_any.hint">In the original, each slot asks for its own gem, you must not carry the gems for the later slots and you have to visit them in order. With this any gem will do: walking under any of the lights places every gem you carry and the ledge goes down one level for each.</string>
   <string id="menu.fire_smooth">Smooth dragon fire</string>

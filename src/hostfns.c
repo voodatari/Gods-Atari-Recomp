@@ -982,39 +982,49 @@ static int wx_item = -1;
 static uint64_t menu_draw_frame;
 extern int machine_cpu_original;
 int host_title_menu(void) { return !machine_cpu_original && menu_draw_frame && frame_count < menu_draw_frame + 4; }
+int host_menu_pad;          /* direccion pulsada en el menu del titulo (con la repeticion de teclado ya aplicada): la deja host/gods_host.c y se consume aqui */
 void host_wx_menu_draw(void)
 {
-    wx_item = -1;
+    int prev_item = wx_item; wx_item = -1;
     menu_draw_frame = frame_count; title_draws++;
     int last = rd16(0x6364);
-    if (!worldx_menu || !worldx_present() || last > 2) { if (rd16(0x50C) > last) wr16(0x50C, (uint16_t)last); return; }
-    uint8_t keep[12]; memcpy(keep, ram + 0x633A, sizeof keep); memcpy(ram + 0x633A, "WORLD X", 8);
+    if (!worldx_menu || !worldx_present() || last > 2) { if (rd16(0x50C) > last) wr16(0x50C, (uint16_t)last); host_menu_pad = 0; return; }
+    if (!worldx_pack_present(worldx_sel)) worldx_sel = 0;
+    if (prev_item >= 0 && rd16(0x50C) == prev_item && (host_menu_pad & 0x0C))          /* izquierda / derecha sobre la linea: cambia de pack */
+        worldx_sel = worldx_next_pack(worldx_sel, (host_menu_pad & 0x08) ? 1 : -1);
+    host_menu_pad = 0;
+    uint8_t keep[12]; memcpy(keep, ram + 0x633A, sizeof keep); memset(ram + 0x633A, 0, sizeof keep); snprintf((char *)ram + 0x633A, sizeof keep, "%s", worldx_label(worldx_sel));
     wr16(0x13478, (uint16_t)(0x52 + 0x20 * (last + 1))); cg_a0 = 0x633A; call_game(0x134AE, 0, 0, 0); cg_a0 = 0;
     memcpy(ram + 0x633A, keep, sizeof keep);
     wx_item = last + 1; wr16(0x6364, (uint16_t)wx_item);
 }
-/* fuego en el menu ($6468): 1 = se ha elegido WORLD X (se empieza partida como con "BEGIN QUEST") */
+/* fuego en el menu ($6468): 1 = se ha elegido la linea del selector (se empieza partida como con "BEGIN QUEST", con el pack que muestre) */
 uint32_t host_wx_menu_fire(void)
 {
     int sel = rd16(0x50C);
-    if (wx_item >= 0 && sel == wx_item) { worldx_active = 1; return 1; }
+    if (wx_item >= 0 && sel == wx_item) { worldx_active = worldx_sel; return 1; }
     if (sel <= 1) worldx_active = 0;          /* partida o contrasena del juego original ("CONTINUE GAME" sigue con lo que se jugaba) */
     return 0;
 }
-/* paso al mundo siguiente ($13CA8, tras "LEVEL ... COMPLETED"): WORLD X acaba ahi y se vuelve al titulo */
+/* paso al mundo siguiente ($13CA8, tras "LEVEL ... COMPLETED"): WORLD X acaba ahi y se vuelve al titulo; JOTD sigue con la parte A del mundo siguiente (la B y el guardian no estan en sus niveles) y acaba tras el cuarto */
 void host_wx_next_world(void)
 {
-    if (!worldx_level()) return;
+    int pk = worldx_level_pack();
+    if (!pk) return;
+    if (pk == 1) {
+        int w = rd16(0x352);
+        if (w >= 1 && w < 4) { wr16(0x3E4, 1); return; }          /* como si acabara de terminar la parte B: el juego pasa al mundo siguiente, parte A */
+    }
     worldx_active = 0; exit_to_title();
 }
 /* con el nivel en marcha la marca de la RAM manda (vale para partidas guardadas; en el titulo y las cargas se conserva lo elegido en el menu) y el rotulo del final del mundo dice "WORLD X" */
 static void wx_step(void)
 {
     static const char orig[21] = "     LEVEL  ONE     ", wx[21] = "      WORLD  X      ";
-    int on = worldx_level();
-    if (host_in_engine() && frame_count < last_loop_frame + 3) worldx_active = on;
-    if (!memcmp(ram + 0x149D0, on ? orig : wx, 20)) memcpy(ram + 0x149D0, on ? wx : orig, 20);
-    if (rd16(0x14964) == (on ? 3 : 0x7FFF)) wr16(0x14964, on ? 0x7FFF : 3);          /* guion del mundo 1 (puntos de control 3, 6 = pasar a la parte B, ...): WORLD X solo tiene una parte y acaba en su puerta de salida */
+    int pk = worldx_level_pack(), on = pk != 0, isx = pk == 2;
+    if (host_in_engine() && frame_count < last_loop_frame + 3) worldx_active = pk;
+    if (!memcmp(ram + 0x149D0, isx ? orig : wx, 20)) memcpy(ram + 0x149D0, isx ? wx : orig, 20);
+    if (rd16(0x14964) == (on ? 3 : 0x7FFF)) wr16(0x14964, on ? 0x7FFF : 3);          /* guion del mundo 1 (puntos de control 3, 6 = pasar a la parte B, ...): los mundos propios no tienen parte B y acaban en su puerta de salida */
 }
 
 void amsnd_set_world(int w, int stage);
@@ -1053,6 +1063,7 @@ uint32_t host_flip_hook(void)
         }
     }
     scene_flip();                                                         /* despues de la espera: asi el instante del paso es el del cambio de pagina real */
+    { static long jt = -2; if (jt == -2) jt = getenv("GODS_JUMPTITLE") ? atol(getenv("GODS_JUMPTITLE")) : -1; if (jt >= 0 && (long)frame_count >= jt) { jt = -1; exit_to_title(); } }          /* prueba sin ventana: salta al menu del titulo en ese fotograma, sin esperar a la historia */
     if (exit_req && in_game_ctx()) exit_to_title();
     return 0;
 }
