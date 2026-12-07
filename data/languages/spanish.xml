@@ -312,6 +312,15 @@
   <string id="side.help_mask">Clic y arrastrar: pintar o borrar cielo | A: máscara automática | M: bloques | G: degradado | F2: regiones | Esc / F3: salir</string>
   <string id="menu.snake_smooth">Giro suave de la serpiente del jefe final</string>
   <string id="menu.snake_smooth.hint">La cabeza de la serpiente que sale de la calavera del jefe final gira a saltos de 22,5 grados. Con esto sus giros se suavizan (se gira la imagen más cercana la diferencia). Solo con el movimiento suave. No es como el original.</string>
+  <string id="menu.frame_delay">Retraso de fotograma (menos lag de mando)</string>
+  <string id="menu.frame_delay.hint">Espera tras cada refresco de pantalla antes de leer el mando y calcular el fotograma, de modo que el mando se lee lo más tarde posible antes de enseñar la imagen (el «frame delay» de RetroArch). Automático se ajusta a lo que tarda el juego; si la imagen se entrecorta, bájalo o desactívalo. Ahorra hasta unos 10 ms.</string>
+  <string id="val.fdelay.0">No</string>
+  <string id="val.fdelay.1">Automático</string>
+  <string id="val.fdelay.2">2 ms</string>
+  <string id="val.fdelay.3">4 ms</string>
+  <string id="val.fdelay.4">6 ms</string>
+  <string id="val.fdelay.5">8 ms</string>
+  <string id="val.fdelay.6">10 ms</string>
   <string id="menu.hero_gradient">Cielo de la intro en degradado</string>
   <string id="menu.hero_gradient.hint">En la imagen del héroe de la intro, las cinco franjas del cielo y su tramado se sustituyen por un degradado suave que pasa por los mismos colores a la misma altura (solo con el área ampliada 16:9).</string>
   <string id="side.region">región</string>

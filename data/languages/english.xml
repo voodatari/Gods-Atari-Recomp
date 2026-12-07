@@ -312,6 +312,15 @@
   <string id="side.help_mask">Click and drag: paint or erase sky | A: automatic mask | M: blocks | G: gradient | F2: regions | Esc / F3: exit</string>
   <string id="menu.snake_smooth">Smooth final boss snake rotation</string>
   <string id="menu.snake_smooth.hint">The head of the snake that comes out of the final boss skull turns in 22.5 degree steps. With this its turns are smoothed (the nearest picture is rotated by the difference). Only with smooth motion. Not as in the original.</string>
+  <string id="menu.frame_delay">Frame delay (less input lag)</string>
+  <string id="menu.frame_delay.hint">Waits after each screen refresh before reading the controls and computing the frame, so the controls are read as late as possible before the image is shown (RetroArch's frame delay). Automatic adjusts to how long the game takes; if the picture starts to stutter, lower it or turn it off. Saves up to about 10 ms.</string>
+  <string id="val.fdelay.0">Off</string>
+  <string id="val.fdelay.1">Automatic</string>
+  <string id="val.fdelay.2">2 ms</string>
+  <string id="val.fdelay.3">4 ms</string>
+  <string id="val.fdelay.4">6 ms</string>
+  <string id="val.fdelay.5">8 ms</string>
+  <string id="val.fdelay.6">10 ms</string>
   <string id="menu.hero_gradient">Intro sky as a gradient</string>
   <string id="menu.hero_gradient.hint">On the intro hero picture, the five sky bands and their dithering are replaced by a smooth gradient through the same colours at the same heights (only with the wide 16:9 area).</string>
   <string id="side.region">region</string>
