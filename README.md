@@ -1,52 +1,153 @@
-# Gods-Atari-Recomp
+# Gods – Atari ST recomp
 
-Port nativo para Windows y Linux de *Gods* (Atari ST) hecho como recompilacion estatica del codigo 68000 a C, con area de juego ampliada (16:9 + zoom 1-3x) compuesta en la GPU.
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-Documentacion completa (estructura, fallos del original corregidos y mejoras): [`docs/DOCUMENTACION.md`](docs/DOCUMENTACION.md).
+A native Windows and Linux port of **Gods** (The Bitmap Brothers, 1991), made by statically recompiling the Atari ST version's 68000 code to C.
+The original game runs unchanged at its core. Around it, a new host adds a widened 16:9 picture, smooth 60 fps motion, Amiga sound and graphics,
+save states, gamepad support and much more. Every addition can be turned off to get the original game back.
 
-- `src/`, `host/`: nucleo del port y anfitrion (ventana, audio, presentacion, GPU, menu).
-- `gen/`: C generado a partir del codigo 68000 del juego.
-- `data/`, `shaders/`: idiomas, mapa de la zona ampliada y filtros de pantalla.
-- `port/`: capa portable (hilos y ficheros, dibujo 2D de los menus con fuente incluida, ventana SDL de Linux, AppImage).
-- `third_party/`: libopenmpt, minimp3, stb_vorbis, stb_truetype y la fuente Noto Sans (ver `third_party/THIRD_PARTY.md`).
-- `data/music/`: musica de fondo (Pixabay Content License; autores en `creditos.txt`). Se activa en el menu.
+*Versión en español: [README.es.md](README.es.md).*
 
-## Compilar en Windows
-Hace falta Windows, Git Bash, Python y Zig como compilador (`pip install ziglang`).
+> [!WARNING]
+> **This is the first test release and it may have bugs**, especially in the 16:9 widened view and with zoom. It has been tested
+> very thoroughly, but please [report any problem](../../issues) you find.
 
-    bash mk.sh
+**No game files are included.** You need your own copy of the Atari ST disks (and, if you want them, the Amiga disks).
 
-El resultado es `build/gods.exe`. La primera vez tarda varios minutos porque compila libopenmpt.
+## How to play
 
-## Compilar en Linux
-Hace falta gcc/g++, pkg-config, SDL2 y OpenGL (Debian/Ubuntu: `sudo apt install build-essential pkg-config libsdl2-dev libgl-dev`).
+### With RecompLauncher (easiest)
+Install the game from [RecompLauncher](https://recomplauncher.com) and pick your disk files when it asks for them:
 
-    bash build-linux.sh          # build-linux/gods
-    bash package-linux.sh        # dist/Gods-Atari-Recomp-for-Linux-x64.appimage
+- **Disc 1 and Disc 2** (required): the Atari ST disks.
+- **Amiga version** (optional): `Gods.lha` (the WHDLoad package), or the two Amiga disks. This adds the Amiga music, sound effects and graphics.
 
-En GitHub se compila a mano con Actions (`gh workflow run linux.yml`); la AppImage queda como artefacto.
+The launcher keeps your saves and options in its own folder for the game.
 
-La AppImage lleva SDL2; hacen falta OpenGL 3.3 (perfil de compatibilidad) y su controlador. Opciones, partidas y
-registros se guardan en `~/.config/gods/`; los discos del juego se ponen en `~/.local/share/gods/originals/` (los mismos
-ficheros que en Windows, ver abajo). Variables: `GODS_USER_DIR`, `GODS_DATA_DIR`, `SDL_AUDIODRIVER`.
+### By hand
+1. Download the release for your system from [Releases](../../releases):
+   - Windows: `Gods-Atari-Recomp-vX.Y.Z-Windows-x64.zip`, unzipped anywhere; run `gods.exe`.
+   - Linux: the `.AppImage` (make it executable and run it) or the `.tar.xz` (unpack it and run `AppRun`).
+2. Put your disk files in the `originals` folder:
+   - Windows: `originals` next to `gods.exe`.
+   - Linux: `~/.local/share/gods/originals/`.
+3. Start the game. If a disk is missing or not recognised, the game shows a screen that explains what is needed.
 
-## Ficheros del juego
-Los discos originales no estan en el repositorio. Copialos en la carpeta `originals` junto al ejecutable (`build/originals/`); el programa solo los lee de ahi:
+### Disk files the game recognises
+Each file is recognised by its name or by its CRC32 (either is enough).
 
-Cada imagen se reconoce por el nombre o por el CRC32 (basta uno de los dos). La lista completa, con tamaños y los CRC32 de las imagenes de
-Amiga, esta en `docs/DOCUMENTACION.md`, apartado 1.1.
+| Disk | File | Size | CRC32 |
+|---|---|---|---|
+| Atari ST 1 | `Gods (1991)(Renegade)(Disk 1 of 2).zip`, or the `.stx` inside it | 872 604 (`.stx`) | `E3F52F99` |
+| Atari ST 1 | `GO1`, or any `.st` sector image | 819 200 | `19E36DA6` or `8380ED44` |
+| Atari ST 2 | `Gods (1991)(Renegade)(Disk 2 of 2).zip`, or the `.stx` inside it | 866 290 (`.stx`) | `85C273EE` |
+| Atari ST 2 | `GO2`, or any `.st` sector image | 819 200 | `6C40E49E` |
+| Amiga (optional) | WHDLoad `Gods.lha` | | `3B3899E6` |
+| Amiga (optional) | WHDLoad `Disk.1` and `Disk.2` | | `DED5A6F0`, `932D8D6D` |
+| Amiga (optional) | TOSEC `.adf` images (loose or in a `.zip`) of `Gods v1.00 (1991-03-28)(Renegade)(Disk 1 of 2)` and `(Disk 2 of 2)` | | |
 
-- Atari ST (obligatorio, los dos discos; para cada disco vale cualquiera de estas formas):
+The three Amiga disk 1 images tagged `[cr CSL][t +54 NRG]` carry different music and are not supported.
 
-  | disco | nombre | formato | CRC32 |
-  |---|---|---|---|
-  | 1 | `Gods (1991)(Renegade)(Disk 1 of 2).zip` o el `.stx` de dentro | Pasti `.stx` (872604 bytes) | `E3F52F99` |
-  | 1 | `GO1` o cualquier `.st` | imagen de sectores (819200 bytes) | `19E36DA6` u `8380ED44` (sacado del `.stx`) |
-  | 2 | `Gods (1991)(Renegade)(Disk 2 of 2).zip` o el `.stx` de dentro | Pasti `.stx` (866290 bytes) | `85C273EE` |
-  | 2 | `GO2` o cualquier `.st` | imagen de sectores (819200 bytes) | `6C40E49E` |
+### Controls
+| | Keyboard | Gamepad (XInput) |
+|---|---|---|
+| Move, jump, climb | Arrow keys | Left stick or D-pad |
+| Fire | Ctrl or Space | A |
+| Quick rocket launcher | | B |
+| Switch the graphics between Atari and Amiga | F6 | Select (Back) |
+| Zoom in / zoom out | Page Up / Page Down | L1 / R1 (LB / RB) |
+| Widened 16:9 view on/off | F9 | Right trigger |
+| Menu | Esc | Start |
+| Save state / load state | F5 / F7 | |
+| Full screen | F11 | |
 
-- Amiga (opcional, para su sonido, su musica y sus graficos): el paquete WHDLoad `Gods.lha` (CRC32 `3B3899E6`), o sus `Disk.1` (`DED5A6F0`)
-  y `Disk.2` (`932D8D6D`) en `originals` (o en `originals/Amiga/`, como antes), o imagenes `.adf` (sueltas o en `.zip`): valen las TOSEC
-  `Gods v1.00 (1991-03-28)(Renegade)(Disk 1 of 2)` (13 de 16: no las tres `[cr CSL][t +54 NRG]`, que traen otra musica) y las 14 `(Disk 2 of 2)`.
+Every key and button can be changed in the menu (**Controls** tab), including next/previous weapon, a quick rocket launcher and a quick grenade.
 
-Repositorio privado.
+### Requirements
+- Windows 10 or later (64-bit), or Linux x86-64 with glibc 2.35 or later (Ubuntu 22.04 or newer and similar).
+- A graphics card with OpenGL 3.3.
+
+## What this port adds
+
+The game logic is the original 68000 code, recompiled. These are the changes around it.
+
+### Picture
+- **Widened 16:9 play area** with a zoom from 1× to 3×. You see more of the level at each side instead of black bars. Enemies, items, bosses and the status line work properly in the wider view.
+- **Smooth motion at 60 fps.** The game updates at its original rate and the port interpolates between steps with sub-pixel precision. This includes a smooth vertical camera, smooth enemy turns, a continuous dragon flame, and a final-boss snake that turns smoothly as it leaves the skull.
+- **24-bit fades and gradients.** Fade-ins and fade-outs and the raster colour bars (skies, stained glass) can be smooth instead of using the ST's 512 colours. The intro hero's sky and the final picture's sky can be a smooth gradient.
+- **Real-time shadows** for the hero, enemies, explosions, texts and logo, with adjustable opacity.
+- **Screen filters**: smooth bilinear filtering, CRT shaders (built in and external, such as fakelottes), the original CRT aspect ratio, and integer-scaled score panels.
+- **Atari or Amiga graphics.** Switch between the ST tiles and sprites and the Amiga ones (with the Amiga disks).
+- **Side panels for the still screens** (title, shop, intro hero, final picture) so they also fill a 16:9 screen.
+- Widened views of the score screen, the shop and the level-code screen, with the shopkeeper centred.
+
+### Sound
+- **Atari ST sound** (emulated YM2149 chip, with an optional soft filter) or **Amiga sound** (the Amiga version's own sound engine, with the Amiga filter and 16 channels for effects).
+- **Positional sound** and **reverb**, both adjustable.
+- **Optional background music** in-game: one track per world and per guardian (royalty-free tracks, Pixabay licence).
+- The **Amiga intro music** with clean fade-ins and fade-outs, and the Amiga intro music on the **final picture** after the last boss (with the Amiga disks).
+- **Low-latency audio** (WASAPI on Windows).
+
+### Controls and latency
+- Keyboard and **gamepad** (XInput), with every key and button remappable.
+- **Low input lag**: fast input polling on its own thread, **frame delay** (like RetroArch's), and an optional fixed presentation delay.
+- Letters for level codes and names are typed at the original speed, one letter per press.
+
+### Menu, saves and options
+- A **menu of its own** in the game window, in **English and Spanish**.
+- **Profiles**: four ready-made sets of options (Enhanced Amiga, Enhanced Atari ST, Original Amiga, Original Atari ST), and you can save your own under a name. The "Original" profiles turn the enhancements off: 4:3 picture, original fades and colours, no shadows, no smoothing, no music or reverb, original CPU speed.
+- **Save and load anywhere** in the game, with 5 slots.
+- **Level select** (world and part, with an optional shop), **cheats** (infinite energy, lives or money; scores made with cheats don't enter the high-score table), rapid fire, and original (with slowdowns) or fast CPU speed.
+- **Gems**: an option to carry all the gems at once (for the world 2 puzzle).
+- **Quit to the main menu** at any time.
+- Its own **loading and help screens**, including one that explains which disk files are missing.
+
+### Fixes
+**A bug of the original game, fixed:**
+- When a special object (such as a vase) bursts, its pieces fly without checking for walls, and with the smallest push they land inside the floor, a step or a wall. Items could fall through the floor and be lost. The port moves only the pieces that would end up inside something solid, from the moment they would go in. Everything else stays exactly as in the original.
+
+**Problems of the Atari ST disk data, fixed so the game looks and behaves as intended:**
+- A wrong tile in world 2 (a piece of altar instead of stone).
+- The levers in worlds 2 and 4 showing a cup or a gem instead of the lever plate.
+- The dead guardian of world 3 drawn with pieces of bricks in its body.
+- The door list not cleared when moving from part A to part B of a level.
+- The final picture's palette missing on the ST disk.
+- The copy-protection value: by default the port uses the one from the original disk. An option ("Copy protection penalty") gives the harder behaviour of other copies (guardians with millions of hit points, lives that don't go up).
+
+## Where files are kept
+| | Windows | Linux (AppImage / tar.xz) | RecompLauncher |
+|---|---|---|---|
+| Disk files | `originals/` next to `gods.exe` | `~/.local/share/gods/originals/` | chosen in the launcher |
+| Options (`options.json`) and saves (`saves/`) | next to `gods.exe` | `~/.config/gods/` | the launcher's data folder for the game |
+
+The first time it runs, the game creates `options.json` from `data/options_default.json`.
+
+## Building from source
+
+**Windows.** You need Git Bash, Python and Zig as the compiler (`pip install ziglang`).
+
+    bash mk.sh                         # build/gods.exe (the first build takes a few minutes: it compiles libopenmpt)
+    bash package-windows.sh v1.0.0     # dist/Gods-Atari-Recomp-v1.0.0-Windows-x64.zip
+
+**Linux.** You need gcc/g++, pkg-config, SDL2 and OpenGL development files (Debian/Ubuntu: `sudo apt install build-essential pkg-config libsdl2-dev libgl-dev`).
+
+    bash build-linux.sh                # build-linux/gods
+    bash package-linux.sh v1.0.0       # dist/...-Linux-x64.AppImage and .tar.xz (needs curl, squashfs-tools, xz)
+
+Releases for Linux are built by GitHub Actions (`.github/workflows/linux.yml`) in an Ubuntu 22.04 container. The workflow runs when a `v*` tag is pushed and adds the files to that release.
+
+### Command line and environment
+- `--disk1=<file> --disk2=<file>`: the Atari ST disks to use instead of searching `originals`. `--amiga1=<file> --amiga2=<file>`: the Amiga ones (`--amiga1` alone for `Gods.lha`). If the Atari disks given this way can't be read, the game exits with code 3.
+- `RECOMPLAUNCHER_DATA`: the folder for options, saves and logs (set by RecompLauncher). `RECOMPLAUNCHER_MODE=bigpicture` starts in full screen.
+- Linux: `GODS_USER_DIR` (options and saves), `GODS_DATA_DIR` (disk files), `SDL_AUDIODRIVER`.
+
+### Repository layout
+- `src/`, `host/`: the port's core and host (window, audio, presentation, GPU, menu).
+- `gen/`: the C code generated from the game's 68000 code.
+- `port/`: the portable layer (threads, files, menu drawing, the Linux SDL window, the AppImage).
+- `data/`, `shaders/`: languages, the default options, the widened-area map, screen filters and background music (`data/music/creditos.txt`).
+- `third_party/`: libopenmpt, minimp3, stb_vorbis, stb_truetype and the Noto Sans font (see [`third_party/THIRD_PARTY.md`](third_party/THIRD_PARTY.md)).
+- `recomplauncher.json`: the description of the game for RecompLauncher.
+
+## Legal
+Gods is © The Bitmap Brothers. This is an unofficial fan project with no connection to its authors. The repository and the releases contain no game data: you need your own copy of the game.
