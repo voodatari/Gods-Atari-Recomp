@@ -3,9 +3,9 @@
 
 world1 = +0.8
 world2 = -3.7
-world3 = -4.4
+world3 = 2.2
 world4 = -3.5
 boss1 =  +2.2
 boss2 = -4.3
 boss3 = -4.5
-boss4 = -4.5
+boss4 = 2.0

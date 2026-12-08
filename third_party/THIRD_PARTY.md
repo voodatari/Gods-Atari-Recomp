@@ -9,7 +9,7 @@
 | Noto Sans Regular & Bold | `fonts/NotoSans-*.ttf`, embedded in `port/ui2d_fonts.c` | menu font | SIL Open Font License 1.1 (below) | https://github.com/notofonts |
 | SDL2 (Linux build) | bundled as a shared library in the AppImage | window, audio, gamepads | zlib | https://libsdl.org |
 
-The background music tracks in `data/music/` are under the Pixabay Content License (authors in `data/music/creditos.txt`).
+The background music tracks in `data/music/` are under the Pixabay Content License, except `world3.mp3`, made with Suno (authors in `data/music/credits.txt`).
 The portable layer in `port/` (menus drawing, SDL window, threads) comes from the author's Dogs of War port.
 
 -----------------------------------------------------------

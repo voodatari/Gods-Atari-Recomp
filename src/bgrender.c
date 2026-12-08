@@ -41,7 +41,7 @@ int bg_part(void) { if (use_snap()) return lsn.part; int p = skin_ram_part(); re
 /* ---------------------------------------------------------------------------- mapa del mundo
  * Cada mundo tiene dos partes (A y B) con su mapa de 128 x 64 casillas y su juego de tiles; el juego solo tiene cargada una y, con la ventana ampliada, se ve a la vez parte de la otra zona
  * (con los tiles de la parte cargada salen huecos y tiles equivocados). Se guarda una copia de cada parte (mapa y tiles): la de la parte cargada se actualiza en cada paso desde la RAM, la otra
- * es la del disco o la de la ultima vez que se jugo en ella (puertas y bloques como se dejaron). data/duenos.bin (experimento/duenos.py) dice, por mundo y casilla, que parte la dibuja bien:
+ * es la del disco o la de la ultima vez que se jugo en ella (puertas y bloques como se dejaron). data/owners.bin (experimento/duenos.py) dice, por mundo y casilla, que parte la dibuja bien:
  * 0 = A, 1 = B, 0xFF = las dos igual, 0xFE = sin pruebas (la parte cargada). Las casillas de la ventana original (320 x 192 alrededor de la camara oculta) con un tile valido de la parte
  * cargada salen siempre de ella: lo que se ve donde se juega coincide con por donde se puede pasar.
  * El id que devuelve bg_map_id para el dibujo es parte * 128 + id (0 = vacia): asi una escena grabada sigue siendo valida aunque despues se cambie de parte. */
@@ -51,7 +51,7 @@ static uint8_t own_m[4][2][8192]; static int own_ok = -1;
 int skin_atari_part(int world, int part, uint8_t *map, uint8_t (*tiles)[512], int *n);
 static void own_load(void)
 {
-    own_ok = 0; char p[800]; snprintf(p, sizeof p, "%s/data/duenos.bin", app_dir());
+    own_ok = 0; char p[800]; snprintf(p, sizeof p, "%s/data/owners.bin", app_dir());
     FILE *f = fopen(p, "rb"); if (!f) return;
     char h[8]; if (fread(h, 1, 8, f) == 8 && !memcmp(h, "DUENOS01", 8) && fread(own_m, 1, sizeof own_m, f) == sizeof own_m) own_ok = 1;
     fclose(f);
@@ -311,7 +311,7 @@ int bg_cell_fix(int c, int r)                                          /* id vir
 }
 const uint8_t *bg_cell_fix_gfx(int vid) { return vid >= CELL_VID0 && vid < CELL_VID0 + 5 ? CELL_GFX_IDX[vid - CELL_VID0] : NULL; }
 /* Casillas copiadas a mano en el modo de marcar tiles (F4, teclas C y V): la casilla (columna, fila) de un mundo se dibuja con lo que se dibuja en otra del mismo mundo (para rellenar
- * huecos negros). Solo en el dibujo (area ampliada y pieles), como CELL_FIX; se guardan en tiles_copiados.txt ("mundo columna fila columna_origen fila_origen"). */
+ * huecos negros). Solo en el dibujo (area ampliada y pieles), como CELL_FIX; se guardan en copied_tiles.txt ("mundo columna fila columna_origen fila_origen"). */
 #define CP_MAX 2048
 static struct { uint8_t world, col, row, scol, srow; } cps[CP_MAX]; static int ncps, cps_loaded; static char cps_path[900];
 static void cp_load(void)

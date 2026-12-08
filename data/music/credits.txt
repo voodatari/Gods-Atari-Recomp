@@ -1,0 +1,10 @@
+﻿Musica de fondo de Gods (port). Todas las pistas son de Pixabay, con su Pixabay Content License (https://pixabay.com/service/license-summary/), salvo world3, hecha con Suno (https://suno.com).
+
+world1: "Ancient Histroy" de BackgroundMusicMaster - https://pixabay.com/music/world-ancient-histroy-445402/
+world2: "Ancient Temple Mysterious Ethnic Music" de alex-morgan - https://pixabay.com/music/world-ancient-temple-mysterious-ethnic-music-587426/
+world3: hecha con Suno (https://suno.com) para este port
+world4: "Dark Suspense Thriller" de alex-morgan - https://pixabay.com/music/ambient-dark-suspense-thriller-528314/
+boss1: "Ancient War" de The_Mountain - https://pixabay.com/music/main-title-ancient-war-141474/
+boss2: "Ancient Egypt" de Echobrainz - https://pixabay.com/es/music/mundo-ancient-egypt-616742/
+boss3: "Soundtrack Music For Movies" de alex-morgan - https://pixabay.com/music/orchestral-soundtrack-music-for-movies-583287/
+boss4: "Powerful Heroic Epic Music" de alex-morgan - https://pixabay.com/music/orchestral-powerful-heroic-epic-music-583262/

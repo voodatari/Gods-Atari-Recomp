@@ -39,9 +39,10 @@ Each file is recognised by its name or by its CRC32 (either is enough).
 | Disk | File | Size | CRC32 |
 |---|---|---|---|
 | Atari ST 1 | `Gods (1991)(Renegade)(Disk 1 of 2).zip`, or the `.stx` inside it | 872 604 (`.stx`) | `E3F52F99` |
-| Atari ST 1 | `GO1`, or any `.st` sector image | 819 200 | `19E36DA6` or `8380ED44` |
+| Atari ST 1 | `GO1`, from Pera Putnik's hard-disk version | 819 200 | `19E36DA6` |
+| Atari ST 1 | a `.st` sector image (for example, made from the `.stx`) | 819 200 | `8380ED44` |
 | Atari ST 2 | `Gods (1991)(Renegade)(Disk 2 of 2).zip`, or the `.stx` inside it | 866 290 (`.stx`) | `85C273EE` |
-| Atari ST 2 | `GO2`, or any `.st` sector image | 819 200 | `6C40E49E` |
+| Atari ST 2 | `GO2`, from Pera Putnik's hard-disk version, or a `.st` sector image | 819 200 | `6C40E49E` |
 | Amiga (optional, strongly recommended) | WHDLoad `Gods.lha` | | `3B3899E6` |
 | Amiga (optional, strongly recommended) | WHDLoad `Disk.1` and `Disk.2` | | `DED5A6F0`, `932D8D6D` |
 | Amiga (optional, strongly recommended) | TOSEC `.adf` images (loose or in a `.zip`) of `Gods v1.00 (1991-03-28)(Renegade)(Disk 1 of 2)` and `(Disk 2 of 2)` | | |
@@ -83,7 +84,7 @@ The game logic is the original 68000 code, recompiled. These are the changes aro
 ### Sound
 - **Atari ST sound** (emulated YM2149 chip, with an optional soft filter) or **Amiga sound** (the Amiga version's own sound engine, with the Amiga filter and 16 channels for effects).
 - **Positional sound** and **reverb**, both adjustable.
-- **Optional background music** in-game: one track per world and per guardian (royalty-free tracks, Pixabay licence).
+- **Optional background music** in-game: one track per world and per guardian (tracks from Pixabay under its licence, and the world 3 one made with Suno; see `data/music/credits.txt`).
 - The **Amiga intro music** with clean fade-ins and fade-outs, and the Amiga intro music on the **final picture** after the last boss (with the Amiga disks).
 - **Low-latency audio** (WASAPI on Windows).
 
@@ -144,7 +145,7 @@ Releases for Linux are built by GitHub Actions (`.github/workflows/linux.yml`) i
 - `src/`, `host/`: the port's core and host (window, audio, presentation, GPU, menu).
 - `gen/`: the C code generated from the game's 68000 code.
 - `port/`: the portable layer (threads, files, menu drawing, the Linux SDL window, the AppImage).
-- `data/`, `shaders/`: languages, the default options, the widened-area map, screen filters and background music (`data/music/creditos.txt`).
+- `data/`, `shaders/`: languages, the default options, the widened-area map, screen filters and background music (`data/music/credits.txt`).
 - `third_party/`: libopenmpt, minimp3, stb_vorbis, stb_truetype and the Noto Sans font (see [`third_party/THIRD_PARTY.md`](third_party/THIRD_PARTY.md)).
 - `recomplauncher.json`: the description of the game for RecompLauncher.
 

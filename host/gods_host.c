@@ -158,7 +158,7 @@ static void load_options(void)
           if (!cfg_has("version") && file_exists(d)) { cfg_load(d); cfg_load_over(options_path); }          /* un options.json que no escribio el juego (el de RecompLauncher con solo los ajustes que cambio el jugador): lo suyo encima de lo que trae el juego */
       } else if (file_exists(d)) cfg_load(d); }
     hidden_defaults();
-    { static int cpf; if (!cpf) { cpf = 1; char p[900]; snprintf(p, sizeof p, "%s/tiles_copiados.txt", user_dir()); bg_copy_file(p); } }          /* casillas copiadas a mano (modo de marcar tiles): se dibujan desde el principio */
+    { static int cpf; if (!cpf) { cpf = 1; char p[900]; snprintf(p, sizeof p, "%s/copied_tiles.txt", user_dir()); bg_copy_file(p); } }          /* casillas copiadas a mano (modo de marcar tiles): se dibujan desde el principio */
     lang_set(cfg_str("language", "en"));
     input_cfg_load();
     sound_on = cfg_bool("sound", 1); if (getenv("GODS_NOSOUND")) sound_on = 0;          /* pruebas en silencio */
@@ -1282,13 +1282,13 @@ static void skin_cycle(void)
 
 /* ================================================================================================ marcar tiles raros (F4 / boton del mando)
  * Pausa el juego y deja recorrer TODO el mapa del nivel (solo el mapa, sin enemigos ni objetos) con las flechas o la cruceta del mando, y apuntar casillas con el raton, Espacio / Enter o el boton de disparo;
- * cada marca se anade a tiles_marcados.txt (mundo, parte, columna, fila, id, estado del grafico). Si no hay GPU para componer el mapa (mark_free = 0) se queda la ultima imagen y las flechas mueven el cursor de casilla en casilla. */
+ * cada marca se anade a marked_tiles.txt (mundo, parte, columna, fila, id, estado del grafico). Si no hay GPU para componer el mapa (mark_free = 0) se queda la ultima imagen y las flechas mueven el cursor de casilla en casilla. */
 extern int host_level_running(void);
 extern int scene_free_view(int cx, int cy, int Sc, int lw, WidePlan *pl);
 static int mark_mode, mark_free, mark_center = 1, mark_free_used, mark_col = 64, mark_row = 32, mark_lb, mark_mx = -1, mark_my = -1, mark_drawn_rw, mark_drawn_rh, mark_keys, mark_drawn_vx = -1, mark_drawn_vy = -1;
 static double view_x, view_y, mark_hold, mark_last_t; static unsigned mark_rev = 1, mark_drawn_rev;
 #define MARK_DIRS (J_UP | J_DOWN | J_LEFT | J_RIGHT)
-static const char *mark_path(void) { static char p[900]; snprintf(p, sizeof p, "%s/tiles_marcados.txt", user_dir()); return p; }
+static const char *mark_path(void) { static char p[900]; snprintf(p, sizeof p, "%s/marked_tiles.txt", user_dir()); return p; }
 static void mark_origin(double *ox, double *oy)                       /* esquina superior izquierda de lo que se ve, en coordenadas del mundo */
 {
     if (mark_free) { *ox = floor(view_x); *oy = floor(view_y); return; }
@@ -1322,7 +1322,7 @@ static void mark_put_cursor_at_center(void)
     if (tm_probe(ox + lw / 2.0, oy + lh / 2.0, &c, &r, &id, &st)) mark_set_cursor(c, r);
 }
 static void mark_toggle_at(int c, int r) { tm_toggle(c, r, mark_path()); mark_rev++; }
-/* copiar casillas (C coge la casilla del cursor, V o el boton derecho la pegan en la del cursor, Supr quita lo pegado): la casilla se dibuja con lo de la de origen (bgrender.c, tiles_copiados.txt) */
+/* copiar casillas (C coge la casilla del cursor, V o el boton derecho la pegan en la del cursor, Supr quita lo pegado): la casilla se dibuja con lo de la de origen (bgrender.c, copied_tiles.txt) */
 static int mark_cp_col = -1, mark_cp_row = -1, mark_cp_n = -1, mark_rb;
 static void mark_copy_take(void) { mark_cp_col = mark_col; mark_cp_row = mark_row; mark_rev++; }
 static void mark_copy_put(int del)
@@ -1444,7 +1444,7 @@ static void mark_draw_overlay(void)
 /* ================================================================================================ laterales de las pantallas fijas (F3)
  * El fondo de piedras (titulo, menus: cbackscr.pi1) y la tienda (cshop.pi1) son imagenes de 320 x 200 del disco. Con el area ampliada, cuando la pantalla que se ve es una de ellas
  * (indices iguales en al menos el 55 % de los puntos) se presenta un lienzo de 427 de ancho: en el centro la imagen del juego y a cada lado 4 columnas de bloques de 16 x 16 de la
- * propia imagen, elegidos a mano con el editor (F3) y guardados en laterales.txt; su color es el de la paleta de cada linea en ese momento (fundidos incluidos).
+ * propia imagen, elegidos a mano con el editor (F3) y guardados en laterals.txt; su color es el de la paleta de cada linea en ese momento (fundidos incluidos).
  * Editor: el juego se para y se ve la imagen limpia con los laterales completos (448 de ancho); clic / Espacio en un bloque del centro lo coge, en un lateral lo pone (o lo quita
  * si ya estaba), Supr lo quita, flechas o cruceta mueven el cursor, Esc / F3 sale.
  * La imagen del heroe de la intro no esta en ningun fichero (va dentro de la intro): se reconoce por sus franjas lisas de cielo a la derecha y la imagen limpia (sin textos) es la copia
@@ -1457,7 +1457,7 @@ static void mark_draw_overlay(void)
 static const char *sd_file[SD_N] = { "cbackscr.pi1", "cshop.pi1", NULL, "cpayoff.pi1" }, *sd_key[SD_N] = { "piedras", "tienda", "heroe", "final" };
 static uint8_t sd_bmp[SD_N][200][320]; static uint32_t sd_pal[SD_N][16]; static int sd_have = -1, sd_hero_ok; static uint32_t sd_hero_addr; static unsigned sd_hero_lum;
 /* cielo del heroe ("color 17"): mascara de los pixeles de cielo de la imagen limpia (automatica: relleno desde el borde derecho y la fila de arriba por los colores del borde derecho;
- * retocable en el editor, tecla M, y guardada en mascara_heroe.txt) y, con la opcion, un degradado continuo que pasa por el color de cada franja en lugar de las franjas y su tramado */
+ * retocable en el editor, tecla M, y guardada en hero_mask.txt) y, con la opcion, un degradado continuo que pasa por el color de cada franja en lugar de las franjas y su tramado */
 static uint8_t sd_sky[2][200][320]; static int sd_sky_dirty, sd_mask_mode, sd_paint = -1, sd_band_n[2], sd_band_c[2][16], sd_band_i[2][16], sd_fin_hor = 160;          /* dos cielos: 0 = heroe de la intro, 1 = cuadro final */
 static int sd_skyk(int s) { return s == SD_HERO ? 0 : s == SD_FINAL ? 1 : -1; }          /* que cielo tiene la pantalla (-1 ninguno) */
 static int sd_skys(int k) { return k ? SD_FINAL : SD_HERO; }
@@ -1474,7 +1474,7 @@ static int32_t sd_clip[200 * SD_EW]; static int sd_clip_w, sd_clip_h;
 static int sd_rgn, sd_float, sd_fx, sd_fy, sd_gx, sd_gy, sd_sel, sd_sx0, sd_sy0, sd_sx1, sd_sy1, sd_drag, sd_rlb, sd_rrb, sd_rpx = -1, sd_rpy = -1;          /* sd_fx/fy: esquina de lo flotante en el lienzo; sd_gx/gy: donde se cogio */
 #define SD_UNDO 16
 static int32_t sd_undo_px[SD_UNDO][200][128]; static int sd_undo_scr[SD_UNDO], sd_undo_n;
-static const char *sd_path(void) { static char p[900]; if (getenv("GODS_SIDEFILE")) return getenv("GODS_SIDEFILE"); snprintf(p, sizeof p, "%s/laterales.txt", user_dir()); return p; }          /* GODS_SIDEFILE: otro fichero (pruebas) */
+static const char *sd_path(void) { static char p[900]; if (getenv("GODS_SIDEFILE")) return getenv("GODS_SIDEFILE"); snprintf(p, sizeof p, "%s/laterals.txt", user_dir()); return p; }          /* GODS_SIDEFILE: otro fichero (pruebas) */
 static void sd_load(void)
 {
     if (sd_have >= 0) return;
@@ -1491,7 +1491,7 @@ static void sd_load(void)
         }
     }
     memset(sd_cell, 0xFF, sizeof sd_cell); memset(sd_px, 0xFF, sizeof sd_px);
-    char sdr[900]; if (getenv("GODS_SIDEFILE")) snprintf(sdr, sizeof sdr, "%s", getenv("GODS_SIDEFILE")); else user_or_app_path(sdr, sizeof sdr, "laterales.txt");
+    char sdr[900]; if (getenv("GODS_SIDEFILE")) snprintf(sdr, sizeof sdr, "%s", getenv("GODS_SIDEFILE")); else user_or_app_path(sdr, sizeof sdr, "laterals.txt");
     FILE *f = fopen(sdr, "r");
     if (f) { char ln[200], k[40]; int r, x, b, len, sx, sy;                       /* pantalla fila x(en bloques: -4..-1 y 20..23) bloque */
         while (fgets(ln, sizeof ln, f)) if (!strncmp(ln, "px ", 3)) {           /* px pantalla fila x(pixeles: -64..-1 y 320..383) largo x_origen fila_origen */
@@ -1524,7 +1524,7 @@ static void sd_decode(const uint8_t *src, uint8_t (*out)[320])           /* 3200
         for (int i = 0; i < 16; i++) { int b = 15 - i; out[y][g * 16 + i] = (uint8_t)(((w[0] >> b) & 1) | (((w[1] >> b) & 1) << 1) | (((w[2] >> b) & 1) << 2) | (((w[3] >> b) & 1) << 3)); }
     }
 }
-static const char *sd_mask_path(int k) { static char p[900]; if (getenv("GODS_SIDEFILE")) { snprintf(p, sizeof p, "%s.%s", getenv("GODS_SIDEFILE"), k ? "mascara_final" : "mascara"); return p; } snprintf(p, sizeof p, "%s/%s", user_dir(), k ? "mascara_final.txt" : "mascara_heroe.txt"); return p; }
+static const char *sd_mask_path(int k) { static char p[900]; if (getenv("GODS_SIDEFILE")) { snprintf(p, sizeof p, "%s.%s", getenv("GODS_SIDEFILE"), k ? "final_mask" : "hero_mask"); return p; } snprintf(p, sizeof p, "%s/%s", user_dir(), k ? "final_mask.txt" : "hero_mask.txt"); return p; }
 static void sd_sky_bands(int k)                                          /* franjas del cielo: filas donde un color ocupa >= 75 % de la mascara; su fila central y su color */
 {
     sd_band_n[k] = 0; int ba[16], bb[16];                                  /* las filas de tramado (ningun color >= 75 %) no cortan una franja: se unen los trozos del mismo color */
@@ -1567,7 +1567,7 @@ static void sd_sky_auto(int k)
 }
 static void sd_sky_init(int k)                                           /* al tener la imagen limpia: la mascara guardada o la automatica */
 {
-    char smr[900]; if (getenv("GODS_SIDEFILE")) snprintf(smr, sizeof smr, "%s", sd_mask_path(k)); else user_or_app_path(smr, sizeof smr, k ? "mascara_final.txt" : "mascara_heroe.txt");
+    char smr[900]; if (getenv("GODS_SIDEFILE")) snprintf(smr, sizeof smr, "%s", sd_mask_path(k)); else user_or_app_path(smr, sizeof smr, k ? "final_mask.txt" : "hero_mask.txt");
     FILE *f = fopen(smr, "r"); int ok = 0;
     if (f) { char ln[400]; int y = 0; while (y < 200 && fgets(ln, sizeof ln, f)) { if (ln[0] == '#') continue; if ((int)strlen(ln) < 320) break; for (int x = 0; x < 320; x++) sd_sky[k][y][x] = ln[x] == '1'; y++; } ok = y == 200; fclose(f); }
     if (!ok) sd_sky_auto(k);

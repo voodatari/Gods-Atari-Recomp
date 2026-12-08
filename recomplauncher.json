@@ -7,24 +7,24 @@
     {
       "id": "disc1",
       "label": "Disc 1",
-      "help": "Your Atari ST disk 1: the TOSEC \"Gods (1991)(Renegade)(Disk 1 of 2)\" .zip or .stx, a .st image, or GO1.",
+      "help": "Your Atari ST disk 1: the TOSEC \"Gods (1991)(Renegade)(Disk 1 of 2)\" .zip or .stx, a .st image, or GO1 from Pera Putnik's hard-disk version.",
       "role": "disc",
       "formats": [{ "type": "file" }],
       "dumps": [
         { "name": "TOSEC Disk 1 (.stx)", "size": 872604, "crc32": "e3f52f99" },
-        { "name": "Disk 1 sector image (GO1)", "size": 819200, "crc32": "19e36da6" },
+        { "name": "GO1 (Pera Putnik's hard-disk version)", "size": 819200, "crc32": "19e36da6" },
         { "name": "Disk 1 sector image (from the .stx)", "size": 819200, "crc32": "8380ed44" }
       ]
     },
     {
       "id": "disc2",
       "label": "Disc 2",
-      "help": "Your Atari ST disk 2: the TOSEC \"Gods (1991)(Renegade)(Disk 2 of 2)\" .zip or .stx, a .st image, or GO2.",
+      "help": "Your Atari ST disk 2: the TOSEC \"Gods (1991)(Renegade)(Disk 2 of 2)\" .zip or .stx, a .st image, or GO2 from Pera Putnik's hard-disk version.",
       "role": "disc",
       "formats": [{ "type": "file" }],
       "dumps": [
         { "name": "TOSEC Disk 2 (.stx)", "size": 866290, "crc32": "85c273ee" },
-        { "name": "Disk 2 sector image (GO2)", "size": 819200, "crc32": "6c40e49e" }
+        { "name": "GO2 (Pera Putnik's hard-disk version)", "size": 819200, "crc32": "6c40e49e" }
       ]
     },
     {
@@ -105,7 +105,7 @@
     { "id": "saves", "label": "Saves", "help": "Your saved games (5 slots) and the options.", "open": "saves" }
   ],
   "exit_codes": {
-    "3": "Your Atari ST disks weren't recognised: both disks of Gods are needed (the TOSEC .zip/.stx, a .st image, or GO1/GO2). Pick them again on the game's page."
+    "3": "Your Atari ST disks weren't recognised: both disks of Gods are needed (the TOSEC .zip/.stx, a .st image, or GO1/GO2 from Pera Putnik's hard-disk version). Pick them again on the game's page."
   },
   "system": {
     "windows": { "version": "10", "graphics": { "opengl": "3.3" } },

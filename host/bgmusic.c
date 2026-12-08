@@ -193,12 +193,12 @@ static int rescan;
 void bgm_rescan(void) { rescan = 1; }
 
 /* ---------------------------------------------------------------------------------------------- volumen de cada pista */
-/* volumenes.txt en la carpeta de la musica: "world1 = -3.5" (dB; 0 = como viene el fichero). Se relee si cambia, aunque se este jugando. */
+/* volumes.txt en la carpeta de la musica: "world1 = -3.5" (dB; 0 = como viene el fichero). Se relee si cambia, aunque se este jugando. */
 static float tgain[NT] = { 1, 1, 1, 1, 1, 1, 1, 1 };
 static uint64_t vol_ft; static long vol_chk;                 /* fecha del fichero de volumenes */
 static void load_vols(void)
 {
-    char p[760]; track_file("volumenes.txt", p, sizeof p);
+    char p[760]; track_file("volumes.txt", p, sizeof p);
     uint64_t ft = 0;
 #ifdef _WIN32
     WIN32_FILE_ATTRIBUTE_DATA fa;

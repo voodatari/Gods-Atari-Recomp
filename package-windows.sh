@@ -12,9 +12,9 @@ python - "$root" "$ver" <<'PY'
 import os, sys, zipfile
 root, ver = sys.argv[1], sys.argv[2]
 out = os.path.join(root, 'dist', 'Gods-Atari-Recomp-%s-Windows-x64.zip' % ver)
-files = [('gods.exe', 'build/gods.exe'), ('recomplauncher.json', 'recomplauncher.json'), ('laterales.txt', 'data/laterales.txt'),
+files = [('gods.exe', 'build/gods.exe'), ('recomplauncher.json', 'recomplauncher.json'), ('laterals.txt', 'data/laterals.txt'),
          ('README.md', 'README.md'), ('README.es.md', 'README.es.md'), ('THIRD_PARTY.md', 'third_party/THIRD_PARTY.md'),
-         ('data/duenos.bin', 'data/duenos.bin'), ('data/options_default.json', 'data/options_default.json')]
+         ('data/owners.bin', 'data/owners.bin'), ('data/options_default.json', 'data/options_default.json')]
 for d, z in (('data/languages', 'data/languages'), ('shaders', 'shaders'), ('data/music', 'music')):
     for n in sorted(os.listdir(os.path.join(root, d))):
         if os.path.isfile(os.path.join(root, d, n)):

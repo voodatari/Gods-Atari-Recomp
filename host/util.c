@@ -192,7 +192,7 @@ const char *user_dir(void) {
     }
     return dir;
 }
-/* Full path of a file the program reads and may rewrite (e.g. "laterales.txt"): the one in the user folder if it exists,
+/* Full path of a file the program reads and may rewrite (e.g. "laterals.txt"): the one in the user folder if it exists,
  * else the one shipped next to the executable (in out). */
 void user_or_app_path(char *out, size_t n, const char *name) {
     path_join(out, n, user_dir(), name);

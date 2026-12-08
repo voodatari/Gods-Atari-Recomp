@@ -39,9 +39,10 @@ Cada fichero se reconoce por su nombre o por su CRC32 (basta uno de los dos).
 | Disco | Fichero | Tamaño | CRC32 |
 |---|---|---|---|
 | Atari ST 1 | `Gods (1991)(Renegade)(Disk 1 of 2).zip`, o el `.stx` de dentro | 872 604 (`.stx`) | `E3F52F99` |
-| Atari ST 1 | `GO1`, o cualquier imagen de sectores `.st` | 819 200 | `19E36DA6` u `8380ED44` |
+| Atari ST 1 | `GO1`, de la versión para disco duro de Pera Putnik | 819 200 | `19E36DA6` |
+| Atari ST 1 | una imagen de sectores `.st` (por ejemplo, sacada del `.stx`) | 819 200 | `8380ED44` |
 | Atari ST 2 | `Gods (1991)(Renegade)(Disk 2 of 2).zip`, o el `.stx` de dentro | 866 290 (`.stx`) | `85C273EE` |
-| Atari ST 2 | `GO2`, o cualquier imagen de sectores `.st` | 819 200 | `6C40E49E` |
+| Atari ST 2 | `GO2`, de la versión para disco duro de Pera Putnik, o una imagen de sectores `.st` | 819 200 | `6C40E49E` |
 | Amiga (opcional, muy recomendable) | `Gods.lha` de WHDLoad | | `3B3899E6` |
 | Amiga (opcional, muy recomendable) | `Disk.1` y `Disk.2` de WHDLoad | | `DED5A6F0`, `932D8D6D` |
 | Amiga (opcional, muy recomendable) | imágenes `.adf` TOSEC (sueltas o en `.zip`) de `Gods v1.00 (1991-03-28)(Renegade)(Disk 1 of 2)` y `(Disk 2 of 2)` | | |
@@ -83,7 +84,7 @@ La lógica del juego es el código 68000 original, recompilado. Estos son los ca
 ### Sonido
 - **Sonido de Atari ST** (chip YM2149 emulado, con filtro suave opcional) o **de Amiga** (el propio motor de sonido de la versión de Amiga, con su filtro y 16 canales para efectos).
 - **Sonido posicional** y **reverberación**, ajustables.
-- **Música de fondo opcional** en la partida: una pista por mundo y por guardián (música libre de derechos, licencia de Pixabay).
+- **Música de fondo opcional** en la partida: una pista por mundo y por guardián (pistas de Pixabay con su licencia, y la del mundo 3 hecha con Suno; ver `data/music/credits.txt`).
 - La **música de la intro de Amiga** con fundidos limpios, y esa misma música en el **cuadro final** tras el último jefe (con los discos de Amiga).
 - **Audio de baja latencia** (WASAPI en Windows).
 
@@ -144,7 +145,7 @@ Las versiones de Linux las compila GitHub Actions (`.github/workflows/linux.yml`
 - `src/`, `host/`: el núcleo del port y el anfitrión (ventana, audio, presentación, GPU, menú).
 - `gen/`: el código C generado a partir del código 68000 del juego.
 - `port/`: la capa portable (hilos, ficheros, dibujo del menú, la ventana SDL de Linux, la AppImage).
-- `data/`, `shaders/`: idiomas, las opciones por defecto, el mapa del área ampliada, los filtros de pantalla y la música de fondo (`data/music/creditos.txt`).
+- `data/`, `shaders/`: idiomas, las opciones por defecto, el mapa del área ampliada, los filtros de pantalla y la música de fondo (`data/music/credits.txt`).
 - `third_party/`: libopenmpt, minimp3, stb_vorbis, stb_truetype y la fuente Noto Sans (ver [`third_party/THIRD_PARTY.md`](third_party/THIRD_PARTY.md)).
 - `recomplauncher.json`: la descripción del juego para RecompLauncher.
 
