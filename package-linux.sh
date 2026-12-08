@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
-# Empaqueta build-linux/ (build-linux.sh) en una AppImage en dist/, con SDL2 dentro. Necesita curl y squashfs-tools. Como en el
+# Empaqueta build-linux/ (build-linux.sh) para una release, con SDL2 dentro:  bash package-linux.sh v1.0.0
+#   dist/Gods-Atari-Recomp-<version>-Linux-x64.AppImage  y  dist/Gods-Atari-Recomp-<version>-Linux-x64.tar.xz (la misma carpeta, sin
+#   AppImage: se arranca con AppRun). recomplauncher.json va en la raiz de ambos. Necesita curl, squashfs-tools y xz. Como en el
 # port de Dogs of War: appimagetool 1.9.1 y runtime verificados por SHA-256.
 set -euo pipefail
+ver="${1:?uso: bash package-linux.sh v1.0.0}"
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 build_dir="${BUILD:-$root/build-linux}"
 out_dir="${OUT:-$root/dist}"
-name="Gods-Atari-Recomp-for-Linux-x64"
+name="Gods-Atari-Recomp-$ver-Linux-x64"
 tool_url="https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage"
 tool_sha256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
 runtime_url="https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64"
 runtime_sha256="617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46"
 
 for path in "$build_dir/gods" "$build_dir/data" "$build_dir/shaders" "$build_dir/music" "$build_dir/laterales.txt" \
-    "$root/port/appimage/AppRun" "$root/port/appimage/gods.desktop" "$root/port/appimage/gods.png" "$root/README.md" "$root/third_party/THIRD_PARTY.md"; do
+    "$root/port/appimage/AppRun" "$root/port/appimage/gods.desktop" "$root/port/appimage/gods.png" "$root/README.md" "$root/README.es.md" "$root/third_party/THIRD_PARTY.md" "$build_dir/recomplauncher.json" \
+    "$build_dir/data/options_default.json"; do
     [[ -e "$path" ]] || { printf 'Required file is missing: %s\n' "$path" >&2; exit 1; }
 done
 
@@ -46,16 +50,22 @@ install -m 755 "$sdl_library" "$appdir/usr/lib/libSDL2-2.0.so.0"
 cp -a "$build_dir/data/." "$appdir/data/"
 cp -a "$build_dir/shaders/." "$appdir/shaders/"
 cp -a "$build_dir/music/." "$appdir/music/"
-cp -a "$build_dir/laterales.txt" "$root/README.md" "$appdir/"
+cp -a "$build_dir/laterales.txt" "$build_dir/recomplauncher.json" "$root/README.md" "$root/README.es.md" "$appdir/"
 cp -a "$root/third_party/THIRD_PARTY.md" "$appdir/"
 
 # ningun dato del juego dentro del paquete
-if [[ -n "$(find "$appdir" \( -iname 'GO1' -o -iname 'GO2' -o -iname 'Disk.*' \) -print)" ]]; then
+if [[ -n "$(find "$appdir" \( -iname 'GO1' -o -iname 'GO2' -o -iname 'Disk.*' -o -iname '*.st' -o -iname '*.stx' -o -iname '*.adf' \
+        -o -iname '*.lha' -o -iname '*.sav' -o -iname 'options.json' -o -iname 'skins' \) -print)" ]]; then
     printf 'The package contains game data.\n' >&2
     exit 1
 fi
 
 env APPIMAGE_EXTRACT_AND_RUN=1 "$cache_dir/appimagetool-x86_64.AppImage" --no-appstream --comp zstd \
     --runtime-file "$cache_dir/runtime-x86_64" "$appdir" "$stage/$name.AppImage"
-install -m 755 "$stage/$name.AppImage" "$out_dir/$name.appimage"
-printf 'Created %s\n' "$out_dir/$name.appimage"
+install -m 755 "$stage/$name.AppImage" "$out_dir/$name.AppImage"
+printf 'Created %s\n' "$out_dir/$name.AppImage"
+
+# el mismo contenido como carpeta comprimida, sin AppImage (una sola carpeta arriba; se arranca con AppRun)
+mv "$appdir" "$stage/$name"
+tar -C "$stage" -cJf "$out_dir/$name.tar.xz" "$name"
+printf 'Created %s\n' "$out_dir/$name.tar.xz"

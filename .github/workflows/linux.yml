@@ -1,9 +1,19 @@
 name: Linux build
 
-# Compila el port para Linux x64 y crea la AppImage (se descarga como artefacto del run). No hay datos del juego en el
-# repositorio ni en el paquete: el jugador pone sus discos. Se lanza a mano:  gh workflow run linux.yml
+# Compila el port para Linux x64 en Ubuntu 22.04 (glibc 2.35, para que funcione tambien en sistemas algo antiguos) y crea
+# Gods-Atari-Recomp-<version>-Linux-x64.AppImage y .tar.xz. No hay datos del juego en el repositorio ni en los paquetes: el
+# jugador pone sus discos.
+#  - Al subir una etiqueta v* (o a mano con una etiqueta), los anade a esa release de GitHub.
+#  - A mano sin etiqueta (gh workflow run linux.yml), solo quedan como artefacto del run, para probar.
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to upload to (empty: artifact only)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -11,30 +21,63 @@ permissions:
 jobs:
   linux:
     runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Install build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libsdl2-dev libgl-dev squashfs-tools zstd curl
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config libsdl2-dev libgl-dev \
+            squashfs-tools zstd xz-utils curl ca-certificates file
+
+      - name: Version
+        id: ver
+        run: |
+          tag="${{ github.event_name == 'push' && github.ref_name || inputs.tag }}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "ver=${tag:-test}" >> "$GITHUB_OUTPUT"
 
       - name: Build
         run: bash build-linux.sh
 
       - name: Package
-        run: bash package-linux.sh
+        run: bash package-linux.sh "${{ steps.ver.outputs.ver }}"
 
-      - name: Check the AppImage
+      - name: Check the packages
         run: |
+          name="Gods-Atari-Recomp-${{ steps.ver.outputs.ver }}-Linux-x64"
           cd "$RUNNER_TEMP"
-          "$GITHUB_WORKSPACE/dist/Gods-Atari-Recomp-for-Linux-x64.appimage" --appimage-extract >/dev/null
-          test -x squashfs-root/gods && test -f squashfs-root/usr/lib/libSDL2-2.0.so.0
-          test -z "$(find squashfs-root \( -iname GO1 -o -iname GO2 -o -iname 'Disk.*' \) -print)"
+          "$GITHUB_WORKSPACE/dist/$name.AppImage" --appimage-extract >/dev/null
+          test -x squashfs-root/AppRun && test -x squashfs-root/gods && test -f squashfs-root/usr/lib/libSDL2-2.0.so.0
+          test -f squashfs-root/recomplauncher.json && test -f squashfs-root/data/options_default.json
+          test -z "$(find squashfs-root \( -iname GO1 -o -iname GO2 -o -iname 'Disk.*' -o -iname '*.stx' -o -iname '*.adf' -o -iname '*.sav' \) -print)"
           if LD_LIBRARY_PATH=squashfs-root/usr/lib ldd squashfs-root/gods | grep -i "not found"; then exit 1; fi
+          tar -tJf "$GITHUB_WORKSPACE/dist/$name.tar.xz" | grep -qx "$name/recomplauncher.json"
+          tar -tJf "$GITHUB_WORKSPACE/dist/$name.tar.xz" | grep -qx "$name/AppRun"
+          objdump -T squashfs-root/gods | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
           sha256sum "$GITHUB_WORKSPACE/dist/"*
 
       - uses: actions/upload-artifact@v4
         with:
           name: gods-linux
           path: dist/*
+
+  release:
+    needs: linux
+    if: needs.linux.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gods-linux
+          path: dist
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.linux.outputs.tag }}" dist/* --clobber --repo "${{ github.repository }}"
