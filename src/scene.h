@@ -24,6 +24,7 @@ typedef struct {
     uint32_t goff;                /* desplazamiento de los graficos copiados en la reserva de la escena */
     int16_t sid;                  /* indice del sprite en la tabla $10E6 (d2) */
     uint8_t shadow;               /* proyecta sombra en tiempo real (heroe y enemigos) */
+    uint8_t clipped;              /* cabeza de la serpiente del jefe final ($B978) recortada al entrar o salir de la calavera (ver snake_mask en scene.c) */
     int8_t ox, oy;                /* desplazamiento solo de dibujo (px de juego; p. ej. centrar la animacion de aparicion del tendero sobre el sprite): no cuenta para emparejar ni interpolar */
 } SprRec;
 
@@ -44,6 +45,7 @@ typedef struct {
     int valid;
     uint8_t *skin_kind, *skin_tile; unsigned skin_gen; int skin_on;   /* piel de tiles: por casilla 0 = el tile del juego, 1 = de indices, 2 = de color real, y el id del tile de la piel */
     struct { int x0, y0, x1, y1; } hudc[32]; int hudn;           /* area ampliada: partes sueltas del marcador (rectangulos en la capa hud) que se colocan por separado (izquierda, centro o derecha; arriba o abajo) */
+    int16_t snk_cl, snk_rim[512];  /* cabeza de la serpiente recortada en este paso: linea del juego ($17738) y, por columna (x + 64), la fila mas baja del borde de la calavera ($B7C4 / $B7E0; -1 = no hay) */
     uint8_t *ids; int ids_c0, ids_r0, ids_cols, ids_rows, cap_w, cap_h, w1x, nospr, arrived;   /* area ampliada: ids de tile del mapa en la ventana (columna y fila de la esquina, tamano); ids_cols = 0 si no se tomaron */
 } Scene;
 #define WG_MAXCOLS 48

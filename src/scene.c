@@ -164,6 +164,31 @@ void scene_loop_tick(void)
  * los graficos de cada columna sacados de las filas de groups * 8 bytes. 1 = anotado (el juego no lo pinta: lo pinta el presentador); 0 = fuera del bucle de nivel o sin escenas (lo pinta el juego) */
 /* sprites del nivel de otra parte (host_spr_stale, hostfns.c): lo que queda fuera de la ventana original no se dibuja (en el original no se ve; saldria con graficos de otros sprites) */
 extern int host_spr_stale(void), host_att_dx, host_att_dy;
+/* Cabeza de la serpiente del jefe final entrando o saliendo de la calavera: el juego la recorta por una linea recta ($17738, la de arriba de la calavera), pero el borde de la boca de la
+ * calavera es curvo y lo tapa ($B7C4 y $B7E0, que se pintan despues): entre la linea y el borde quedaba un hueco sin cabeza y la cabeza "se iba construyendo" al salir, mientras los
+ * segmentos (sin recortar) salian enteros por detras del borde. Aqui la cabeza se anota entera y se borra solo lo que queda por debajo del borde en cada columna (la cara de la calavera,
+ * que es fondo); en las columnas sin borde, por debajo de la linea del juego. GODS_SNAKERIMOLD=1: la linea recta, como antes. */
+static int snake_rim_on(void) { static int o = -1; if (o < 0) o = getenv("GODS_SNAKERIMOLD") == NULL; return o; }
+static int snake_lim(const Scene *c, int x) { int k = x + 64; return k >= 0 && k < 512 && c->snk_rim[k] >= 0 ? c->snk_rim[k] : c->snk_cl; }          /* fila mas baja visible de la cabeza en la columna x (pantalla del paso c) */
+static void snake_mask(Scene *c, SprRec *r)          /* la copia de la cabeza en la reserva: los graficos enteros sin lo que queda por debajo del borde */
+{
+    uint8_t *p = c->pool + r->goff; memcpy(p, ram + r->gptr, (size_t)r->rows * 16u);
+    for (int y = 0; y < r->rows; y++) for (int x = 0; x < 32; x++) if (r->y + y > snake_lim(c, r->x + x)) {
+        uint8_t *q = p + y * 16 + (x >> 4) * 8; int b = 15 - (x & 15); uint8_t m = (uint8_t)~(1u << (b & 7));
+        for (int k = 0; k < 4; k++) q[2 * k + (b >> 3 ? 0 : 1)] &= m;
+    }
+}
+static void snake_rim(Scene *c, const SprRec *rim)          /* un trozo del borde: su fila opaca mas baja en cada columna, y se vuelve a recortar la cabeza de este paso */
+{
+    int hi = -1; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == 0x00B978 && c->spr[i].clipped) hi = i;
+    if (hi < 0) return;
+    const uint8_t *g = c->pool + rim->goff;
+    for (int x = 0; x < 32; x++) { int low = -1;
+        for (int y = 0; y < rim->rows; y++) { const uint8_t *q = g + y * 16 + (x >> 4) * 8; int b = 15 - (x & 15), o = b >> 3 ? 0 : 1, bit = 1 << (b & 7); if ((q[o] | q[2 + o] | q[4 + o] | q[6 + o]) & bit) low = y; }
+        int k = rim->x + x + 64; if (low >= 0 && k >= 0 && k < 512 && rim->y + low > c->snk_rim[k]) c->snk_rim[k] = (int16_t)(rim->y + low);
+    }
+    snake_mask(c, &c->spr[hi]);
+}
 static int spr_stale_out(int x, int y, int sid) { if (!host_wide || sid < 0x1C0 || !host_spr_stale()) return 0;          /* solo los sprites del nivel (desde $1C0: levelWa.dat y levelWb.dat); los comunes (jarrones, mesas...) estan bien */
      int ox = x - host_att_dx, oy = y - host_att_dy; return ox <= -48 || ox >= 320 || oy <= -64 || oy >= 192; }
 uint32_t scene_strip_ret;          /* != 0: identificador fijo del sprite (en vez de la direccion de retorno de la pila) */
@@ -331,7 +356,8 @@ int scene_sprite_hook(int kind)
     uint32_t rows = rd16(entry + 2) + 1, gptr = rd32(entry + 4), bpr = kind == 2 ? 8u : 16u;
     if (sh_hide) rows = 0;                                                               /* oculto: se anota con 0 filas (no se dibuja pero su posicion ya forma parte del historial para el emparejamiento)
                                                                                            y la interpolacion cuando aparece) */
-    if ((rd32(a7) & 0xFFFFFF) == 0x00B978 && !getenv("GODS_SNAKECLIPOLD")) { int cl = (int16_t)rd16(0x17738); if (cl < 191 && y + (int)rows > cl) rows = cl > y ? (uint32_t)(cl - y) : 0; }          /* cabeza de la serpiente entrando en la calavera: el juego la recorta en la linea $17738 ($B96A; inmediato del limite de $176D0, normalmente 191: el borde de la pagina del juego, que en el area ampliada no es el de la vista). Se anotaba entera y salia dentro del craneo */
+    int snk_clip = 0;
+    if ((rd32(a7) & 0xFFFFFF) == 0x00B978 && !getenv("GODS_SNAKECLIPOLD")) { int cl = (int16_t)rd16(0x17738); if (cl < 191 && y + (int)rows > cl) { if (snake_rim_on()) { snk_clip = 1; c->snk_cl = (int16_t)cl; for (int k = 0; k < 512; k++) c->snk_rim[k] = -1; } else rows = cl > y ? (uint32_t)(cl - y) : 0; } }          /* cabeza de la serpiente entrando en la calavera: el juego la recorta en la linea $17738 ($B96A; inmediato del limite de $176D0, normalmente 191: el borde de la pagina del juego, que en el area ampliada no es el de la vista). Se anotaba entera y salia dentro del craneo */
     if (kind == 1 && (x < 0 || x > (host_wide ? host_vw : 320) - 32)) kind = 0;                 /* $19634 pasa a $176D0 si se sale por los lados */
     if (rows > 256 || gptr + rows * bpr > RAMSZ || c->pool_used + rows * bpr > c->pool_cap) return 1;
     SprRec *r = &c->spr[c->nspr];
@@ -345,6 +371,8 @@ int scene_sprite_hook(int kind)
     r->sid = (int16_t)sidx; r->x = x; r->y = y; r->kind = (uint8_t)kind; r->rows = (uint16_t)rows; r->dest = rd32(0x110A); r->ret = rd32(a7) & 0xFFFFFF; r->gptr = gptr;
     r->id = r->ret == 0x00C91A ? (int16_t)(a6 & 0xFFFF) : r->ret == 0x0045CA ? (int16_t)(a0 & 0xFFFF) : 0;          /* bolas del guardian ($C91A): su casilla de la tabla (a1 = a6 - 6, 10 bytes por bola), ver build_matches */
     r->goff = c->pool_used; memcpy(c->pool + c->pool_used, ram + gptr, rows * bpr); c->pool_used += rows * bpr;
+    r->clipped = (uint8_t)snk_clip; if (snk_clip) snake_mask(c, r);
+    if ((r->ret == 0x00B7C4 || r->ret == 0x00B7E0) && kind == 0) snake_rim(c, r);
     uint16_t ord = 0; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == r->ret) ord++;
     r->ord = ord; r->ox = (int8_t)poof_ox; r->oy = (int8_t)poof_oy;
     c->nspr++;
@@ -787,11 +815,15 @@ static int snake_dir(int sid, int *mouth)
     if (sid >= 496 && sid <= 503) { *mouth = 1 + ((sid - 496) & 1); return ((sid - 496) >> 1) * 90; }
     return -1;
 }
-static int snake_rot(const SprRec *ra, const SprRec *rb, double f, const Scene **gs, const SprRec **gr, double th_set)
+static double snk_prev_th; static uint64_t snk_prev_fc; static const Scene *snk_prev_a; static double snk_prev_f; static int snk_prev_ok;          /* ultimo angulo de la cabeza (limite de giro por imagen) */
+/* ms: paso cuya cabeza esta recortada por la calavera (o NULL) y (mx, my) la esquina de la imagen girada en su pantalla: se borra lo que queda por debajo del borde (snake_lim) */
+static int rnd(double v);
+static int snake_rot(const SprRec *ra, const SprRec *rb, double f, const Scene **gs, const SprRec **gr, double th_set, const Scene *ms, double mx, double my)
 {
     static uint8_t buf[16][512]; static Scene sc; static int n;          /* sc: escena falsa con las imagenes giradas (la ruta de la GPU busca cada sprite en la tabla de su escena) */
     int ma, mb, aa = snake_dir(ra->sid, &ma), ab = snake_dir(rb->sid, &mb); if (aa < 0 || ab < 0) return 0;
     double th = th_set >= 0 ? th_set : aa + (double)(((ab - aa + 540) % 360) - 180) * f, phi = th * 3.14159265358979 / 180.0;
+    if (th_set < 0) { snk_prev_th = fmod(th + 720.0, 360.0); snk_prev_fc = frame_count; snk_prev_a = NULL; snk_prev_ok = 1; }          /* sin trayectoria (p. ej. recien salida, sin cuello): el giro suave seguira desde este angulo, no desde uno viejo */
     int sid = (f < 0.5 ? ma : mb) == 0 ? 479 : (f < 0.5 ? ma : mb) == 1 ? 496 : 497;
     uint32_t tab = rd32(0x10E6) & 0xFFFFFF, e = tab + (uint32_t)sid * 8u; if (e + 8 > RAMSZ) return 0;
     int rows = (int16_t)rd16(e + 2) + 1; uint32_t g = rd32(e + 4) & 0xFFFFFF; if (rows < 1 || rows > 32 || (int16_t)rd16(e) != -31 || g + 512 > RAMSZ) return 0;
@@ -801,6 +833,7 @@ static int snake_rot(const SprRec *ra, const SprRec *rb, double f, const Scene *
     for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) {
         double dx = x - 15.5, dy = y - 15.5; int sx = (int)floor(15.5 + cs * dx + sn * dy + 0.5), sy = (int)floor(15.5 - sn * dx + cs * dy + 0.5), c;
         if (sx < 0 || sx > 31 || sy < 0 || sy > 31 || !(c = src[sy][sx])) continue;
+        if (ms && rnd(my) + y > snake_lim(ms, rnd(mx) + x)) continue;
         uint8_t *q = o + y * 16 + (x >> 4) * 8; int b = 15 - (x & 15); for (int k = 0; k < 4; k++) if ((c >> k) & 1) q[2 * k + (b >> 3 ? 0 : 1)] |= (uint8_t)(1u << (b & 7));
     }
     SprRec *r = &sc.spr[n & 15]; n++; *r = *rb; r->sid = (int16_t)sid; r->rows = 32; r->gptr = 0; r->goff = (uint32_t)((o - &buf[0][0]));
@@ -974,7 +1007,7 @@ static void snake_path(const Scene *a, const Scene *b, double f, const Scene *ma
     for (int i = 0; i < main->nspr && n < 64; i++) {
         const SprRec *r = &main->spr[i]; if ((r->ret != 0xB772 && r->ret != 0xB978) || r->dest != main->page) continue;
         double x, y;
-        if (r->ret == 0xB978 && (r->rows < 32 || (match[i] >= 0 && other->spr[match[i]].rows < 32))) return;          /* cabeza recortada (entrando o saliendo de la calavera): sin girar, como la pone el juego */
+        if (!snake_rim_on() && r->ret == 0xB978 && (r->rows < 32 || (match[i] >= 0 && other->spr[match[i]].rows < 32))) return;          /* cabeza recortada (entrando o saliendo de la calavera): sin girar, como la pone el juego */
         if (match[i] >= 0) { const SprRec *q = &other->spr[match[i]], *ra = f < 0.5 ? r : q, *rb = f < 0.5 ? q : r; x = ra->x + (rb->x - ra->x) * f; y = ra->y + (rb->y - ra->y) * f; }
         else if (r->ret == 0xB978) return;                                                /* la cabeza sin pareja (aparece o cambia de grafico raro): como la pone el juego */
         else { x = r->x + main->cx - (a->cx + f * dx); y = r->y + main->cy - (a->cy + f * dy); }
@@ -995,11 +1028,10 @@ static void snake_path(const Scene *a, const Scene *b, double f, const Scene *ma
     double ddx = nx - tx, ddy = ny - ty; if (ddx * ddx + ddy * ddy < 4) return;
     double th = atan2(ddy, ddx) * 180.0 / 3.14159265358979;
     {   /* el angulo de la cabeza sigue al de la trayectoria con un limite de giro por imagen (y un poco de inercia): en un quiebro de la trayectoria la cabeza giraba de golpe y temblaba */
-        static double prev_th; static uint64_t prev_fc; static const Scene *prev_a; static double prev_f; static int prev_ok;
-        int same = prev_ok && prev_a == a && prev_f == f;
-        if (same) th = prev_th;
-        else if (prev_ok && frame_count - prev_fc <= 3) { double d = fmod(th - prev_th + 540.0, 360.0) - 180.0; d *= 0.6; if (d > 9) d = 9; if (d < -9) d = -9; th = prev_th + d; }
-        prev_th = th; prev_fc = frame_count; prev_a = a; prev_f = f; prev_ok = 1;
+        int same = snk_prev_ok && snk_prev_a == a && snk_prev_f == f;
+        if (same) th = snk_prev_th;
+        else if (snk_prev_ok && frame_count - snk_prev_fc <= 3) { double d = fmod(th - snk_prev_th + 540.0, 360.0) - 180.0; d *= 0.6; if (d > 9) d = 9; if (d < -9) d = -9; th = snk_prev_th + d; }
+        snk_prev_th = th; snk_prev_fc = frame_count; snk_prev_a = a; snk_prev_f = f; snk_prev_ok = 1;
     }
     snk_th = fmod(th + 720.0, 360.0);
     double cs = cos(snk_th * 3.14159265358979 / 180.0), sn = sin(snk_th * 3.14159265358979 / 180.0);
@@ -1091,7 +1123,9 @@ static void sprite_pass(const Scene *a, const Scene *b, double f, const Scene *p
         if (main->page != r->dest) continue;
         if (r->ret == 0x01303E && getenv("GODS_HEROLOG")) fprintf(stderr, "H f=%.3f ix=%.3f iy=%.3f cam=%.3f camy=%.3f a=%d,%d b=%d,%d S=%d rows=%d hs=%d,%d m=%d%c", f, ix, iy, a->cx + f * dx, a->cy + f * dy + camoff, a->cx, a->cy, b->cx, b->cy, S, r->rows, a->hstate, b->hstate, match[i], 10);
         if (r->ret != 0x01303E && getenv("GODS_SPRLOG") && (r->y < 100 || getenv("GODS_SPRLOG")[0] == 'a')) fprintf(stderr, "SP fr=%llu sid=%d at=%.4f f=%.3f i=%d m=%d qx=%d mn=%d ret=%06X k=%d wx=%.2f wy=%.2f rx=%d ry=%d a=%d,%d b=%d,%d%c", (unsigned long long)frame_count, gr->sid, a->t, f, i, match[i], match[i] >= 0 ? other->spr[match[i]].x : -1, main == a, r->ret, r->kind, ix + a->cx + f * dx, iy + a->cy + f * dy, r->x, r->y, a->cx, a->cy, b->cx, b->cy, 10);
-        if (match[i] >= 0 && b != a && r->ret == 0xB978 && scene_snake_smooth && r->rows >= 32 && other->spr[match[i]].rows >= 32) { int ia_ = main == a ? i : match[i], ib_ = main == a ? match[i] : i; snake_rot(&a->spr[ia_], &b->spr[ib_], f, &gs, &gr, snk_on && snk_head == i ? snk_th : -1.0); }          /* cabeza de la serpiente del jefe final: giro suave (no recortada al entrar o salir de la calavera: el giro usa la imagen entera y salia dentro del craneo) */
+        if (match[i] >= 0 && b != a && r->ret == 0xB978 && scene_snake_smooth && (snake_rim_on() || (r->rows >= 32 && other->spr[match[i]].rows >= 32))) { int ia_ = main == a ? i : match[i], ib_ = main == a ? match[i] : i;
+            const Scene *ms = r->clipped ? main : other->spr[match[i]].clipped ? other : NULL; double ccx = a->cx + f * dx, ccy = a->cy + f * dy;          /* (las imagenes que miran a los lados tienen 28 o 30 filas, no 32: se tomaban por recortadas y el giro se apagaba) */
+            snake_rot(&a->spr[ia_], &b->spr[ib_], f, &gs, &gr, snk_on && snk_head == i ? snk_th : -1.0, ms, ms ? ix + ccx - ms->cx : 0, ms ? iy + ccy - ms->cy : 0); }          /* cabeza de la serpiente del jefe final: giro suave (no recortada al entrar o salir de la calavera: el giro usa la imagen entera y salia dentro del craneo) */
         if (wi) { if (wi->n < SC_MAXSPR) { wi->it[wi->n].spr = gr; wi->it[wi->n].sc = gs == main ? NULL : gs; wi->it[wi->n].xs = rnd(ix * S) + gr->ox * S; wi->it[wi->n].ys = rnd(iy * S) + gr->oy * S; wi->n++; } }
         else draw_spr(gs, gr, out, S, rnd(ix * S) + gr->ox * S, rnd(iy * S) + gr->oy * S);
     }
