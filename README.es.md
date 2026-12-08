@@ -85,7 +85,7 @@ La lógica del juego es el código 68000 original, recompilado. Estos son los ca
 
 ![El héroe de la intro llenando una pantalla 16:9, con los laterales y el cielo en degradado](screenshots/intro-hero.jpg)
 
-![La tienda en 16:9, con su cielo en degradado de día](screenshots/shop.jpg)
+![La tienda en 16:9, con su cielo en degradado de día](screenshots/shop.png)
 
 ### Sonido
 - **Sonido de Atari ST** (chip YM2149 emulado, con filtro suave opcional) o **de Amiga** (el propio motor de sonido de la versión de Amiga, con su filtro y 16 canales para efectos).

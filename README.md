@@ -85,7 +85,7 @@ The game logic is the original 68000 code, recompiled. These are the changes aro
 
 ![The intro hero filling a 16:9 screen, with the side panels and the sky gradient](screenshots/intro-hero.jpg)
 
-![The shop in 16:9, with its sky as a daytime gradient](screenshots/shop.jpg)
+![The shop in 16:9, with its sky as a daytime gradient](screenshots/shop.png)
 
 ### Sound
 - **Atari ST sound** (emulated YM2149 chip, with an optional soft filter) or **Amiga sound** (the Amiga version's own sound engine, with the Amiga filter and 16 channels for effects).
