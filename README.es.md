@@ -109,6 +109,7 @@ La lógica del juego es el código 68000 original, recompilado. Estos son los ca
 - **Salir al menú principal** en cualquier momento.
 - **Pantallas de carga y de ayuda propias**, entre ellas una que explica qué ficheros de disco faltan.
 - **Niveles propios**: el juego está preparado para cargar niveles hechos por otros, pero falta crear un editor de niveles.
+- **Modo desarrollo** (en la pestaña **Sistema**): añade más opciones para hacer pruebas (selector de mundo, desplazamiento de las sombras, precisión de subpíxel, ajustes finos del sonido...) y las teclas de desarrollo: F4 (marcar y copiar tiles), F3 y F2 (editor de los laterales de las pantallas fijas) y L3 / R3 (grabar y reproducir entradas). Para jugar, déjalo desactivado.
 
 ### Correcciones
 **Un fallo del juego original, corregido:**

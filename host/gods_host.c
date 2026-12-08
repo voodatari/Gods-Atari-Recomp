@@ -1463,6 +1463,10 @@ static uint8_t sd_bmp[SD_N][200][320]; static uint32_t sd_pal[SD_N][16]; static 
  * retocable en el editor, tecla M, y guardada en hero_mask.txt) y, con la opcion, un degradado continuo que pasa por el color de cada franja en lugar de las franjas y su tramado */
 static uint8_t sd_sky[3][200][320]; static int sd_sky_dirty, sd_mask_mode, sd_paint = -1, sd_band_n[3], sd_band_c[3][16], sd_band_i[3][16], sd_fin_hor = 160, sd_shop_hor = 107;          /* tres cielos: 0 = heroe de la intro, 1 = cuadro final, 2 = tienda */
 #define SD_SHOP 1
+#define SHOP_LIFE_X0 16          /* marcador de vida de la tienda (marco y frasco), en la imagen de 320 x 200 */
+#define SHOP_LIFE_X1 41
+#define SHOP_LIFE_Y0 144
+#define SHOP_LIFE_Y1 167
 static int sd_skyk(int s) { return s == SD_HERO ? 0 : s == SD_FINAL ? 1 : s == SD_SHOP ? 2 : -1; }          /* que cielo tiene la pantalla (-1 ninguno) */
 static int sd_skys(int k) { return k == 2 ? SD_SHOP : k ? SD_FINAL : SD_HERO; }
 static int sd_grad(int s) { return s == SD_HERO ? opt_hero_grad : s == SD_FINAL ? opt_final_grad : s == SD_SHOP ? opt_shop_grad : 0; }
@@ -1704,15 +1708,8 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
     static uint8_t tm[200][320]; int tsh = !edit && widegl_tsha_on && widegl_shadow_alpha > 0.0f;
     if (tsh) { static uint8_t cm[200][320]; int n = 0; for (int y = 0; y < 200; y++) { const uint8_t *si = machine_shown_indices(y); for (int x = 0; x < 320; x++) { cm[y][x] = mf[sd_bmp[s][y][x]]; tm[y][x] = (si[x] & 15) != cm[y][x]; n += tm[y][x]; } }
         if (n > 320 * 200 * 2 / 5) tsh = 0; else if (!story) scene_glyph_mask(tm, machine_shown_indices, cm);          /* mas las letras del menu sobre fondo de su color */
-        if (s == SD_FINAL) memset(tm[192], 0, 8 * 320); }          /* el rotulo del cuadro final (con su barra) no echa sombra: la barra entera es distinta de la imagen limpia y oscurecia los lados */
-    /* tin: lo que no recibe sombra. Ademas del texto, los puntos sueltos dentro de el (texto a 1-2 px por los cuatro lados): en un grafico del juego (la barra de vida de la tienda)
-     * y su marco algunos puntos coinciden por casualidad con la imagen limpia y salian negros con la sombra de sus vecinos): texto a 1-2 px en al menos 3 de los 4 lados */
-    static uint8_t tin[200][320];
-    if (tsh) for (int y = 0; y < 200; y++) for (int x = 0; x < 320; x++) {
-        int v = tm[y][x];
-        if (!v) { int l = (x > 0 && tm[y][x - 1]) || (x > 1 && tm[y][x - 2]), r = (x < 319 && tm[y][x + 1]) || (x < 318 && tm[y][x + 2]),
-                        u = (y > 0 && tm[y - 1][x]) || (y > 1 && tm[y - 2][x]), d = (y < 199 && tm[y + 1][x]) || (y < 198 && tm[y + 2][x]); v = l + r + u + d >= 3; }
-        tin[y][x] = (uint8_t)v; }
+        if (s == SD_FINAL) memset(tm[192], 0, 8 * 320);          /* el rotulo del cuadro final (con su barra) no echa sombra: la barra entera es distinta de la imagen limpia y oscurecia los lados */
+        if (s == SD_SHOP) for (int y = SHOP_LIFE_Y0; y <= SHOP_LIFE_Y1; y++) memset(&tm[y][SHOP_LIFE_X0], 0, SHOP_LIFE_X1 - SHOP_LIFE_X0 + 1); }          /* el marcador de vida de la tienda no echa sombra (algunos de sus puntos coinciden con la imagen limpia y salian negros) */
     /* Rotulo del cuadro final: el juego solo lo pinta en sus 320 px y los mensajes largos se cortaban en los bordes. Se sigue a los lados con el texto del mensaje ($DD8) y la fuente
      * del juego ($1F3E4, filas 0-6 en las lineas 193-199): el pixel x del centro es el pixel x + tk_o del mensaje; tk_o se busca para que coincida con lo que se ensena (la RAM va por
      * delante de la imagen) y si no coincide del todo se deja la barra sola */
@@ -1772,7 +1769,7 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
             }
             if (sk && grad) c = kk == 1 ? sd_final_sky(ix_, y, fb, c) : kk == 2 ? sd_shop_sky(y, fb) : gc;
             if (!edit) { int tx = ix_ - tdx, ty = y - tdy; unsigned w = 0;          /* w: cuanta sombra (0..255) */
-                if (tsh && tx >= 0 && tx < 320 && ty >= 0 && ty < 200 && tm[ty][tx] && !(ix_ >= 0 && ix_ < 320 && tin[y][ix_])) w = 255;
+                if (tsh && tx >= 0 && tx < 320 && ty >= 0 && ty < 200 && tm[ty][tx] && !(ix_ >= 0 && ix_ < 320 && tm[y][ix_])) w = 255;
                 if (xt >= 0) w = (unsigned)(sw_last[y][x] + ((int)w - (int)sw_last[y][x]) * xt + 0.5); else sw_last[y][x] = (uint8_t)w;
                 if (w) { unsigned k = 256u - ((256u - keep) * w + 127u) / 255u;
                     c = 0xFF000000u | ((((c & 0xFF00FFu) * k) >> 8) & 0xFF00FFu) | ((((c & 0x00FF00u) * k) >> 8) & 0x00FF00u); } }

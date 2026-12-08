@@ -109,6 +109,7 @@ The game logic is the original 68000 code, recompiled. These are the changes aro
 - **Quit to the main menu** at any time.
 - Its own **loading and help screens**, including one that explains which disk files are missing.
 - **Custom levels**: the game is ready to load levels of its own, but a level editor is still to be made.
+- **Development mode** (in the **System** tab): adds more options for testing (world selector, shadow offsets, sub-pixel precision, fine audio adjustments...) and the development keys: F4 (mark and copy tiles), F3 and F2 (editor of the still screens' side panels) and L3 / R3 (record and play inputs). Leave it off to play.
 
 ### Fixes
 **A bug of the original game, fixed:**
