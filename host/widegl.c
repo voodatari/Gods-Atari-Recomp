@@ -97,6 +97,19 @@ GLFN(void, glBindFramebuffer, (GLenum, GLuint));
 GLFN(void, glFramebufferTexture2D, (GLenum, GLenum, GLenum, GLuint, GLint));
 GLFN(GLenum, glCheckFramebufferStatus, (GLenum));
 GLFN(void, glBindVertexArray, (GLuint));
+GLFN(void, glGenRenderbuffers, (GLsizei, GLuint *));
+GLFN(void, glBindRenderbuffer, (GLenum, GLuint));
+GLFN(void, glRenderbufferStorage, (GLenum, GLenum, GLsizei, GLsizei));
+GLFN(void, glFramebufferRenderbuffer, (GLenum, GLenum, GLenum, GLuint));
+#ifndef GL_RENDERBUFFER
+#define GL_RENDERBUFFER 0x8D41
+#endif
+#ifndef GL_DEPTH24_STENCIL8
+#define GL_DEPTH24_STENCIL8 0x88F0
+#endif
+#ifndef GL_DEPTH_STENCIL_ATTACHMENT
+#define GL_DEPTH_STENCIL_ATTACHMENT 0x821A
+#endif
 
 static const char *VS =
     "#version 330 compatibility\n"
@@ -142,6 +155,7 @@ int widegl_tsha_on = 1, widegl_tsha_x = 2, widegl_tsha_y = 2;
 int widegl_hsha_x = 1, widegl_hsha_y = 1;          /* la historia de la intro (letra pequena) tiene su posicion */
 static int sky_raster;                                              /* el color 1 cambia por lineas (el degradado del cielo): la sombra no cae sobre el */
 static GLuint fbo, fbo_tex; static int fbo_w, fbo_h;
+static GLuint fbo_rb; static int fbo_stencil;          /* plantilla (stencil) del fbo: la sombra de un objeto sobre los que tiene detras; 0 si el driver no la da */
 static GLuint prog_avg, ua_view, ua_src, ua_s, ua_am, fbo_avg, avg_tex; static int avg_w, avg_h;
 static GLuint tex_tiles, tex_pal, tex_hud, tex_tick, tex_raw, tex_sk_idx, tex_sk_rgb; static unsigned sk_gen = 0xFFFFFFFFu;
 #define NSLOT 8
@@ -175,6 +189,8 @@ int widegl_init(void)
     LOAD(glCreateShader); LOAD(glShaderSource); LOAD(glCompileShader); LOAD(glGetShaderiv); LOAD(glGetShaderInfoLog); LOAD(glCreateProgram); LOAD(glAttachShader); LOAD(glLinkProgram);
     LOAD(glGetProgramiv); LOAD(glGetProgramInfoLog); LOAD(glUseProgram); LOAD(glGetUniformLocation); LOAD(glUniform1i); LOAD(glUniform1f); LOAD(glUniform2f); LOAD(glActiveTexture);
     LOAD(glGenFramebuffers); LOAD(glBindFramebuffer); LOAD(glFramebufferTexture2D); LOAD(glCheckFramebufferStatus); LOAD(glBindVertexArray);
+    p_glGenRenderbuffers = (PFN_glGenRenderbuffers)video_gl_proc("glGenRenderbuffers"); p_glBindRenderbuffer = (PFN_glBindRenderbuffer)video_gl_proc("glBindRenderbuffer");          /* opcionales: sin ellas no hay sombra de objeto sobre objeto */
+    p_glRenderbufferStorage = (PFN_glRenderbufferStorage)video_gl_proc("glRenderbufferStorage"); p_glFramebufferRenderbuffer = (PFN_glFramebufferRenderbuffer)video_gl_proc("glFramebufferRenderbuffer");
     GLuint v = compile(GL_VERTEX_SHADER, VS), f = compile(GL_FRAGMENT_SHADER, FS);
     if (!v || !f) return 0;
     prog = p_glCreateProgram(); p_glAttachShader(prog, v); p_glAttachShader(prog, f); p_glLinkProgram(prog);
@@ -206,6 +222,14 @@ static void fbo_size(int w, int h)
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
     p_glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, fbo_tex, 0);
+    fbo_stencil = 0;
+    if (p_glGenRenderbuffers && p_glBindRenderbuffer && p_glRenderbufferStorage && p_glFramebufferRenderbuffer && !getenv("GODS_NOITEMSHADOW")) {
+        if (!fbo_rb) p_glGenRenderbuffers(1, &fbo_rb);
+        p_glBindRenderbuffer(GL_RENDERBUFFER, fbo_rb); p_glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, h); p_glBindRenderbuffer(GL_RENDERBUFFER, 0);
+        p_glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, fbo_rb);
+        fbo_stencil = p_glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        if (!fbo_stencil) p_glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, 0);
+    }
     if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) fprintf(stderr, "widegl: framebuffer incompleto (%dx%d)\n", w, h);
     fbo_w = w; fbo_h = h;
 }
@@ -258,7 +282,7 @@ static void begin(int W, int H, int S, int vh)
     fbo_size(W, H);
     p_glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, W, H);
-    glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST);
     p_glBindVertexArray(0);
     p_glUseProgram(prog);
     p_glUniform2f((GLint)u_view, (float)W, (float)H); p_glUniform1i((GLint)u_tex, 0); p_glUniform1i((GLint)u_pal, 1); p_glUniform1f((GLint)u_s, (float)S); p_glUniform1f((GLint)u_vh, (float)vh); p_glUniform1f((GLint)u_off, 0.0f);
@@ -357,7 +381,17 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
     p_glUniform1i((GLint)u_mode, 0);
     /* sprites */
     const Scene *m = pl->main; int s0 = sprite_slot(m);
-    int nd = 0; while (nd < pl->items.n && pl->items.it[nd].spr->ret == 0x01A6F4) nd++;          /* las puertas abiertas ($1A6F4, las primeras de la lista): son parte del decorado, la sombra se aplica despues de pintarlas y cae tambien sobre ellas */
+    int nd = 0; while (nd < pl->items.n && pl->items.it[nd].spr->ret == 0x01A6F4) nd++;
+    /* objetos amontonados (shadow == 2: los del suelo, con las sombras pintadas quitadas): la sombra de cada uno cae tambien sobre los que se pintaron antes (detras).
+     * Plantilla: 0x80 = fondo y demas sprites; 1-127 = orden del objeto; bit 0x80 en un objeto = ya oscurecido (cada pixel una sola vez, como la sombra del fondo) */
+    int item_sh = 0, item_n = 0;
+    /* y entre ellos se pintan de derecha a izquierda: el de mas a la izquierda queda delante (la sombra cae hacia la derecha, sobre los de detras) */
+    static int ord[SC_MAXSPR]; for (int k = 0; k < pl->items.n; k++) ord[k] = k;
+    { static int pos[SC_MAXSPR], sel[SC_MAXSPR]; int np = 0;
+      for (int k = nd; k < pl->items.n; k++) if (pl->items.it[k].spr->shadow == 2 && pl->items.it[k].spr->kind != 1) pos[np++] = k;
+      for (int k = 0; k < np; k++) sel[k] = pos[k];
+      for (int a = 1; a < np; a++) { int v = sel[a], b = a - 1; while (b >= 0 && pl->items.it[sel[b]].xs < pl->items.it[v].xs) { sel[b + 1] = sel[b]; b--; } sel[b + 1] = v; }          /* estable: a igual x, el orden del juego */
+      for (int k = 0; k < np; k++) ord[pos[k]] = sel[k]; }          /* las puertas abiertas ($1A6F4, las primeras de la lista): son parte del decorado, la sombra se aplica despues de pintarlas y cae tambien sobre ellas */
     for (int n = 0; n <= pl->items.n; n++) {
     if (n == nd && widegl_shadow_on && widegl_shadow_alpha > 0.0f) {          /* las siluetas se apuntan en el canal alfa (todas escriben el mismo valor: donde se solapan no se oscurece el doble) y despues el color se multiplica por el */
         int any = 0; glScissor(0, 0, W, vh * S);
@@ -399,19 +433,35 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
         if (any) { p_glUniform1i((GLint)u_mode, 6); glEnable(GL_BLEND); glBlendFunc(GL_ZERO, GL_DST_ALPHA); quad(0, 0, (float)W, (float)(vh * S), 0, 0, 1, 1, 0); glDisable(GL_BLEND); }
         glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE); glClear(GL_COLOR_BUFFER_BIT); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         p_glUniform1i((GLint)u_mode, 0);
+        if (fbo_stencil) for (int k = nd; k < pl->items.n; k++) if (pl->items.it[k].spr->shadow == 2) { item_sh = 1; break; }
+        if (item_sh) { glStencilMask(0xFF); glClearStencil(0x80); glClear(GL_STENCIL_BUFFER_BIT); glEnable(GL_STENCIL_TEST); }
     }
         if (n == pl->items.n) break;
-        const SprRec *r = pl->items.it[n].spr; const Scene *ms = pl->items.it[n].sc ? pl->items.it[n].sc : m; int s = ms == m ? s0 : sprite_slot(ms), idx = (int)(r - ms->spr);      /* el grafico puede ser de otra escena (el paso anterior: ver sprite_pass) */
-        float x = (float)pl->items.it[n].xs, y = (float)pl->items.it[n].ys;
+        int q = ord[n];
+        const SprRec *r = pl->items.it[q].spr; const Scene *ms = pl->items.it[q].sc ? pl->items.it[q].sc : m; int s = ms == m ? s0 : sprite_slot(ms), idx = (int)(r - ms->spr);      /* el grafico puede ser de otra escena (el paso anterior: ver sprite_pass) */
+        float x = (float)pl->items.it[q].xs, y = (float)pl->items.it[q].ys;
         if (r->kind == 3) { p_glUniform1i((GLint)u_mode, 2); p_glUniform1i((GLint)u_const, 7); tbind(0, tex_tiles); quad(x, y, x + 2 * S, y + 2 * S, 0, 0, 1, 1, 0); p_glUniform1i((GLint)u_mode, 0); continue; }
         if (idx < 0 || idx >= ms->nspr || slot[s].y0[idx] < 0) continue;
         int w = r->kind == 2 ? 16 : 32;
         if (x >= W || y >= vh * S || x + w * S <= 0 || y + r->rows * S <= 0) continue;
         tbind(0, slot[s].tex);
         float v0 = (float)slot[s].y0[idx] / 8192.0f, v1 = (float)(slot[s].y0[idx] + r->rows) / 8192.0f;
+        int rank = 0x80;
+        if (item_sh && r->shadow == 2 && r->kind != 1) {
+            rank = ++item_n < 127 ? item_n : 127;
+            if (rank > 1) {          /* su silueta, desplazada, oscurece los objetos anteriores que aun no lo esten */
+                glStencilFunc(GL_GREATER, rank, 0xFF); glStencilMask(0x80); glStencilOp(GL_KEEP, GL_KEEP, GL_INVERT);
+                p_glUniform1i((GLint)u_mode, 5); p_glUniform1f((GLint)u_sha, widegl_shadow_alpha > 1.0f ? 1.0f : widegl_shadow_alpha);
+                glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE); glEnable(GL_BLEND); glBlendFunc(GL_ZERO, GL_SRC_ALPHA);
+                float sx = x + (float)(widegl_shadow_x * S), sy = y + (float)(widegl_shadow_y * S);
+                quad(sx, sy, sx + w * S, sy + r->rows * S, 0, v0, (float)w / 32.0f, v1, 0);
+                glDisable(GL_BLEND); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); p_glUniform1i((GLint)u_mode, 0);
+            }
+        }
+        if (item_sh) { glStencilFunc(GL_ALWAYS, rank, 0xFF); glStencilMask(0xFF); glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE); }
         quad(x, y, x + w * S, y + r->rows * S, 0, v0, (float)w / 32.0f, v1, r->kind == 1 ? 1.0f : 0.0f);
     }
-    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glStencilMask(0xFF);
     if (pl->ovpx) {                                                                   /* capa de texto de la puntuacion / del codigo de nivel (320 x 192 a 1x, transparente): escalada a todo el alto de la ventana y centrada, encima de todo */
         tbind(0, tex_raw); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 320 * S, 192 * S, 0, GL_BGRA, GL_UNSIGNED_BYTE, pl->ovpx);
         p_glUniform1i((GLint)u_mode, 4);

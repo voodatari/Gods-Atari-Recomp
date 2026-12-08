@@ -190,27 +190,38 @@ static void snake_rim(Scene *c, const SprRec *rim)          /* un trozo del bord
     snake_mask(c, &c->spr[hi]);
 }
 /* Sombras pintadas (opcion shadow_clean): muchos sprites traen la sombra dibujada en sus graficos (abajo a la derecha) y con la sombra en tiempo real salia doble. burnt_shadows.h
- * (tools/sombras: hoja de sprites editada a mano) dice, por la huella de los graficos del juego, que pixeles son esa sombra: con la sombra en tiempo real a la vista se borran de la copia
- * de la escena (la RAM del juego no se toca) y el sprite pasa a echar sombra en tiempo real (tambien los objetos que no la tenian). Sin la sombra en tiempo real, los graficos de siempre. */
+ * (tools/sombras: hojas de sprites del disco editadas a mano) dice, por la huella de los graficos del juego, que pixeles son esa sombra: con la sombra en tiempo real a la vista se borran de la
+ * copia de la escena (la RAM del juego no se toca) y el sprite pasa a echar sombra en tiempo real (tambien los objetos que no la tenian). Sin la sombra en tiempo real, los graficos de siempre.
+ * Sirve para los sprites de 16 y 32 px y para los anchos que se anotan en tiras de 16 (scene_sprite_strip). */
 #include "burnt_shadows.h"
 int scene_burnt_clean = 1;
 extern int widegl_shadow_on; extern float widegl_shadow_alpha;
+static int burnt_on(void) { return scene_burnt_clean && host_wide && widegl_shadow_on && widegl_shadow_alpha > 0.0f; }
+/* mascara (por fila (w + 31) / 32 palabras, bit x = pixel x a borrar) del grafico g de w pixeles de ancho y rows filas, o NULL si no tiene sombra pintada */
+static const uint32_t *burnt_find(const uint8_t *g, int w, int rows)
+{
+    uint32_t n = (uint32_t)rows * (uint32_t)(w / 2);
+    uint64_t h = 0xcbf29ce484222325ULL; for (uint32_t i = 0; i < n; i++) h = (h ^ g[i]) * 0x100000001b3ULL;
+    int lo = 0, hi = (int)(sizeof burnt_ent / sizeof burnt_ent[0]) - 1;
+    while (lo <= hi) { int mid = (lo + hi) / 2; const BurntEnt *e = &burnt_ent[mid];
+        if (e->h == h) return e->w == w && e->rows == rows ? burnt_mask + e->m : NULL;
+        if (e->h < h) lo = mid + 1; else hi = mid - 1; }
+    return NULL;
+}
 static void burnt_clean(SprRec *r, uint8_t *g)
 {
-    if (!scene_burnt_clean || !host_wide || !widegl_shadow_on || widegl_shadow_alpha <= 0.0f || (r->kind != 0 && r->kind != 2) || !r->rows) return;
-    int bpr = r->kind == 2 ? 8 : 16, w = r->kind == 2 ? 16 : 32; uint32_t n = (uint32_t)r->rows * (uint32_t)bpr;
-    uint64_t h = 0xcbf29ce484222325ULL; for (uint32_t i = 0; i < n; i++) h = (h ^ g[i]) * 0x100000001b3ULL;
-    int lo = 0, hi = (int)(sizeof burnt_ent / sizeof burnt_ent[0]) - 1; const BurntEnt *e = NULL;
-    while (lo <= hi) { int mid = (lo + hi) / 2; if (burnt_ent[mid].h == h) { e = &burnt_ent[mid]; break; } if (burnt_ent[mid].h < h) lo = mid + 1; else hi = mid - 1; }
-    if (!e || e->w != w || e->rows != r->rows) return;
+    if (!burnt_on() || (r->kind != 0 && r->kind != 2) || !r->rows) return;
+    int bpr = r->kind == 2 ? 8 : 16, w = r->kind == 2 ? 16 : 32;
+    const uint32_t *mk = burnt_find(g, w, r->rows);
+    if (!mk) return;
     for (int row = 0; row < (int)r->rows; row++) {
-        uint32_t m = burnt_mask[e->m + row]; uint8_t *p = g + row * bpr;
+        uint32_t m = mk[row]; uint8_t *p = g + row * bpr;
         for (int x = 0; m && x < w; x++, m >>= 1) if (m & 1) {
             int half = x >> 4, b = 15 - (x & 15);
             for (int q = 0; q < 4; q++) { uint8_t *wd = p + (half * 4 + q) * 2; if (b >= 8) wd[0] &= (uint8_t)~(1u << (b - 8)); else wd[1] &= (uint8_t)~(1u << b); }
         }
     }
-    r->shadow = 1;
+    if (!r->shadow) r->shadow = 1;
 }
 static int spr_stale_out(int x, int y, int sid) { if (!host_wide || sid < 0x1C0 || !host_spr_stale()) return 0;          /* solo los sprites del nivel (desde $1C0: levelWa.dat y levelWb.dat); los comunes (jarrones, mesas...) estan bien */
      int ox = x - host_att_dx, oy = y - host_att_dy; return ox <= -48 || ox >= 320 || oy <= -64 || oy >= 192; }
@@ -227,16 +238,18 @@ int scene_sprite_strip(int x, int y, int groups, int rows, uint32_t gptr, int si
     if (c->nspr + groups > SC_MAXSPR || c->pool_used + (uint32_t)(rows * groups * 8) > c->pool_cap) return 1;
     extern uint32_t scene_strip_ret; uint32_t ret = scene_strip_ret ? scene_strip_ret : rd32(a7) & 0xFFFFFF; int W = groups * 16; shift &= 15;
     uint32_t base_off = c->pool_used; c->pool_used += (uint32_t)(rows * groups * 8);
+    const uint32_t *bm = burnt_on() && !shift ? burnt_find(ram + gptr, W, rows) : NULL; int bmw = (W + 31) / 32;          /* sombra pintada (los fotogramas predesplazados no estan en las hojas) */
     for (int k = 0; k < rows; k++) {
         uint8_t ix[144]; const uint8_t *src = ram + gptr + (size_t)k * groups * 8;
         for (int g = 0; g < groups; g++) { unsigned w[4]; for (int p = 0; p < 4; p++) w[p] = (src[g * 8 + 2 * p] << 8) | src[g * 8 + 2 * p + 1]; for (int i = 0; i < 16; i++) { int b = 15 - i; ix[g * 16 + i] = (uint8_t)(((w[0] >> b) & 1) | (((w[1] >> b) & 1) << 1) | (((w[2] >> b) & 1) << 2) | (((w[3] >> b) & 1) << 3)); } }
+        if (bm) for (int i = 0; i < W; i++) if ((bm[k * bmw + (i >> 5)] >> (i & 31)) & 1) ix[i] = 0;
         for (int i = 0; i < W; i++) ix[i] = i + shift < W ? ix[i + shift] : 0;
         for (int g = 0; g < groups; g++) { unsigned w[4] = { 0, 0, 0, 0 }; for (int i = 0; i < 16; i++) { int b = 15 - i, v = ix[g * 16 + i]; for (int p = 0; p < 4; p++) w[p] |= ((v >> p) & 1u) << b; }
             uint8_t *o = c->pool + base_off + (size_t)g * rows * 8 + (size_t)k * 8; for (int p = 0; p < 4; p++) { o[2 * p] = (uint8_t)(w[p] >> 8); o[2 * p + 1] = (uint8_t)w[p]; } }
     }
     for (int g = 0; g < groups; g++) {
         SprRec *r = &c->spr[c->nspr];
-        r->shadow = ret != 0x00CFF4; r->sid = (int16_t)(sid * 8 + g); r->x = (int16_t)(x + shift + 16 * g); r->y = (int16_t)y; r->kind = 2; r->rows = (uint16_t)rows; r->dest = rd32(0x110A); r->ret = ret; r->gptr = 0;
+        r->shadow = ret != 0x00CFF4 || bm; r->sid = (int16_t)(sid * 8 + g); r->x = (int16_t)(x + shift + 16 * g); r->y = (int16_t)y; r->kind = 2; r->rows = (uint16_t)rows; r->dest = rd32(0x110A); r->ret = ret; r->gptr = 0;
         r->goff = base_off + (uint32_t)g * rows * 8;
         uint16_t ord = 0; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == r->ret) ord++;
         r->ord = ord; r->ox = r->oy = 0;
@@ -390,7 +403,8 @@ int scene_sprite_hook(int kind)
           || rt == 0x007DC6 || rt == 0x00E8EC || rt == 0x00E998 || rt == 0x004368   /* serpientes pequenas ($E8EC), su explosion ($E998) y las explosiones ($4368) */
           || rt == 0x00DAC4 || rt == 0x00DAEE          /* voladores que persiguen al heroe ($DA20: las gargolas del mundo 1) y su estallido */
           || rt == 0x00E65E || rt == 0x00E7B4 || rt == 0x00E7CE || rt == 0x00E714      /* cobras de los jarrones y el jarron ($E714, que no la trae pintada) */
-          || (wb && e >= wb && e < wb + 10u * 0xF0u && (e - wb) % 24u == 0) || (fb && e >= fb && e < fb + 0x14u * 48u && (e - fb) % 0x14u == 0); }          /* a5 = su ficha: tablas de $F94 y $FA4 (voladores) */
+          || (wb && e >= wb && e < wb + 10u * 0xF0u && (e - wb) % 24u == 0) || (fb && e >= fb && e < fb + 0x14u * 48u && (e - fb) % 0x14u == 0);          /* a5 = su ficha: tablas de $F94 y $FA4 (voladores) */
+      if (rt == 0x0048AE && burnt_on()) r->shadow = 2; }          /* objetos del suelo ($48AE: bolsas, llaves, gemas, fichas...): con las sombras pintadas quitadas, todos con sombra (tambien los que no la traian) y la de cada uno cae sobre los que tiene detras (widegl) */
     r->sid = (int16_t)sidx; r->x = x; r->y = y; r->kind = (uint8_t)kind; r->rows = (uint16_t)rows; r->dest = rd32(0x110A); r->ret = rd32(a7) & 0xFFFFFF; r->gptr = gptr;
     r->id = r->ret == 0x00C91A ? (int16_t)(a6 & 0xFFFF) : r->ret == 0x0045CA ? (int16_t)(a0 & 0xFFFF) : 0;          /* bolas del guardian ($C91A): su casilla de la tabla (a1 = a6 - 6, 10 bytes por bola), ver build_matches */
     r->goff = c->pool_used; memcpy(c->pool + c->pool_used, ram + gptr, rows * bpr); c->pool_used += rows * bpr;
