@@ -1,0 +1,114 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Gods (Atari ST recomp)",
+  "repo": "voodatari/Gods-Atari-Recomp",
+  "inputs": [
+    {
+      "id": "disc1",
+      "label": "Disc 1",
+      "help": "Your Atari ST disk 1: the TOSEC \"Gods (1991)(Renegade)(Disk 1 of 2)\" .zip or .stx, a .st image, or GO1.",
+      "role": "disc",
+      "formats": [{ "type": "file" }],
+      "dumps": [
+        { "name": "TOSEC Disk 1 (.stx)", "size": 872604, "crc32": "e3f52f99" },
+        { "name": "Disk 1 sector image (GO1)", "size": 819200, "crc32": "19e36da6" },
+        { "name": "Disk 1 sector image (from the .stx)", "size": 819200, "crc32": "8380ed44" }
+      ]
+    },
+    {
+      "id": "disc2",
+      "label": "Disc 2",
+      "help": "Your Atari ST disk 2: the TOSEC \"Gods (1991)(Renegade)(Disk 2 of 2)\" .zip or .stx, a .st image, or GO2.",
+      "role": "disc",
+      "formats": [{ "type": "file" }],
+      "dumps": [
+        { "name": "TOSEC Disk 2 (.stx)", "size": 866290, "crc32": "85c273ee" },
+        { "name": "Disk 2 sector image (GO2)", "size": 819200, "crc32": "6c40e49e" }
+      ]
+    },
+    {
+      "id": "amiga1",
+      "label": "Amiga version (optional): Gods.lha, or its disk 1",
+      "help": "Adds the Amiga music, sound effects and graphics. The WHDLoad Gods.lha holds both disks; with a .adf or Disk.1 you are asked for disk 2 too.",
+      "role": "other",
+      "optional": true,
+      "formats": [
+        { "type": "file", "extensions": ["lha", "lzh"] },
+        { "type": "file", "extensions": ["adf", "zip", "1"], "requires": ["amiga2"] }
+      ]
+    },
+    {
+      "id": "amiga2",
+      "label": "Amiga version: disk 2",
+      "help": "The Amiga disk 2: a .adf (or its .zip) or the WHDLoad Disk.2.",
+      "role": "other",
+      "optional": true,
+      "formats": [{ "type": "file", "extensions": ["adf", "zip", "2"] }]
+    }
+  ],
+  "start": {
+    "program": ["gods.exe", "AppRun"],
+    "args": ["--disk1={input:disc1}", "--disk2={input:disc2}", "--amiga1={input:amiga1}", "--amiga2={input:amiga2}"]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "json",
+      "file": [{ "path": "{data}/options.json" }]
+    }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen", "label": "Full screen",
+      "help": "Full screen or a window (F11 switches in the game).",
+      "choices": [
+        { "label": "On", "set": { "fullscreen": "true" } },
+        { "label": "Off", "set": { "fullscreen": "false" } }
+      ],
+      "defaults": { "fullscreen": "true" }
+    },
+    {
+      "id": "language", "label": "Language",
+      "help": "The language of the menus and messages.",
+      "choices": [
+        { "label": "English", "set": { "language": "\"en\"" } },
+        { "label": "Español", "set": { "language": "\"es\"" } }
+      ],
+      "defaults": { "language": "\"en\"" }
+    },
+    {
+      "id": "wide", "label": "Widened play area (16:9)",
+      "help": "Fills a 16:9 screen with more of the level instead of black bars. Off: the original 4:3 picture.",
+      "choices": [
+        { "label": "On", "set": { "wide_16_9": "true" } },
+        { "label": "Off", "set": { "wide_16_9": "false" } }
+      ],
+      "defaults": { "wide_16_9": "true" }
+    },
+    {
+      "id": "sound_set", "label": "Sound",
+      "help": "Atari ST sound, or the Amiga music and effects (needs the Amiga version's disks).",
+      "choices": [
+        { "label": "Amiga", "set": { "sound_set": "1" } },
+        { "label": "Atari ST", "set": { "sound_set": "0" } }
+      ],
+      "defaults": { "sound_set": "1" }
+    }
+  ],
+  "saves": ["{data}/saves", "{data}/options.json"],
+  "folders": {
+    "saves": [{ "path": "{data}/saves" }],
+    "logs": [{ "path": "{data}" }]
+  },
+  "actions": [
+    { "id": "saves", "label": "Saves", "help": "Your saved games (5 slots) and the options.", "open": "saves" }
+  ],
+  "exit_codes": {
+    "3": "Your Atari ST disks weren't recognised: both disks of Gods are needed (the TOSEC .zip/.stx, a .st image, or GO1/GO2). Pick them again on the game's page."
+  },
+  "system": {
+    "windows": { "version": "10", "graphics": { "opengl": "3.3" } },
+    "linux": { "glibc": "2.35", "graphics": { "opengl": "3.3" } }
+  }
+}
