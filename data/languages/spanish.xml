@@ -45,10 +45,8 @@
   <string id="padmap.act.hold">-</string>
   <string id="padmap.act.wnext">-</string>
   <string id="padmap.act.wprev">-</string>
-  <string id="padmap.act.rocket">Saltar</string>
-  <string id="padmap.act.rocket.desc">Igual que empujar hacia arriba</string>
-  <string id="padmap.act.grenade">-</string>
-  <string id="padmap.act.grenade.desc">Lanza una y vuelve al arma anterior</string>
+  <string id="padmap.act.jump">Saltar</string>
+  <string id="padmap.act.jump.desc">Igual que empujar hacia arriba</string>
   <string id="padmap.act.menu">Abrir o cerrar el menú de opciones</string>
   <string id="padmap.act.exit">-</string>
   <string id="menu.dual_stick">Doble stick: el derecho apunta</string>
@@ -274,8 +272,6 @@
   <string id="ctl.key.next_weapon.hint">Selecciona el arma siguiente (el juego original usa la tecla A).</string>
   <string id="ctl.key.previous_weapon">Arma anterior</string>
   <string id="ctl.key.previous_weapon.hint">Selecciona el arma anterior. Sin asignar por defecto.</string>
-  <string id="ctl.key.quick_rocket_launcher">Lanzacohetes rápido</string>
-  <string id="ctl.key.quick_rocket_launcher.hint">Cambia al lanzacohetes y vuelve. Sin asignar por defecto.</string>
   <string id="ctl.key.wide">Área de juego ampliada</string>
   <string id="ctl.key.wide.hint">Activa o desactiva el área de juego ampliada (16:9). Por defecto F9.</string>
   <string id="ctl.key.zoom_in">Acercar zoom</string>
@@ -336,8 +332,6 @@
   <string id="mark.g1">grafico cargado</string>
   <string id="mark.g2">de la otra parte</string>
   <string id="mark.g3">SIN GRAFICO</string>
-  <string id="ctl.key.quick_grenade">Granada rápida</string>
-  <string id="ctl.key.quick_grenade.hint">Cambia a las granadas y vuelve. Sin asignar por defecto.</string>
   <string id="ctl.pad.fire">Disparar</string>
   <string id="ctl.pad.fire.hint">Botón de disparo. También acepta en el menú de opciones.</string>
   <string id="ctl.pad.fire_second_button">Disparar (segundo botón)</string>
@@ -348,10 +342,8 @@
   <string id="ctl.pad.next_weapon.hint">Selecciona el arma siguiente.</string>
   <string id="ctl.pad.previous_weapon">Arma anterior</string>
   <string id="ctl.pad.previous_weapon.hint">Selecciona el arma anterior.</string>
-  <string id="ctl.pad.quick_rocket_launcher">Saltar</string>
-  <string id="ctl.pad.quick_rocket_launcher.hint">Saltar: el héroe salta hacia donde empujes el stick o, si no lo empujas, hacia donde mira. Nunca sube escaleras, ni usa interruptores ni entra por puertas.</string>
-  <string id="ctl.pad.quick_grenade">Granada rápida</string>
-  <string id="ctl.pad.quick_grenade.hint">Cambia a las granadas y vuelve.</string>
+  <string id="ctl.pad.jump">Saltar</string>
+  <string id="ctl.pad.jump.hint">Saltar: el héroe salta hacia donde empujes el stick o, si no lo empujas, hacia donde mira. Nunca sube escaleras, ni usa interruptores ni entra por puertas.</string>
   <string id="ctl.pad.options_menu">Menú de opciones</string>
   <string id="ctl.pad.options_menu.hint">Abre y cierra el menú de opciones.</string>
   <string id="ctl.pad.leave_the_mission">Cambiar de gráficos</string>

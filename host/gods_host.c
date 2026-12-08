@@ -570,18 +570,18 @@ static void vis_after(int was, const char *tab, const char *item) { if (vis_sig(
 
 /* ================================================================================================ pestana Controles */
 /* Acciones que se ven en la ventana de redefinir: del teclado, arriba/abajo/izquierda/derecha/fuego/fuego 2; del mando,
- * disparar, disparar 2, saltar (ranura "rocket" de input.c) y menu. Cada fila N necesita funciones sin argumentos: macro. */
+ * disparar, disparar 2, saltar y menu. Cada fila N necesita funciones sin argumentos: macro. */
 #define CTLROW(N)                                                                                                      \
     static const char *kv##N(void) { return ctl_text(1, N); }                                                          \
     static void ka##N(void) { start_rebind(1, N); }                                                                    \
     static const char *pv##N(void) { return ctl_text(2, N); }                                                          \
     static void pa##N(void) { start_rebind(2, N); }
-CTLROW(0) CTLROW(1) CTLROW(2) CTLROW(3) CTLROW(4) CTLROW(5) CTLROW(6) CTLROW(7) CTLROW(8) CTLROW(9) CTLROW(10) CTLROW(11) CTLROW(12)
-static const char *(*const KV[KA_COUNT])(void) = { kv0, kv1, kv2, kv3, kv4, kv5, kv6, kv7, kv8, kv9, kv10, kv11, kv12 };
-static void (*const KAF[KA_COUNT])(void) = { ka0, ka1, ka2, ka3, ka4, ka5, ka6, ka7, ka8, ka9, ka10, ka11, ka12 };
+CTLROW(0) CTLROW(1) CTLROW(2) CTLROW(3) CTLROW(4) CTLROW(5) CTLROW(6) CTLROW(7) CTLROW(8) CTLROW(9) CTLROW(10) CTLROW(11)
+static const char *(*const KV[KA_COUNT])(void) = { kv0, kv1, kv2, kv3, kv4, kv5, kv6, kv7, kv8, kv9, kv10, kv11 };
+static void (*const KAF[KA_COUNT])(void) = { ka0, ka1, ka2, ka3, ka4, ka5, ka6, ka7, ka8, ka9, ka10, ka11 };
 static const char *(*const PV[PBA_COUNT])(void) = { pv0, pv1, pv2, pv3, pv4, pv5, pv6, pv7, pv8, pv9, pv10, pv11 };
 static void (*const PAF[PBA_COUNT])(void) = { pa0, pa1, pa2, pa3, pa4, pa5, pa6, pa7, pa8, pa9, pa10, pa11 };
-static const int PAD_SHOWN[] = { PBA_FIRE, PBA_FIRE2, PBA_ROCKET, PBA_MENU, PBA_EXIT, PBA_WIDE, PBA_ZOOMIN, PBA_ZOOMOUT };
+static const int PAD_SHOWN[] = { PBA_FIRE, PBA_FIRE2, PBA_JUMP, PBA_MENU, PBA_EXIT, PBA_WIDE, PBA_ZOOMIN, PBA_ZOOMOUT };
 static const int KEY_SHOWN[] = { KA_UP, KA_DOWN, KA_LEFT, KA_RIGHT, KA_FIRE, KA_FIRE2, KA_WIDE, KA_ZOOMIN, KA_ZOOMOUT };
 
 static void act_ctl_defaults(void)

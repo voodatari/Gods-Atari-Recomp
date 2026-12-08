@@ -165,7 +165,7 @@ static const Slot SL[] = {
 };
 #define NSL ((int)(sizeof SL / sizeof *SL))
 /* order of PBA_* */
-static const char *ACT[PBA_COUNT] = {"fire", "fire2", "hold", "wnext", "wprev", "rocket", "grenade", "menu", "exit", "wide", "zoomin", "zoomout"};
+static const char *ACT[PBA_COUNT] = {"fire", "fire2", "hold", "wnext", "wprev", "jump", "menu", "exit", "wide", "zoomin", "zoomout"};
 
 /* the text if the language has it, else "" */
 static const char *opt(const char *id) {

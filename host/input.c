@@ -4,7 +4,7 @@
  *
  * Pads: left stick or D-pad = directions (dead zone, 8 directions; not redefinable). The remaining buttons are assigned
  * to actions; by default: A = fire (in "1 OR 2 PLAYER GAME?" = key 1 / 2), RT = fire, LT = hold position, RB / LB =
- * next / previous weapon, B = rocket launcher, X = grenade, Start = menu, Back = leave the mission. The first pad is
+ * next / previous weapon, B = jump, Start = menu, Back = switch the graphics (Atari / Amiga). The first pad is
  * player 1 and the second one is player 2.
  */
 #include "input.h"
@@ -36,8 +36,6 @@ static const struct {
     {"key_fire2", "ctl.key.fire_second_key", "ctl.key.fire_second_key.hint", VK_SPACE},
     {"key_wnext", "ctl.key.next_weapon", "ctl.key.next_weapon.hint", 0},
     {"key_wprev", "ctl.key.previous_weapon", "ctl.key.previous_weapon.hint", 0},
-    {"key_rocket", "ctl.key.quick_rocket_launcher", "ctl.key.quick_rocket_launcher.hint", 0},
-    {"key_grenade", "ctl.key.quick_grenade", "ctl.key.quick_grenade.hint", 0},
     {"key_wide", "ctl.key.wide", "ctl.key.wide.hint", VK_F9},
     {"key_zoomin", "ctl.key.zoom_in", "ctl.key.zoom_in.hint", VK_PRIOR},
     {"key_zoomout", "ctl.key.zoom_out", "ctl.key.zoom_out.hint", VK_NEXT},
@@ -308,8 +306,7 @@ static const struct {
     {"pad_hold", "ctl.pad.hold_position", "ctl.pad.hold_position.hint", 0},
     {"pad_wnext", "ctl.pad.next_weapon", "ctl.pad.next_weapon.hint", 0},
     {"pad_wprev", "ctl.pad.previous_weapon", "ctl.pad.previous_weapon.hint", 0},
-    {"pad_rocket", "ctl.pad.quick_rocket_launcher", "ctl.pad.quick_rocket_launcher.hint", XB_A},
-    {"pad_grenade", "ctl.pad.quick_grenade", "ctl.pad.quick_grenade.hint", 0},
+    {"pad_jump", "ctl.pad.jump", "ctl.pad.jump.hint", XB_A},
     {"pad_menu", "ctl.pad.options_menu", "ctl.pad.options_menu.hint", XB_START},
     {"pad_skin", "ctl.pad.leave_the_mission", "ctl.pad.leave_the_mission.hint", XB_BACK},          /* la ranura "exit" (sin uso en Gods) cambia de graficos */
     {"pad_wide", "ctl.pad.wide", "ctl.pad.wide.hint", 0},
@@ -364,6 +361,7 @@ void input_defaults(void) {
 /* Reads the key_* and pad_* options from the loaded options; what is missing keeps its factory value. */
 void input_cfg_load(void) {
     input_defaults();
+    if (!cfg_has("pad_jump") && cfg_has("pad_rocket")) { char v[16]; snprintf(v, sizeof v, "%s", cfg_str("pad_rocket", "none")); cfg_set_str("pad_jump", v); }          /* antes "pad_rocket" (nombre de Dogs of War) */
     for (int a = 0; a < KA_COUNT; a++)
         if (cfg_has(KEY_ACTIONS[a].cfg))
             key_bind[a] = kbd_norm_vk((int)cfg_num(KEY_ACTIONS[a].cfg, KEY_ACTIONS[a].def));
@@ -379,6 +377,7 @@ void input_cfg_load(void) {
 void input_cfg_save(void) {
     cfg_remove("pad_dual_stick");          /* restos de Dogs of War (doble stick): fuera del fichero */
     cfg_remove("pad_aim_autofire");
+    cfg_remove("pad_rocket"); cfg_remove("key_rocket"); cfg_remove("key_grenade"); cfg_remove("pad_grenade");          /* lanzacohetes y granadas: no hay en Gods; el salto era "pad_rocket" */
     for (int a = 0; a < KA_COUNT; a++)
         cfg_set_num(KEY_ACTIONS[a].cfg, key_bind[a]);
     for (int a = 0; a < PBA_COUNT; a++) {
@@ -448,16 +447,14 @@ static void pad_map(PadRead *o, int idx, int raw, int up, int down, int left, in
         if ((st & J_LEFT) && (st & J_RIGHT))
             st &= ~(J_LEFT | J_RIGHT);
         (*o).aim = 0;
-        pad_jump_only[idx] = pad_bind[PBA_ROCKET] && (raw & pad_bind[PBA_ROCKET]) && !(st & J_UP);          /* arriba solo del boton de salto: el heroe salta pero no sube escaleras (host_ladder_rd) */
-        if (pad_bind[PBA_ROCKET] && (raw & pad_bind[PBA_ROCKET])) st |= J_UP;
+        pad_jump_only[idx] = pad_bind[PBA_JUMP] && (raw & pad_bind[PBA_JUMP]) && !(st & J_UP);          /* arriba solo del boton de salto: el heroe salta pero no sube escaleras (host_ladder_rd) */
+        if (pad_bind[PBA_JUMP] && (raw & pad_bind[PBA_JUMP])) st |= J_UP;
         if ((st & J_UP) && (st & J_DOWN)) st &= ~(J_UP | J_DOWN);
         (*o).st = st;
         (*o).raw = raw;
         (*o).acts = 0;
         (*o).wnext = pad_bind[PBA_WNEXT] && (raw & pad_bind[PBA_WNEXT]) ? 1 : 0;
         (*o).hold = pad_bind[PBA_HOLD] && (raw & pad_bind[PBA_HOLD]) ? 1 : 0;
-        if (pad_bind[PBA_GRENADE] && (raw & pad_bind[PBA_GRENADE]))
-            (*o).acts |= PA_GRENADE;
         if (pad_bind[PBA_WPREV] && (raw & pad_bind[PBA_WPREV]))
             (*o).acts |= PA_WBACK;
         if (pad_bind[PBA_MENU] && (raw & pad_bind[PBA_MENU]))

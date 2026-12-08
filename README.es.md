@@ -56,6 +56,7 @@ Las tres imágenes del disco 1 de Amiga marcadas `[cr CSL][t +54 NRG]` traen otr
 |---|---|---|
 | Moverse, saltar, trepar | Flechas | Stick izquierdo o cruceta |
 | Disparar | Ctrl o Espacio | A |
+| Saltar (sin subir escaleras) | | B |
 | Cambiar los gráficos entre Atari y Amiga | F6 | Select (Back) |
 | Acercar / alejar el zoom | Re Pág / Av Pág | L1 / R1 (LB / RB) |
 | Vista ampliada 16:9 sí/no | F9 | Gatillo derecho |
@@ -63,7 +64,7 @@ Las tres imágenes del disco 1 de Amiga marcadas `[cr CSL][t +54 NRG]` traen otr
 | Guardar / cargar partida | F5 / F7 | |
 | Pantalla completa | F11 | |
 
-Todas las teclas y botones se cambian en el menú (pestaña **Controles**), también arma siguiente/anterior y granada rápida.
+Todas las teclas y botones se cambian en el menú (pestaña **Controles**).
 
 ### Requisitos
 - Windows 10 o posterior (64 bits), o Linux x86-64 con glibc 2.35 o posterior (Ubuntu 22.04 o más nuevo y similares).
@@ -83,7 +84,7 @@ La lógica del juego es el código 68000 original, recompilado. Estos son los ca
 - **Laterales para las pantallas fijas** (título, tienda, héroe de la intro, cuadro final), para que también llenen una pantalla 16:9.
 - Vistas ampliadas de la pantalla de puntuación, de la tienda y del código de nivel, con el tendero centrado.
 
-![El héroe de la intro llenando una pantalla 16:9, con los laterales y el cielo en degradado](screenshots/intro-hero.jpg)
+![El héroe de la intro llenando una pantalla 16:9, con los laterales y el cielo en degradado](screenshots/intro-hero.png)
 
 ![La tienda en 16:9, con su cielo en degradado de día](screenshots/shop.png)
 

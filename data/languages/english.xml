@@ -45,10 +45,8 @@
   <string id="padmap.act.hold">-</string>
   <string id="padmap.act.wnext">-</string>
   <string id="padmap.act.wprev">-</string>
-  <string id="padmap.act.rocket">Jump</string>
-  <string id="padmap.act.rocket.desc">Same as pushing up</string>
-  <string id="padmap.act.grenade">-</string>
-  <string id="padmap.act.grenade.desc">Throws one and returns to previous weapon</string>
+  <string id="padmap.act.jump">Jump</string>
+  <string id="padmap.act.jump.desc">Same as pushing up</string>
   <string id="padmap.act.menu">Open or close the options menu</string>
   <string id="padmap.act.exit">-</string>
   <string id="menu.dual_stick">Twin-stick: right stick aims</string>
@@ -274,8 +272,6 @@
   <string id="ctl.key.next_weapon.hint">Selects the next weapon (the original game uses the A key).</string>
   <string id="ctl.key.previous_weapon">Previous weapon</string>
   <string id="ctl.key.previous_weapon.hint">Selects the previous weapon. Not assigned by default.</string>
-  <string id="ctl.key.quick_rocket_launcher">Quick rocket launcher</string>
-  <string id="ctl.key.quick_rocket_launcher.hint">Switches to the rocket launcher and back. Not assigned by default.</string>
   <string id="ctl.key.wide">Widened play area</string>
   <string id="ctl.key.wide.hint">Turns the widened play area (16:9) on or off. F9 by default.</string>
   <string id="ctl.key.zoom_in">Zoom in</string>
@@ -336,8 +332,6 @@
   <string id="mark.g1">graphic loaded</string>
   <string id="mark.g2">from the other part</string>
   <string id="mark.g3">NO GRAPHIC</string>
-  <string id="ctl.key.quick_grenade">Quick grenade</string>
-  <string id="ctl.key.quick_grenade.hint">Switches to the grenades and back. Not assigned by default.</string>
   <string id="ctl.pad.fire">Fire</string>
   <string id="ctl.pad.fire.hint">Fire button. It also accepts in the options menu.</string>
   <string id="ctl.pad.fire_second_button">Fire (second button)</string>
@@ -348,10 +342,8 @@
   <string id="ctl.pad.next_weapon.hint">Selects the next weapon.</string>
   <string id="ctl.pad.previous_weapon">Previous weapon</string>
   <string id="ctl.pad.previous_weapon.hint">Selects the previous weapon.</string>
-  <string id="ctl.pad.quick_rocket_launcher">Jump</string>
-  <string id="ctl.pad.quick_rocket_launcher.hint">Jump: the hero jumps the way you push the stick or, if you do not push it, the way he is facing. It never climbs ladders, uses switches or goes through doors.</string>
-  <string id="ctl.pad.quick_grenade">Quick grenade</string>
-  <string id="ctl.pad.quick_grenade.hint">Switches to the grenades and back.</string>
+  <string id="ctl.pad.jump">Jump</string>
+  <string id="ctl.pad.jump.hint">Jump: the hero jumps the way you push the stick or, if you do not push it, the way he is facing. It never climbs ladders, uses switches or goes through doors.</string>
   <string id="ctl.pad.options_menu">Options menu</string>
   <string id="ctl.pad.options_menu.hint">Opens and closes the options menu.</string>
   <string id="ctl.pad.leave_the_mission">Change graphics</string>
