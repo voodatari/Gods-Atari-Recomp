@@ -1,0 +1,2 @@
+/* icono del ejecutable: el sprite 17 del heroe (andando hacia la derecha), sacado de la tabla de sprites del juego (tools/icono) */
+1 ICON "gods.ico"
