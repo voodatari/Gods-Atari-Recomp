@@ -189,6 +189,29 @@ static void snake_rim(Scene *c, const SprRec *rim)          /* un trozo del bord
     }
     snake_mask(c, &c->spr[hi]);
 }
+/* Sombras pintadas (opcion shadow_clean): muchos sprites traen la sombra dibujada en sus graficos (abajo a la derecha) y con la sombra en tiempo real salia doble. burnt_shadows.h
+ * (tools/sombras: hoja de sprites editada a mano) dice, por la huella de los graficos del juego, que pixeles son esa sombra: con la sombra en tiempo real a la vista se borran de la copia
+ * de la escena (la RAM del juego no se toca) y el sprite pasa a echar sombra en tiempo real (tambien los objetos que no la tenian). Sin la sombra en tiempo real, los graficos de siempre. */
+#include "burnt_shadows.h"
+int scene_burnt_clean = 1;
+extern int widegl_shadow_on; extern float widegl_shadow_alpha;
+static void burnt_clean(SprRec *r, uint8_t *g)
+{
+    if (!scene_burnt_clean || !host_wide || !widegl_shadow_on || widegl_shadow_alpha <= 0.0f || (r->kind != 0 && r->kind != 2) || !r->rows) return;
+    int bpr = r->kind == 2 ? 8 : 16, w = r->kind == 2 ? 16 : 32; uint32_t n = (uint32_t)r->rows * (uint32_t)bpr;
+    uint64_t h = 0xcbf29ce484222325ULL; for (uint32_t i = 0; i < n; i++) h = (h ^ g[i]) * 0x100000001b3ULL;
+    int lo = 0, hi = (int)(sizeof burnt_ent / sizeof burnt_ent[0]) - 1; const BurntEnt *e = NULL;
+    while (lo <= hi) { int mid = (lo + hi) / 2; if (burnt_ent[mid].h == h) { e = &burnt_ent[mid]; break; } if (burnt_ent[mid].h < h) lo = mid + 1; else hi = mid - 1; }
+    if (!e || e->w != w || e->rows != r->rows) return;
+    for (int row = 0; row < (int)r->rows; row++) {
+        uint32_t m = burnt_mask[e->m + row]; uint8_t *p = g + row * bpr;
+        for (int x = 0; m && x < w; x++, m >>= 1) if (m & 1) {
+            int half = x >> 4, b = 15 - (x & 15);
+            for (int q = 0; q < 4; q++) { uint8_t *wd = p + (half * 4 + q) * 2; if (b >= 8) wd[0] &= (uint8_t)~(1u << (b - 8)); else wd[1] &= (uint8_t)~(1u << b); }
+        }
+    }
+    r->shadow = 1;
+}
 static int spr_stale_out(int x, int y, int sid) { if (!host_wide || sid < 0x1C0 || !host_spr_stale()) return 0;          /* solo los sprites del nivel (desde $1C0: levelWa.dat y levelWb.dat); los comunes (jarrones, mesas...) estan bien */
      int ox = x - host_att_dx, oy = y - host_att_dy; return ox <= -48 || ox >= 320 || oy <= -64 || oy >= 192; }
 uint32_t scene_strip_ret;          /* != 0: identificador fijo del sprite (en vez de la direccion de retorno de la pila) */
@@ -371,6 +394,7 @@ int scene_sprite_hook(int kind)
     r->sid = (int16_t)sidx; r->x = x; r->y = y; r->kind = (uint8_t)kind; r->rows = (uint16_t)rows; r->dest = rd32(0x110A); r->ret = rd32(a7) & 0xFFFFFF; r->gptr = gptr;
     r->id = r->ret == 0x00C91A ? (int16_t)(a6 & 0xFFFF) : r->ret == 0x0045CA ? (int16_t)(a0 & 0xFFFF) : 0;          /* bolas del guardian ($C91A): su casilla de la tabla (a1 = a6 - 6, 10 bytes por bola), ver build_matches */
     r->goff = c->pool_used; memcpy(c->pool + c->pool_used, ram + gptr, rows * bpr); c->pool_used += rows * bpr;
+    burnt_clean(r, c->pool + r->goff);
     r->clipped = (uint8_t)snk_clip; if (snk_clip) snake_mask(c, r);
     if ((r->ret == 0x00B7C4 || r->ret == 0x00B7E0) && kind == 0) snake_rim(c, r);
     uint16_t ord = 0; for (int i = 0; i < c->nspr; i++) if (c->spr[i].ret == r->ret) ord++;
