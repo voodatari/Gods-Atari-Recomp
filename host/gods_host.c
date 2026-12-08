@@ -1708,7 +1708,7 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
         { static int lg = -1; if (lg < 0) lg = getenv("GODS_SIDELOG") != NULL; if (lg) { fprintf(stderr, "[f%llu] laterales: indices", (unsigned long long)frame_count); for (int f = 0; f < 16; f++) fprintf(stderr, " %d>%d", f, mf[f]); fprintf(stderr, "%c", 10); } }
     }
     /* Sombras de logotipo y textos: lo que se ensena distinto de la imagen limpia (las letras y el logotipo). Si es mucho (pantalla a medio dibujar) no se sombrea */
-    static uint8_t tm[200][320]; int tsh = !edit && widegl_tsha_on && widegl_shadow_alpha > 0.0f;
+    static uint8_t tm[200][320]; int tsh = !edit && widegl_tsha_on && widegl_shadow_alpha > 0.0f && s != SD_SHOP;          /* la tienda, de momento, sin sombra de textos: el marco del articulo seleccionado y los articulos de los estantes la echaban sobre el fondo */
     if (tsh) { static uint8_t cm[200][320]; int n = 0; for (int y = 0; y < 200; y++) { const uint8_t *si = machine_shown_indices(y); for (int x = 0; x < 320; x++) { cm[y][x] = mf[sd_bmp[s][y][x]]; tm[y][x] = (si[x] & 15) != cm[y][x]; n += tm[y][x]; } }
         if (n > 320 * 200 * 2 / 5) tsh = 0; else if (!story) scene_glyph_mask(tm, machine_shown_indices, cm);          /* mas las letras del menu sobre fondo de su color */
         if (s == SD_FINAL) memset(tm[192], 0, 8 * 320);          /* el rotulo del cuadro final (con su barra) no echa sombra: la barra entera es distinta de la imagen limpia y oscurecia los lados */
