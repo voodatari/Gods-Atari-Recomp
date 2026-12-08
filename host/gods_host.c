@@ -93,7 +93,7 @@ static int opt_fdelay; static const int fd_ms[7] = { 0, -1, 2, 4, 6, 8, 10 }; st
 static int fd_nch(void) { return 7; }
 static const char *fd_txt(int i) { static const char *V[7] = { "val.fdelay.0", "val.fdelay.1", "val.fdelay.2", "val.fdelay.3", "val.fdelay.4", "val.fdelay.5", "val.fdelay.6" }; return V[i % 7]; }
 static int fd_get(void) { return opt_fdelay; }
-static void fd_set(int v) { opt_fdelay = v < 0 ? 0 : v > 6 ? 6 : v; fd_pen = 0; }
+static void fdelay_set(int v) { opt_fdelay = v < 0 ? 0 : v > 6 ? 6 : v; fd_pen = 0; }
 int host_state_save(const char *path);
 int host_state_save_pending(void);
 int host_state_save_result(void);
@@ -167,7 +167,7 @@ static void load_options(void)
     cpu_original = cfg_bool("cpu_original", 0); if (getenv("GODS_CPUORIG")) cpu_original = atoi(getenv("GODS_CPUORIG")); machine_cpu_original = cpu_original;          /* prueba: GODS_CPUORIG=0/1 */
     smooth_audio = cfg_bool("smooth_audio", 1); audio_lowpass = smooth_audio;
     opt_zoom = cfg_num("wide_zoom", 1.0); if (opt_zoom < 1.0) opt_zoom = 1.0; if (opt_zoom > 3.0) opt_zoom = 3.0; if (getenv("GODS_ZOOMOPT")) opt_zoom = atof(getenv("GODS_ZOOMOPT"));
-    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 1); scene_snake_smooth = cfg_bool("snake_smooth", 1); if (getenv("GODS_SNAKESMOOTH")) scene_snake_smooth = atoi(getenv("GODS_SNAKESMOOTH")); show_startup = cfg_bool("startup_screen", 1); fd_set((int)cfg_num("frame_delay", 0)); host_gems_any = cfg_bool("gems_any_time", 1); worldx_menu = getenv("GODS_WXMENU") ? atoi(getenv("GODS_WXMENU")) : cfg_bool("world_x", 0); worldx_sel = (int)cfg_num("world_pack", 0); widegl_shadow_on = getenv("GODS_SHADOWS") ? atoi(getenv("GODS_SHADOWS")) : cfg_bool("sprite_shadows", 1); widegl_shadow_x = (int)cfg_num("shadow_x", 4); widegl_shadow_y = (int)cfg_num("shadow_y", 4); widegl_shadow_alpha = (float)cfg_num("shadow_alpha", 0.6); widegl_tsha_on = getenv("GODS_TEXTSHADOWS") ? atoi(getenv("GODS_TEXTSHADOWS")) : cfg_bool("text_shadows", 1); widegl_tsha_x = (int)cfg_num("text_shadow_x", 2); widegl_tsha_y = (int)cfg_num("text_shadow_y", 2); widegl_hsha_x = (int)cfg_num("story_shadow_x", 1); widegl_hsha_y = (int)cfg_num("story_shadow_y", 1); host_smooth_turn = cfg_bool("smooth_turn", 1); scene_fire_smooth = getenv("GODS_FIRESMOOTH") ? atoi(getenv("GODS_FIRESMOOTH")) : cfg_bool("dragon_fire_smooth", 1); opt_hero_grad = cfg_bool("hero_gradient", 0); opt_final_grad = cfg_bool("final_gradient", 0); if (getenv("GODS_HEROGRAD")) opt_hero_grad = atoi(getenv("GODS_HEROGRAD")); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = atoi(getenv("GODS_SMOOTHTURN")); host_shots_orig = cfg_bool("shots_original", 0); scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
+    opt_wide = cfg_bool("wide_16_9", 0); if (getenv("GODS_WIDEOPT")) opt_wide = 1; scene_smooth_vert = cfg_bool("smooth_vertical", 1); scene_snake_smooth = cfg_bool("snake_smooth", 1); if (getenv("GODS_SNAKESMOOTH")) scene_snake_smooth = atoi(getenv("GODS_SNAKESMOOTH")); show_startup = cfg_bool("startup_screen", 1); fdelay_set((int)cfg_num("frame_delay", 0)); host_gems_any = cfg_bool("gems_any_time", 1); worldx_menu = getenv("GODS_WXMENU") ? atoi(getenv("GODS_WXMENU")) : cfg_bool("world_x", 0); worldx_sel = (int)cfg_num("world_pack", 0); widegl_shadow_on = getenv("GODS_SHADOWS") ? atoi(getenv("GODS_SHADOWS")) : cfg_bool("sprite_shadows", 1); widegl_shadow_x = (int)cfg_num("shadow_x", 4); widegl_shadow_y = (int)cfg_num("shadow_y", 4); widegl_shadow_alpha = (float)cfg_num("shadow_alpha", 0.6); widegl_tsha_on = getenv("GODS_TEXTSHADOWS") ? atoi(getenv("GODS_TEXTSHADOWS")) : cfg_bool("text_shadows", 1); widegl_tsha_x = (int)cfg_num("text_shadow_x", 2); widegl_tsha_y = (int)cfg_num("text_shadow_y", 2); widegl_hsha_x = (int)cfg_num("story_shadow_x", 1); widegl_hsha_y = (int)cfg_num("story_shadow_y", 1); host_smooth_turn = cfg_bool("smooth_turn", 1); scene_fire_smooth = getenv("GODS_FIRESMOOTH") ? atoi(getenv("GODS_FIRESMOOTH")) : cfg_bool("dragon_fire_smooth", 1); opt_hero_grad = cfg_bool("hero_gradient", 0); opt_final_grad = cfg_bool("final_gradient", 0); if (getenv("GODS_HEROGRAD")) opt_hero_grad = atoi(getenv("GODS_HEROGRAD")); if (getenv("GODS_SMOOTHTURN")) host_smooth_turn = atoi(getenv("GODS_SMOOTHTURN")); host_shots_orig = cfg_bool("shots_original", 0); scene_fixed_delay = cfg_bool("fixed_delay", 0); smooth_video = cfg_bool("smooth_video", 1); smooth_S = (int)cfg_num("smooth_scale", 3); if (smooth_S < 1 || smooth_S > MAXS) smooth_S = 3; scene_enabled = smooth_video;
     if (!sound_set) sound_set = (int)cfg_num("sound_set", 0);
     amiga_filter = (int)cfg_num("amiga_filter", 0);
     amsnd_poly = cfg_bool("amiga_16_channels", 1);
@@ -786,7 +786,7 @@ typedef struct { const char *key; int kind; int (*gb)(void); void (*sb)(int); do
 static double g_ssc(void) { return smooth_S; }
 static void s_ssc(double v) { int i = (int)floor(v + 0.5); smooth_S = i < 1 ? 1 : i > MAXS ? MAXS : i; }
 #define PINT(n, G, S) static double pg_##n(void) { return G(); } static void ps_##n(double v) { S((int)floor(v + 0.5)); }
-PINT(fdl, fd_get, fd_set) PINT(sset, ss_get2, ss_set2) PINT(afl, af_get, af_set) PINT(pal, pm_get, pm_set) PINT(fad, fm_get, fm_set) PINT(asp, a_get, a_set) PINT(flt, f_get, f_set) PINT(slot, sl_get, sl_set)
+PINT(fdl, fd_get, fdelay_set) PINT(sset, ss_get2, ss_set2) PINT(afl, af_get, af_set) PINT(pal, pm_get, pm_set) PINT(fad, fm_get, fm_set) PINT(asp, a_get, a_set) PINT(flt, f_get, f_set) PINT(slot, sl_get, sl_set)
 static double pg_hz(void) { return machine_video_force; }
 static void ps_hz(double v) { machine_set_video_hz((int)floor(v + 0.5)); }
 static const char *pt_bgmdir(void) { return bgm_dir; }
@@ -1029,7 +1029,7 @@ static void fill_options(int have_gl)
     add_bool("menu.smooth_video", "menu.smooth_video.hint", g_svid, s_svid);
     add_bool("menu.snake_smooth", "menu.snake_smooth.hint", g_snk, s_snk);
     add_sep("sep.latency", 0);
-    add_choice("menu.frame_delay", "menu.frame_delay.hint", fd_nch, fd_txt, fd_get, fd_set);
+    add_choice("menu.frame_delay", "menu.frame_delay.hint", fd_nch, fd_txt, fd_get, fdelay_set);
     add_bool("menu.fixed_delay", "menu.fixed_delay.hint", g_fxd, s_fxd);
 #ifdef GODS_GPUWAIT
     add_bool("menu.gpu_wait", "menu.gpu_wait.hint", g_gpuw, s_gpuw);

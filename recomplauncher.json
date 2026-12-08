@@ -29,8 +29,8 @@
     },
     {
       "id": "amiga1",
-      "label": "Amiga version (optional): Gods.lha, or its disk 1",
-      "help": "Adds the Amiga music, sound effects and graphics. The WHDLoad Gods.lha holds both disks; with a .adf or Disk.1 you are asked for disk 2 too.",
+      "label": "Amiga version (optional, strongly recommended): Gods.lha, or its disk 1",
+      "help": "Strongly recommended: adds the Amiga music, sound effects and graphics, which the default options use. The WHDLoad Gods.lha holds both disks; with a .adf or Disk.1 you are asked for disk 2 too.",
       "role": "other",
       "optional": true,
       "formats": [

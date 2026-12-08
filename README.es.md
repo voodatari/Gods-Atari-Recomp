@@ -12,7 +12,7 @@ partidas guardadas en cualquier momento, mando y mucho más. Cada añadido se pu
 > **Esta es la primera versión de prueba y puede tener errores**, sobre todo en la vista ampliada 16:9 y con zoom. Se ha probado
 > de manera muy pormenorizada, pero si encuentras algún problema, por favor [avísalo](../../issues).
 
-**No incluye ficheros del juego.** Hacen falta tus propios discos de Atari ST (y, si quieres, los de Amiga).
+**No incluye ficheros del juego.** Hacen falta tus propios discos de Atari ST (y los de Amiga: opcionales, pero **muy recomendables**).
 
 ## Cómo jugar
 
@@ -20,7 +20,7 @@ partidas guardadas en cualquier momento, mando y mucho más. Cada añadido se pu
 Instala el juego desde [RecompLauncher](https://recomplauncher.com) y elige tus ficheros de disco cuando te los pida:
 
 - **Disc 1 y Disc 2** (obligatorios): los discos de Atari ST.
-- **Amiga version** (opcional): `Gods.lha` (el paquete WHDLoad) o los dos discos de Amiga. Añade la música, los efectos y los gráficos de Amiga.
+- **Amiga version** (opcional, pero **muy recomendable**): `Gods.lha` (el paquete WHDLoad) o los dos discos de Amiga. Añade la música, los efectos y los gráficos de Amiga, que usan las opciones por defecto.
 
 El launcher guarda las partidas y las opciones en su propia carpeta para el juego.
 
@@ -42,9 +42,9 @@ Cada fichero se reconoce por su nombre o por su CRC32 (basta uno de los dos).
 | Atari ST 1 | `GO1`, o cualquier imagen de sectores `.st` | 819 200 | `19E36DA6` u `8380ED44` |
 | Atari ST 2 | `Gods (1991)(Renegade)(Disk 2 of 2).zip`, o el `.stx` de dentro | 866 290 (`.stx`) | `85C273EE` |
 | Atari ST 2 | `GO2`, o cualquier imagen de sectores `.st` | 819 200 | `6C40E49E` |
-| Amiga (opcional) | `Gods.lha` de WHDLoad | | `3B3899E6` |
-| Amiga (opcional) | `Disk.1` y `Disk.2` de WHDLoad | | `DED5A6F0`, `932D8D6D` |
-| Amiga (opcional) | imágenes `.adf` TOSEC (sueltas o en `.zip`) de `Gods v1.00 (1991-03-28)(Renegade)(Disk 1 of 2)` y `(Disk 2 of 2)` | | |
+| Amiga (opcional, muy recomendable) | `Gods.lha` de WHDLoad | | `3B3899E6` |
+| Amiga (opcional, muy recomendable) | `Disk.1` y `Disk.2` de WHDLoad | | `DED5A6F0`, `932D8D6D` |
+| Amiga (opcional, muy recomendable) | imágenes `.adf` TOSEC (sueltas o en `.zip`) de `Gods v1.00 (1991-03-28)(Renegade)(Disk 1 of 2)` y `(Disk 2 of 2)` | | |
 
 Las tres imágenes del disco 1 de Amiga marcadas `[cr CSL][t +54 NRG]` traen otra música y no sirven.
 
