@@ -8,6 +8,9 @@ set -euo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ver="${1:?uso: bash package-windows.sh v1.0.0}"
 [[ -f "$root/build/gods.exe" ]] || { printf 'Falta build/gods.exe: compila antes con bash mk.sh\n' >&2; exit 1; }
+# el frame delay va siempre desactivado por defecto, en las opciones y en los perfiles: con 1 se pierden fotogramas
+if grep -qE '"frame_delay": *[1-9]' "$root/data/options_default.json"; then printf 'frame_delay must be 0 in options_default.json (options and profiles)
+' >&2; exit 1; fi
 mkdir -p "$root/dist"
 python - "$root" "$ver" <<'PY'
 import os, sys, zipfile

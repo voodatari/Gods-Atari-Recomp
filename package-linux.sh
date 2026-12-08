@@ -20,6 +20,9 @@ for path in "$build_dir/gods" "$build_dir/data" "$build_dir/shaders" "$build_dir
     "$build_dir/data/options_default.json"; do
     [[ -e "$path" ]] || { printf 'Required file is missing: %s\n' "$path" >&2; exit 1; }
 done
+# el frame delay va siempre desactivado por defecto, en las opciones y en los perfiles: con 1 se pierden fotogramas
+if grep -qE '"frame_delay": *[1-9]' "$build_dir/data/options_default.json"; then printf 'frame_delay must be 0 in options_default.json (options and profiles)
+' >&2; exit 1; fi
 
 cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/gods-appimage"
 mkdir -p "$cache_dir"
