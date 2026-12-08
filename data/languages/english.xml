@@ -148,7 +148,7 @@
   <string id="menu.shadows">Hero and enemy shadows</string>
   <string id="menu.shadows.hint">Semi-transparent real-time shadow of the hero and the enemies (16:9 wide area only). Not as in the original.</string>
   <string id="menu.shadow_clean">Remove painted shadows</string>
-  <string id="menu.shadow_clean.hint">With the real-time shadows on, the sprites that have a shadow painted into their graphics are drawn without it and get the real-time shadow instead, so there is no double shadow. Off: the original graphics.</string>
+  <string id="menu.shadow_clean.hint">With the real-time shadows on, the sprites that have a shadow painted into their graphics are drawn without it and get the real-time shadow instead, so there is no double shadow. All items on the floor cast a shadow too, and in a pile each one shades the ones behind it (the leftmost is in front). Off: the original graphics.</string>
   <string id="menu.shadow_x">  Shadow: horizontal offset</string>
   <string id="menu.shadow_x.hint">Offset in game pixels. Negative: left; positive: right.</string>
   <string id="menu.shadow_y">  Shadow: vertical offset</string>

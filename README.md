@@ -78,7 +78,7 @@ The game logic is the original 68000 code, recompiled. These are the changes aro
 - **Widened 16:9 play area** with a zoom from 1× to 3×. You see more of the level at each side instead of black bars. Enemies, items, bosses and the status line work properly in the wider view.
 - **Smooth motion at 60 fps.** The game updates at its original rate and the port interpolates between steps with sub-pixel precision. This includes a smooth vertical camera, smooth enemy turns, a continuous dragon flame, and a final-boss snake that turns smoothly as it leaves the skull.
 - **24-bit fades and gradients.** Fade-ins and fade-outs and the raster colour bars (skies, stained glass) can be smooth instead of using the ST's 512 colours. The skies of the intro hero, the shop and the final picture can be a smooth gradient.
-- **Real-time shadows** for the hero, enemies, explosions, texts and logo, with adjustable opacity.
+- **Real-time shadows** for the hero, enemies, explosions, items, texts and logo, with adjustable opacity. The shadows painted into the original sprites are removed so they are not doubled ("Remove painted shadows"), every item on the floor casts one, and in a pile each item shades the ones behind it.
 - **Screen filters**: smooth bilinear filtering, CRT shaders (built in and external, such as fakelottes), the original CRT aspect ratio, and integer-scaled score panels.
 - **Atari or Amiga graphics.** Switch between the ST tiles and sprites and the Amiga ones (with the Amiga disks).
 - **Side panels for the still screens** (title, shop, intro hero, final picture) so they also fill a 16:9 screen.
@@ -136,12 +136,12 @@ The first time it runs, the game creates `options.json` from `data/options_defau
 **Windows.** You need Git Bash, Python and Zig as the compiler (`pip install ziglang`).
 
     bash mk.sh                         # build/gods.exe (the first build takes a few minutes: it compiles libopenmpt)
-    bash package-windows.sh v1.0.0     # dist/Gods-Atari-Recomp-v1.0.0-Windows-x64.zip
+    bash package-windows.sh v1.0.1     # dist/Gods-Atari-Recomp-v1.0.1-Windows-x64.zip
 
 **Linux.** You need gcc/g++, pkg-config, SDL2 and OpenGL development files (Debian/Ubuntu: `sudo apt install build-essential pkg-config libsdl2-dev libgl-dev`).
 
     bash build-linux.sh                # build-linux/gods
-    bash package-linux.sh v1.0.0       # dist/...-Linux-x64.AppImage and .tar.xz (needs curl, squashfs-tools, xz)
+    bash package-linux.sh v1.0.1       # dist/...-Linux-x64.AppImage and .tar.xz (needs curl, squashfs-tools, xz)
 
 Releases for Linux are built by GitHub Actions (`.github/workflows/linux.yml`) in an Ubuntu 22.04 container. The workflow runs when a `v*` tag is pushed and adds the files to that release.
 

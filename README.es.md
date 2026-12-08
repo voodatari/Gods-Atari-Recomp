@@ -78,7 +78,7 @@ La lógica del juego es el código 68000 original, recompilado. Estos son los ca
 - **Área de juego ampliada 16:9** con zoom de 1× a 3×. Se ve más nivel a cada lado en vez de bandas negras. Enemigos, objetos, jefes y el rótulo inferior funcionan bien en la vista ampliada.
 - **Movimiento suave a 60 fps.** El juego avanza a su ritmo original y el port interpola entre pasos con precisión de subpíxel. Incluye cámara vertical suave, giros suaves de los enemigos, el fuego del dragón continuo y la serpiente del jefe final girando con suavidad al salir de la calavera.
 - **Fundidos y degradados de 24 bits.** Los fundidos y las barras de color del raster (cielos, vidrieras) pueden ser suaves en vez de usar los 512 colores del ST. Los cielos del héroe de la intro, de la tienda y del cuadro final pueden ser un degradado continuo.
-- **Sombras en tiempo real** del héroe, enemigos, explosiones, textos y logotipo, con opacidad ajustable.
+- **Sombras en tiempo real** del héroe, enemigos, explosiones, objetos, textos y logotipo, con opacidad ajustable. Se quitan las sombras pintadas en los sprites originales para que no salgan dobles («Quitar sombras pintadas»), todos los objetos del suelo echan la suya y, si se amontonan, cada uno sombrea a los que tiene detrás.
 - **Filtros de pantalla**: filtrado bilineal suave, shaders CRT (propios y externos, como fakelottes), el aspecto de un monitor CRT original y marcadores de puntuación a escala entera.
 - **Gráficos de Atari o de Amiga.** Cambia entre los tiles y sprites del ST y los de Amiga (con los discos de Amiga).
 - **Laterales para las pantallas fijas** (título, tienda, héroe de la intro, cuadro final), para que también llenen una pantalla 16:9.
@@ -136,12 +136,12 @@ La primera vez, el juego crea `options.json` a partir de `data/options_default.j
 **Windows.** Hacen falta Git Bash, Python y Zig como compilador (`pip install ziglang`).
 
     bash mk.sh                         # build/gods.exe (la primera vez tarda unos minutos: compila libopenmpt)
-    bash package-windows.sh v1.0.0     # dist/Gods-Atari-Recomp-v1.0.0-Windows-x64.zip
+    bash package-windows.sh v1.0.1     # dist/Gods-Atari-Recomp-v1.0.1-Windows-x64.zip
 
 **Linux.** Hacen falta gcc/g++, pkg-config y los ficheros de desarrollo de SDL2 y OpenGL (Debian/Ubuntu: `sudo apt install build-essential pkg-config libsdl2-dev libgl-dev`).
 
     bash build-linux.sh                # build-linux/gods
-    bash package-linux.sh v1.0.0       # dist/...-Linux-x64.AppImage y .tar.xz (necesita curl, squashfs-tools y xz)
+    bash package-linux.sh v1.0.1       # dist/...-Linux-x64.AppImage y .tar.xz (necesita curl, squashfs-tools y xz)
 
 Las versiones de Linux las compila GitHub Actions (`.github/workflows/linux.yml`) en un contenedor de Ubuntu 22.04. El workflow se lanza al subir una etiqueta `v*` y añade los ficheros a esa release.
 
