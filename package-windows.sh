@@ -2,6 +2,7 @@
 # Empaqueta el port de Windows (build/gods.exe, de "bash mk.sh") en dist/Gods-Atari-Recomp-<version>-Windows-x64.zip para una release
 # de GitHub (RecompLauncher la instala tal cual). Solo entra lo que el juego trae (lista blanca: el exe y los recursos del repositorio),
 # nunca los discos del juego ni lo que el programa escribe (options.json, partidas, registros, graficos sacados de los discos).
+# Lleva la carpeta originals vacia, donde el jugador pone sus discos.
 #   bash package-windows.sh v1.0.0
 set -euo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,6 +30,9 @@ if len(mp3) < 8:          # la musica de fondo va siempre en la release (4 mundo
 with zipfile.ZipFile(out + '.tmp', 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
     for z, src in files:
         zf.write(os.path.join(root, src), z)
+    d = zipfile.ZipInfo('originals/')          # la carpeta de los discos, vacia: el jugador pone ahi los suyos
+    d.external_attr = (0o40755 << 16) | 0x10
+    zf.writestr(d, b'')
 os.replace(out + '.tmp', out)
 print('Creado %s (%d ficheros, %.1f MB)' % (out, len(files), os.path.getsize(out) / 1e6))
 PY
