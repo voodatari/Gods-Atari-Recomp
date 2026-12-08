@@ -53,7 +53,6 @@ The three Amiga disk 1 images tagged `[cr CSL][t +54 NRG]` carry different music
 |---|---|---|
 | Move, jump, climb | Arrow keys | Left stick or D-pad |
 | Fire | Ctrl or Space | A |
-| Quick rocket launcher | | B |
 | Switch the graphics between Atari and Amiga | F6 | Select (Back) |
 | Zoom in / zoom out | Page Up / Page Down | L1 / R1 (LB / RB) |
 | Widened 16:9 view on/off | F9 | Right trigger |
@@ -61,7 +60,7 @@ The three Amiga disk 1 images tagged `[cr CSL][t +54 NRG]` carry different music
 | Save state / load state | F5 / F7 | |
 | Full screen | F11 | |
 
-Every key and button can be changed in the menu (**Controls** tab), including next/previous weapon, a quick rocket launcher and a quick grenade.
+Every key and button can be changed in the menu (**Controls** tab), including next/previous weapon and a quick grenade.
 
 ### Requirements
 - Windows 10 or later (64-bit), or Linux x86-64 with glibc 2.35 or later (Ubuntu 22.04 or newer and similar).

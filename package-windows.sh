@@ -23,6 +23,9 @@ bad = [z for z, _ in files if os.path.basename(z).upper() in ('GO1', 'GO2') or o
        or z.lower().endswith(('.stx', '.st', '.adf', '.lha', '.sav'))]
 if bad:
     sys.exit('El paquete llevaria datos del juego: %s' % bad)
+mp3 = [z for z, _ in files if z.startswith('music/') and z.endswith('.mp3')]
+if len(mp3) < 8:          # la musica de fondo va siempre en la release (4 mundos + 4 guardianes)
+    sys.exit('Falta musica de fondo en el paquete: %s' % mp3)
 with zipfile.ZipFile(out + '.tmp', 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
     for z, src in files:
         zf.write(os.path.join(root, src), z)

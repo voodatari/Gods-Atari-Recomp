@@ -57,6 +57,8 @@ jobs:
           if LD_LIBRARY_PATH=squashfs-root/usr/lib ldd squashfs-root/gods | grep -i "not found"; then exit 1; fi
           tar -tJf "$GITHUB_WORKSPACE/dist/$name.tar.xz" | grep -qx "$name/recomplauncher.json"
           tar -tJf "$GITHUB_WORKSPACE/dist/$name.tar.xz" | grep -qx "$name/AppRun"
+          test "$(ls squashfs-root/music/*.mp3 | wc -l)" -ge 8
+          test "$(tar -tJf "$GITHUB_WORKSPACE/dist/$name.tar.xz" | grep -c "^$name/music/.*\.mp3$")" -ge 8
           objdump -T squashfs-root/gods | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
           sha256sum "$GITHUB_WORKSPACE/dist/"*
 

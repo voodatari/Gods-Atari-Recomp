@@ -53,6 +53,9 @@ cp -a "$build_dir/music/." "$appdir/music/"
 cp -a "$build_dir/laterales.txt" "$build_dir/recomplauncher.json" "$root/README.md" "$root/README.es.md" "$appdir/"
 cp -a "$root/third_party/THIRD_PARTY.md" "$appdir/"
 
+# la musica de fondo va siempre (4 mundos + 4 guardianes)
+[[ "$(find "$appdir/music" -name '*.mp3' | wc -l)" -ge 8 ]] || { printf 'Background music is missing from the package.\n' >&2; exit 1; }
+
 # ningun dato del juego dentro del paquete
 if [[ -n "$(find "$appdir" \( -iname 'GO1' -o -iname 'GO2' -o -iname 'Disk.*' -o -iname '*.st' -o -iname '*.stx' -o -iname '*.adf' \
         -o -iname '*.lha' -o -iname '*.sav' -o -iname 'options.json' -o -iname 'skins' \) -print)" ]]; then

@@ -53,7 +53,6 @@ Las tres imágenes del disco 1 de Amiga marcadas `[cr CSL][t +54 NRG]` traen otr
 |---|---|---|
 | Moverse, saltar, trepar | Flechas | Stick izquierdo o cruceta |
 | Disparar | Ctrl o Espacio | A |
-| Lanzacohetes rápido | | B |
 | Cambiar los gráficos entre Atari y Amiga | F6 | Select (Back) |
 | Acercar / alejar el zoom | Re Pág / Av Pág | L1 / R1 (LB / RB) |
 | Vista ampliada 16:9 sí/no | F9 | Gatillo derecho |
@@ -61,7 +60,7 @@ Las tres imágenes del disco 1 de Amiga marcadas `[cr CSL][t +54 NRG]` traen otr
 | Guardar / cargar partida | F5 / F7 | |
 | Pantalla completa | F11 | |
 
-Todas las teclas y botones se cambian en el menú (pestaña **Controles**), también arma siguiente/anterior, lanzacohetes rápido y granada rápida.
+Todas las teclas y botones se cambian en el menú (pestaña **Controles**), también arma siguiente/anterior y granada rápida.
 
 ### Requisitos
 - Windows 10 o posterior (64 bits), o Linux x86-64 con glibc 2.35 o posterior (Ubuntu 22.04 o más nuevo y similares).
