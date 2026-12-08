@@ -228,6 +228,7 @@ int main(int argc, char **argv)
     const char *snap = "snap.bin", *shotdir = NULL;
     int headless = 0, every = 0, snap_given = 0;
     const char *wavpath = NULL, *joyscript = NULL, *savepath = NULL, *boot1 = NULL, *boot2 = NULL, *keyscript = NULL; int saveat = -1;
+    const char *arg_disk[4] = { NULL, NULL, NULL, NULL };
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--snap") && i + 1 < argc) { snap = argv[++i]; snap_given = 1; }
         else if (!strcmp(argv[i], "--headless") && i + 1 < argc) headless = atoi(argv[++i]);
@@ -238,6 +239,10 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--keys") && i + 1 < argc) keyscript = argv[++i];       /* "frame:scancode:1,frame:scancode:0" */
 #ifdef NATIVE
         else if (!strcmp(argv[i], "--amiga")) { extern int sound_set; sound_set = 1; }
+        else if (!strncmp(argv[i], "--disk1=", 8)) arg_disk[0] = argv[i] + 8;          /* discos elegidos por el jugador (RecompLauncher): host/origdisk.c */
+        else if (!strncmp(argv[i], "--disk2=", 8)) arg_disk[1] = argv[i] + 8;
+        else if (!strncmp(argv[i], "--amiga1=", 9)) arg_disk[2] = argv[i] + 9;
+        else if (!strncmp(argv[i], "--amiga2=", 9)) arg_disk[3] = argv[i] + 9;
         else if (!strcmp(argv[i], "--amsfx") && i + 4 < argc) { amsfx_test(argv[i + 1], atoi(argv[i + 2]), atof(argv[i + 3]), argv[i + 4]); return 0; }
         else if (!strcmp(argv[i], "--ampoly") && i + 1 < argc) { extern int amsnd_poly; amsnd_poly = atoi(argv[++i]); }   /* prueba: un efecto de Amiga a un WAV */
 #endif
@@ -249,13 +254,19 @@ int main(int argc, char **argv)
 #ifdef NATIVE
     if (!boot1 && !snap_given) {                          /* sin argumentos: los discos del juego se leen SIEMPRE de la carpeta "originals" (junto al exe, o dentro de GODS_DATA_DIR en el AppImage): originals/GO1, GO2 y Amiga/Disk.1, Disk.2 */
         static char found[2][700];
+        extern void origdisk_set_args(const char *, const char *, const char *, const char *); extern int origdisk_atari_args(void);
+        origdisk_set_args(arg_disk[0], arg_disk[1], arg_disk[2], arg_disk[3]);
         { char p1[700], p2[700]; snprintf(p1, sizeof p1, "%s/GO1", originals_dir()); snprintf(p2, sizeof p2, "%s/GO2", originals_dir());
-          if (file_exists(p1) && file_exists(p2)) { snprintf(found[0], 700, "%s", p1); snprintf(found[1], 700, "%s", p2); boot1 = found[0]; boot2 = found[1]; }
+          if (!origdisk_atari_args() && file_exists(p1) && file_exists(p2)) { snprintf(found[0], 700, "%s", p1); snprintf(found[1], 700, "%s", p2); boot1 = found[0]; boot2 = found[1]; }
           else {                                          /* si no, las imagenes TOSEC (.stx o su .zip) u otra combinacion: host/origdisk.c */
               extern int origdisk_atari(uint8_t **, size_t *, uint8_t **, size_t *); extern void tos_set_disk(int, uint8_t *, uint32_t);
               uint8_t *i1, *i2; size_t n1, n2;
               if (origdisk_atari(&i1, &n1, &i2, &n2)) { tos_set_disk(0, i1, (uint32_t)n1); tos_set_disk(1, i2, (uint32_t)n2); snprintf(found[0], 700, "%s", p1); snprintf(found[1], 700, "%s", p2); boot1 = found[0]; boot2 = found[1]; }
           } }
+        if (!boot1 && origdisk_atari_args()) {          /* los discos dados por argumento no valen: codigo 3 (recomplauncher.json lo explica al jugador), sin la pantalla de los discos que faltan */
+            fprintf(stderr, "The Atari ST disks given with --disk1/--disk2 were not recognised (both disks of Gods are needed: the TOSEC .zip/.stx or GO1/GO2).%c", 10);
+            return 3;
+        }
         if (!boot1 && !headless) return gods_window_run(NULL, NULL, NULL, NULL);          /* faltan los discos: pantalla propia en la ventana (host/startup.c) */
     }
 #endif

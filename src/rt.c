@@ -328,9 +328,7 @@ void host_miss(uint32_t pc)
     fprintf(stderr, "salto a codigo no recompilado: %06X (a7=%06X ret=%06X)\n", pc, a7, rd32(a7));
     fprintf(stderr, "  d0=%08X d1=%08X d2=%08X a0=%06X a1=%06X a3=%06X a4=%06X a5=%06X a6=%06X fotograma %llu\n", d0, d1, d2, a0, a1, a3, a4, a5, a6, (unsigned long long)frame_count);
     { char ep[900] = "gods_error.txt";
-#ifndef _WIN32
-      { extern const char *user_dir(void); snprintf(ep, sizeof ep, "%s/gods_error.txt", user_dir()); }          /* la AppImage es de solo lectura */
-#endif
+      { extern const char *user_dir(void); snprintf(ep, sizeof ep, "%s/gods_error.txt", user_dir()); }          /* en la carpeta del usuario (la AppImage es de solo lectura; con RecompLauncher, su {data}) */
       FILE *lf = fopen(ep, "a"); if (lf) { fprintf(lf, "fotograma %llu: salto a codigo no recompilado %06X (a7=%06X ret=%06X)\n", (unsigned long long)frame_count, pc, a7, rd32(a7)); fclose(lf); } }
 #ifdef FNTRACE
     fprintf(stderr, "ultimas rutinas:"); for (int i = 31; i >= 0; i--) fprintf(stderr, " %06X", fn_ring[(fn_ri - 1 - i) & 63]); fprintf(stderr, "\n");

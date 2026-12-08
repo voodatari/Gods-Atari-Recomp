@@ -177,11 +177,13 @@ const char *originals_dir(void) {
 }
 
 /* The folder where the program writes (options, saves, logs, extracted graphics, the user's music): the folder of the
- * executable, unless GODS_USER_DIR says otherwise (the AppImage is read only and sets it to the user's config folder). */
+ * executable, unless GODS_USER_DIR says otherwise (the AppImage is read only and sets it to the user's config folder).
+ * Started by RecompLauncher, RECOMPLAUNCHER_DATA (the game's {data} folder, which it moves, backs up and keeps through updates) wins. */
 const char *user_dir(void) {
     static char dir[600];
     if (!dir[0]) {
-        const char *e = getenv("GODS_USER_DIR");
+        const char *e = getenv("RECOMPLAUNCHER_DATA");
+        if (!e || !e[0]) e = getenv("GODS_USER_DIR");
         if (e && e[0]) {
             snprintf(dir, sizeof dir, "%s", e);
             port_mkdir(dir);

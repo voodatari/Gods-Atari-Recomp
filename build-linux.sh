@@ -63,7 +63,8 @@ $CXX -O1 -pthread -o "$OUT/gods" "$obj"/*.o "$obj"/mpt/*.o $SDL_LIBS $GL_LIBS -l
 # recursos junto al programa (los discos del juego NO: los pone el usuario)
 mkdir -p "$OUT/data" "$OUT/shaders" "$OUT/music"
 cp -r data/languages "$OUT/data/"
-cp data/duenos.bin "$OUT/data/"
+cp data/duenos.bin data/options_default.json "$OUT/data/"
+cp recomplauncher.json "$OUT/"
 cp data/laterales.txt "$OUT/"
 cp shaders/* "$OUT/shaders/"
 cp data/music/* "$OUT/music/"

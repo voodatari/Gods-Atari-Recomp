@@ -280,7 +280,7 @@ static int amiga_usable(const uint8_t *d, size_t n, int disk)
     return an == 257024 && crc32_buf(all, an) == 0xCB9D77DAu;
 }
 
-typedef struct { int amiga; uint8_t *img[3]; size_t len[3]; const char *src; } Found;
+typedef struct { int amiga; uint8_t *img[3]; size_t len[3]; const char *src; int want; } Found;          /* want: disco que se espera del fichero dado por argumento (si no se reconoce por nombre ni CRC32) */
 static void take(Found *fd, int disk, const uint8_t *d, size_t n, const char *what)
 {
     if (disk < 1 || disk > 2 || fd->img[disk]) return;
@@ -311,13 +311,13 @@ static int atari_entry(const char *name, const uint8_t *d, size_t n, void *ctx)
     if (ends_with(name, ".zip")) return zip_each(d, n, atari_entry, ctx);
     int byname = atari_tosec_disk(name), disk = 0;
     if (ends_with(name, ".stx")) {
-        uint32_t c = crc32_buf(d, n); disk = crc_disk(&ATARI_CRC[0][0], 3, c); if (!disk) disk = byname;
+        uint32_t c = crc32_buf(d, n); disk = crc_disk(&ATARI_CRC[0][0], 3, c); if (!disk) disk = byname; if (!disk) disk = fd->want;
         if (!disk) return 0;
         size_t sn; uint8_t *st = stx_to_st(d, n, &sn); if (!st) return 0;
         if (dir_disk(st, sn) == disk) take(fd, disk, st, sn, base_name(name));
         free(st);
     } else if (n == 819200) {          /* imagen de sectores (.st, o GO1 / GO2 dentro de un .zip): por el nombre o por el CRC32 */
-        disk = crc_disk(&ATARI_CRC[0][0], 3, crc32_buf(d, n)); if (!disk) disk = byname;
+        disk = crc_disk(&ATARI_CRC[0][0], 3, crc32_buf(d, n)); if (!disk) disk = byname; if (!disk) disk = fd->want;
         if (disk && dir_disk(d, n) == disk) take(fd, disk, d, n, base_name(name));
     }
     return fd->img[1] && fd->img[2];
@@ -352,17 +352,35 @@ static void scan_dir(const char *dir, EntryFn fn, Found *fd)
     }
 }
 
+/* Discos dados por argumento (--disk1= --disk2= del Atari, --amiga1= --amiga2= de Amiga; RecompLauncher pasa asi los que elige el jugador): con ellos
+ * no se mira la carpeta originals. Cada fichero se abre como los de la carpeta (.zip, .stx, .st, GO1/GO2; .lha, .adf, Disk.N) y dice que disco es
+ * por su nombre, su CRC32 o su directorio; si no lo dice, se toma como el disco de su argumento. */
+static const char *od_arg[2][2];
+void origdisk_set_args(const char *a1, const char *a2, const char *m1, const char *m2) { od_arg[0][0] = a1; od_arg[0][1] = a2; od_arg[1][0] = m1; od_arg[1][1] = m2; }
+int origdisk_atari_args(void) { return od_arg[0][0] || od_arg[0][1]; }
+static void od_from_args(int amiga, EntryFn fn, Found *fd)
+{
+    for (int k = 1; k <= 2; k++) {
+        const char *p = od_arg[amiga][k - 1]; if (!p || !*p) continue;
+        size_t n; uint8_t *d = od_read_file(p, &n);
+        if (!d) { if (getenv("GODS_DISKLOG")) fprintf(stderr, "no se puede leer %s%c", p, 10); continue; }
+        fd->src = base_name(p); fd->want = amiga ? 0 : k; fn(base_name(p), d, n, fd); free(d);
+    }
+    fd->want = 0;
+}
+
 /* Discos del Atari: originals/GO1 y GO2, o las imagenes TOSEC. Devuelve 1 si estan los dos (en *d1 y *d2, memoria del llamador desde aqui). */
 int origdisk_atari(uint8_t **d1, size_t *n1, uint8_t **d2, size_t *n2)
 {
     Found fd; memset(&fd, 0, sizeof fd); fd.amiga = 0;
     const char *dir = originals_dir();
-    for (int k = 1; k <= 2; k++) {
+    if (origdisk_atari_args()) od_from_args(0, atari_entry, &fd);
+    else for (int k = 1; k <= 2; k++) {
         char p[900]; snprintf(p, sizeof p, "%s/GO%d", dir, k);
         size_t n; uint8_t *d = od_read_file(p, &n);
         if (d) { fd.img[k] = d; fd.len[k] = n; snprintf(od_info[0][k - 1], sizeof od_info[0][0], "GO%d", k); }
     }
-    if (!(fd.img[1] && fd.img[2])) scan_dir(dir, atari_entry, &fd);
+    if (!(fd.img[1] && fd.img[2]) && !origdisk_atari_args()) scan_dir(dir, atari_entry, &fd);
     if (getenv("GODS_DISKLOG")) for (int k = 1; k <= 2; k++) fprintf(stderr, "Atari disco %d: %s (CRC32 de la imagen de sectores %08X)%c", k, fd.img[k] ? od_info[0][k - 1] : "(no)", fd.img[k] ? (unsigned)crc32_buf(fd.img[k], fd.len[k]) : 0u, 10);
     if (!(fd.img[1] && fd.img[2])) { free(fd.img[1]); free(fd.img[2]); return 0; }
     *d1 = fd.img[1]; *n1 = fd.len[1]; *d2 = fd.img[2]; *n2 = fd.len[2];
@@ -378,13 +396,15 @@ const uint8_t *origdisk_amiga(int n, size_t *len)
         done = 1; memset(&fd, 0, sizeof fd); fd.amiga = 1;
         char sub[900], p[1000]; snprintf(sub, sizeof sub, "%s/Amiga", originals_dir());
         const char *dirs[2] = { originals_dir(), sub };
-        for (int i = 0; i < 2; i++) for (int k = 1; k <= 2; k++) {
+        int args = (od_arg[1][0] && *od_arg[1][0]) || (od_arg[1][1] && *od_arg[1][1]);
+        if (args) od_from_args(1, amiga_entry, &fd);
+        else for (int i = 0; i < 2; i++) for (int k = 1; k <= 2; k++) {
             if (fd.img[k]) continue;
             snprintf(p, sizeof p, "%s/Disk.%d", dirs[i], k);
             size_t ln; uint8_t *d = od_read_file(p, &ln);
             if (d && dir_disk(d, ln) == k && amiga_usable(d, ln, k)) { fd.img[k] = d; fd.len[k] = ln; snprintf(od_info[1][k - 1], sizeof od_info[0][0], i ? "Amiga/Disk.%d" : "Disk.%d", k); } else free(d);
         }
-        for (int i = 0; i < 2; i++) if (!(fd.img[1] && fd.img[2])) scan_dir(dirs[i], amiga_entry, &fd);
+        if (!args) for (int i = 0; i < 2; i++) if (!(fd.img[1] && fd.img[2])) scan_dir(dirs[i], amiga_entry, &fd);
         if (getenv("GODS_DISKLOG")) for (int k = 1; k <= 2; k++) fprintf(stderr, "Amiga disco %d: %s (CRC32 %08X)%c", k, fd.img[k] ? od_info[1][k - 1] : "(no)", fd.img[k] ? (unsigned)crc32_buf(fd.img[k], fd.len[k]) : 0u, 10);
     }
     if (len) *len = fd.len[n];

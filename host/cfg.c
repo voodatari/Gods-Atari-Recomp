@@ -52,6 +52,7 @@ static const char *parse_str(const char *p, char *out, size_t n) {
 }
 /* Reads a JSON object (flat, or with the nested "params" object whose keys are stored as "params.xxx") into the table
  * of options. */
+static Ent *find(const char *key);
 static const char *parse_obj(const char *p, const char *prefix) {
     p = skip(p);
     if (*p != '{')
@@ -83,7 +84,9 @@ static const char *parse_obj(const char *p, const char *prefix) {
                 return NULL;
             continue;
         }
-        Ent *e = nents < MAXENTS ? &ents[nents++] : NULL;
+        Ent *e = find(full);          /* a key already loaded takes the new value (cfg_load_over) */
+        if (!e)
+            e = nents < MAXENTS ? &ents[nents++] : NULL;
         if (!e)
             return NULL;
         memset(e, 0, sizeof *e);
@@ -114,8 +117,13 @@ static const char *parse_obj(const char *p, const char *prefix) {
     }
 }
 /* Reads an options file into the table (replacing what was there). Returns 1 on success. */
+int cfg_load_over(const char *path);
 int cfg_load(const char *path) {
     nents = 0;
+    return cfg_load_over(path);
+}
+/* Loads a file over what is already loaded: its keys replace those values, the rest stay. */
+int cfg_load_over(const char *path) {
     size_t n;
     uint8_t *d = read_file(path, &n);
     if (!d)

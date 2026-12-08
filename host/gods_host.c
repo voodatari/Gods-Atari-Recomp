@@ -152,7 +152,11 @@ static void hidden_defaults(void)
 }
 static void load_options(void)
 {
-    if (file_exists(options_path)) cfg_load(options_path);
+    { char d[900]; snprintf(d, sizeof d, "%s/data/options_default.json", app_dir());          /* las opciones y los perfiles que trae el juego: la primera vez (se guardan luego en options.json) */
+      if (file_exists(options_path)) {
+          cfg_load(options_path);
+          if (!cfg_has("version") && file_exists(d)) { cfg_load(d); cfg_load_over(options_path); }          /* un options.json que no escribio el juego (el de RecompLauncher con solo los ajustes que cambio el jugador): lo suyo encima de lo que trae el juego */
+      } else if (file_exists(d)) cfg_load(d); }
     hidden_defaults();
     { static int cpf; if (!cpf) { cpf = 1; char p[900]; snprintf(p, sizeof p, "%s/tiles_copiados.txt", user_dir()); bg_copy_file(p); } }          /* casillas copiadas a mano (modo de marcar tiles): se dibujan desde el principio */
     lang_set(cfg_str("language", "en"));
@@ -2216,7 +2220,8 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
     if (!gl_ok) return 1;
     apply_video_cfg();
     int test_run = getenv("GODS_TEST") != NULL;
-    if (!getenv("GODS_WINDOWED") && cfg_bool("fullscreen", !test_run)) { fullscreen = 1; video_set_fullscreen(1); }
+    { const char *rm = getenv("RECOMPLAUNCHER_MODE"); int bp = rm && !strcmp(rm, "bigpicture");          /* RecompLauncher en Big Picture (mando, sofa): siempre a pantalla completa */
+      if (!getenv("GODS_WINDOWED") && (bp || cfg_bool("fullscreen", !test_run))) { fullscreen = 1; video_set_fullscreen(1); } }
     video_title("Gods");
     if (!go1) {          /* faltan los discos: pantalla propia (sin cuadro del sistema), como en Dogs of War */
         { char dir[900]; snprintf(dir, sizeof dir, "%s", originals_dir()); startup_missing_data(dir); }
