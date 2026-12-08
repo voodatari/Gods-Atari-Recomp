@@ -94,7 +94,7 @@ static int find_mod(const uint8_t *b, size_t n, size_t *start, size_t *len)
     return 0;
 }
 
-/* Imagen de disco n (1 o 2): de la carpeta originals (Amiga/Disk.n, el paquete WHDLoad .lha o imagenes .adf sueltas o en .zip; ver host/origdisk.c); se guarda en memoria. */
+/* Imagen de disco n (1 o 2): de la carpeta originals (Disk.n, el paquete WHDLoad .lha o imagenes .adf sueltas o en .zip; ver host/origdisk.c); se guarda en memoria. */
 const uint8_t *origdisk_amiga(int n, size_t *len);
 const uint8_t *amiga_disk(int n, size_t *len) { return origdisk_amiga(n, len); }
 

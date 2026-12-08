@@ -198,7 +198,7 @@ int skin_extract_amiga(void)
     if (!sheets) return 0;
     char path[900]; snprintf(path, sizeof path, "%s/skin.txt", dir);
     FILE *f = fopen(path, "wb");
-    if (f) { fputs("name=Amiga\r\nversion=3\r\nsource=Amiga disk image (originals/Amiga/Disk.2)\r\n", f); fclose(f); }
+    if (f) { fputs("name=Amiga\r\nversion=3\r\nsource=Amiga disk image (originals/Disk.2)\r\n", f); fclose(f); }
     return 1;
 }
 
@@ -451,6 +451,7 @@ static void stage_other(int world, int part, int tiles_src, int map_src)
 static int cell_resolve(const TileSet *ts, int tiles_src, int map_src, uint32_t mb, int col, int row, int *oid)
 {
     if (col < 0 || col >= 128 || row < 0 || row >= 128) return 0;
+    { int sc, sr; if (bg_copy_src(col, row, &sc, &sr)) { col = sc; row = sr; } }          /* casilla copiada a mano (F4: C / V): la piel dibuja la de origen */
     size_t pos = (size_t)row * 128 + (size_t)col;
     if (bg_cell_fix(col, row)) return 0;                                                        // casilla con otro grafico (bgrender.c): la dibuja el camino de los tiles del juego
     if (q_part >= 0 && row < 64 && bg_part() == ld_part) {                                       /* mapa del mundo: la casilla se dibuja con la otra parte */

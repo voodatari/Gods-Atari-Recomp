@@ -83,6 +83,7 @@ extern int host_rapid_fire, host_start_world, host_start_part, host_start_weapon
 extern int skin_mode, skin_map;
 #include "../src/skin.h"
 #include "../src/tilemark.h"
+#include "../src/bgrender.h"
 #include "../src/worldx.h"
 static int state_slot;
 static double pf_Test;                                                 /* periodo del refresco estimado (s) */
@@ -150,6 +151,7 @@ static void load_options(void)
 {
     if (file_exists(options_path)) cfg_load(options_path);
     hidden_defaults();
+    { static int cpf; if (!cpf) { cpf = 1; char p[900]; snprintf(p, sizeof p, "%s/tiles_copiados.txt", user_dir()); bg_copy_file(p); } }          /* casillas copiadas a mano (modo de marcar tiles): se dibujan desde el principio */
     lang_set(cfg_str("language", "en"));
     input_cfg_load();
     sound_on = cfg_bool("sound", 1); if (getenv("GODS_NOSOUND")) sound_on = 0;          /* pruebas en silencio */
@@ -527,12 +529,14 @@ static int sh_get(void)
     for (int i = 0; i < n; i++) if (!strcmp(shname[i], cur)) return i;
     return 0;
 }
+static int sh_internal(void);
 static void sh_set(int i)
 {
     sh_count();
-    const char *v = shname[i];
+    const char *v = shname[i]; int was = sh_internal();
     if (!strncmp(v, "External: ", 10)) video_use_external(v + 10);
     else if (strcmp(v, "Custom")) { video_use_external(""); video_set_preset(v); }
+    if (sh_internal() != was) { menu_rebuild_pending = 1; rb_tab = "tab.image"; rb_item = "menu.shader_crt_effect"; }          /* los ajustes del filtro interno aparecen o desaparecen */
 }
 static const char *sh_hint(int i)
 {
@@ -548,7 +552,7 @@ static void custom(void) { snprintf(vcfg.preset, sizeof vcfg.preset, "Custom"); 
     static double g_##name(void) { return vcfg.p.field; }                                                              \
     static void s_##name(double v) { vcfg.p.field = (float)v; custom(); }
 PARAM(scan, p_scan) PARAM(mask, p_mask) PARAM(curv, p_curv) PARAM(bright, p_bright) PARAM(vig, p_vig) PARAM(bloom, p_bloom)
-static int sh_internal(void) { return !vcfg.external[0]; }
+static int sh_internal(void) { return !vcfg.external[0] && strcmp(vcfg.preset, "None"); }          /* filtro CRT interno activo (ni externo ni "Ninguno") */
 
 /* ================================================================================================ pestana Controles */
 /* Acciones que se ven en la ventana de redefinir: del teclado, arriba/abajo/izquierda/derecha/fuego/fuego 2; del mando,
@@ -596,7 +600,7 @@ static void act_restore(void)
 {
     cfg_clear_keep("profiles.");                                           /* los perfiles grabados no se pierden */
     dev_mode = 0; menu_rebuild_pending = 1; rb_tab = "tab.system"; rb_item = "menu.restore_default_options";
-    low_latency_audio = 1; apply_audio_mode();
+    low_latency_audio = 1; apply_audio_mode(); smooth_S = 3;
     s_svv(1); s_stn(1); s_fire(1); s_gems(1); s_weap(1);
     s_snd(1); s_vol(1.0); s_smooth(1); s_cpuo(0); s_eorig(0); s_chl(0); s_che(0); s_chm(0); sk_set(0); skm_set(0); sound_set = 0; amiga_filter = 0; machine_palette_mode = 0; machine_fade_mode = 0;
     s_fs(1);
@@ -979,8 +983,9 @@ static void build_controls_menu(void)
     add_action("menu.back", "menu.back.hint", act_ctl_back);
 }
 
-/* El menu de opciones, por pestanas: PERFIL, IMAGEN, SONIDO, JUEGO, CONTROLES, SISTEMA y (solo con el modo desarrollo) PRUEBAS. Lo de desarrollo
- * (trucos, nivel inicial, estados, ajustes finos...) solo aparece, en su pestana, con el modo desarrollo encendido. */
+/* El menu de opciones, por pestanas: PERFIL, IMAGEN, SONIDO, JUEGO, (solo con el modo desarrollo) TRUCOS, CONTROLES y SISTEMA. Lo de desarrollo
+ * (nivel inicial y trucos, selector de mundo, ajustes finos...) solo aparece con el modo desarrollo encendido. El mapa de decorado (skin_map) solo
+ * se cambia en el fichero de configuracion (por defecto, el de los tiles). */
 static void fill_options(int have_gl)
 {
     /* ---------------------------------------------------------------- PERFIL */
@@ -1011,8 +1016,6 @@ static void fill_options(int have_gl)
     add_bool("menu.smooth_video", "menu.smooth_video.hint", g_svid, s_svid);
     add_bool("menu.snake_smooth", "menu.snake_smooth.hint", g_snk, s_snk);
     add_choice("menu.frame_delay", "menu.frame_delay.hint", fd_nch, fd_txt, fd_get, fd_set);
-    add_choice("menu.smooth_scale", "menu.smooth_scale.hint", sub_nch, sub_txt, sub_get, sub_set);
-    menu_last_enabled(menu_cur, sub_enabled);
 #ifdef GODS_GPUWAIT
     add_bool("menu.gpu_wait", "menu.gpu_wait.hint", g_gpuw, s_gpuw);
 #endif
@@ -1027,8 +1030,6 @@ static void fill_options(int have_gl)
     }
     add_sep("sep.graphics", 0);
     add_choice("menu.skin_tiles", "menu.skin_tiles.hint", sk_nch, sk_txt, sk_get, sk_set);
-    menu_last_enabled(menu_cur, sub_enabled);
-    add_choice("menu.skin_map", "menu.skin_map.hint", skm_nch, skm_txt, skm_get, skm_set);
     menu_last_enabled(menu_cur, sub_enabled);
     add_sep("sep.shadows", 0);
     add_bool("menu.shadows", "menu.shadows.hint", g_shad, s_shad);
@@ -1049,25 +1050,26 @@ static void fill_options(int have_gl)
         add_bool("menu.crt_average", "menu.crt_average.hint", crt_get, crt_set);
         add_choice("menu.shader_crt_effect", "menu.shader_crt_effect.hint", sh_count, sh_txt, sh_get, sh_set);
         menu_last_valhint(menu_cur, sh_hint);
-        add_slider("  menu.scanlines", "menu.scanlines.hint", 0, 1, 0.05, NULL, g_scan, s_scan); last_enabled(sh_internal);
-        add_slider("  menu.phosphor_mask", "menu.phosphor_mask.hint", 0, 1, 0.05, NULL, g_mask, s_mask); last_enabled(sh_internal);
-        add_slider("  menu.curvature", "menu.curvature.hint", 0, 1, 0.05, NULL, g_curv, s_curv); last_enabled(sh_internal);
-        add_slider("  menu.brightness", "menu.brightness.hint", 0.5, 1.8, 0.05, "%.2f", g_bright, s_bright); last_enabled(sh_internal);
-        add_slider("  menu.vignette", "menu.vignette.hint", 0, 1, 0.05, NULL, g_vig, s_vig); last_enabled(sh_internal);
-        add_slider("  menu.glow", "menu.glow.hint", 0, 1, 0.05, NULL, g_bloom, s_bloom); last_enabled(sh_internal);
+        if (sh_internal()) {          /* los ajustes del filtro interno solo con el filtro interno activo (con "Ninguno" o uno externo no se ven; al cambiar de filtro se rehace el menu, sh_set) */
+            add_slider("  menu.scanlines", "menu.scanlines.hint", 0, 1, 0.05, NULL, g_scan, s_scan);
+            add_slider("  menu.phosphor_mask", "menu.phosphor_mask.hint", 0, 1, 0.05, NULL, g_mask, s_mask);
+            add_slider("  menu.curvature", "menu.curvature.hint", 0, 1, 0.05, NULL, g_curv, s_curv);
+            add_slider("  menu.brightness", "menu.brightness.hint", 0.5, 1.8, 0.05, "%.2f", g_bright, s_bright);
+            add_slider("  menu.vignette", "menu.vignette.hint", 0, 1, 0.05, NULL, g_vig, s_vig);
+            add_slider("  menu.glow", "menu.glow.hint", 0, 1, 0.05, NULL, g_bloom, s_bloom);
+        }
     }
     if (dev_mode) {
         add_sep("sep.dev", 0);
         add_bool("menu.fixed_delay", "menu.fixed_delay.hint", g_fxd, s_fxd);
+        add_choice("menu.smooth_scale", "menu.smooth_scale.hint", sub_nch, sub_txt, sub_get, sub_set);
+        menu_last_enabled(menu_cur, sub_enabled);
     }
 
     /* ---------------------------------------------------------------- SONIDO */
     add_tab("tab.sound", "tab.sound.hint");
     add_bool("menu.sound", "menu.sound.hint", g_snd, s_snd);
     add_slider("menu.volume", "menu.volume.hint", 0.0, 1.0, 0.1, NULL, g_vol, s_vol);
-#ifdef GODS_WASAPI
-    add_bool("menu.low_latency_audio", "menu.low_latency_audio.hint", g_llaud, s_llaud);
-#endif
     add_choice("menu.sound_set", "menu.sound_set.hint", ss_nch2, ss_txt2, ss_get2, ss_set2);
     menu_last_valhint(menu_cur, ss_hint2);
     add_bool("menu.smooth_audio", "menu.smooth_audio.hint", g_smooth, s_smooth);
@@ -1088,6 +1090,9 @@ static void fill_options(int have_gl)
     add_slider("  menu.reverb_music", "menu.reverb_music.hint", 0, 1, 0.05, NULL, g_rv_music, s_rv_music); last_enabled(revs_enabled);
     if (dev_mode) {
         add_sep("sep.dev", 0);
+#ifdef GODS_WASAPI
+        add_bool("menu.low_latency_audio", "menu.low_latency_audio.hint", g_llaud, s_llaud);
+#endif
         add_slider("  menu.pos_edge_volume", "menu.pos_edge_volume.hint", 0, 1, 0.05, NULL, g_pos_edge_vol, s_pos_edge_vol); last_enabled(posa_enabled);
         add_slider("  menu.pos_edge_pan", "menu.pos_edge_pan.hint", 0, 1, 0.05, NULL, g_pos_edge_pan, s_pos_edge_pan); last_enabled(posa_enabled);
         add_slider("  menu.pos_margin", "menu.pos_margin.hint", 0, 0.5, 0.05, NULL, g_pos_margin, s_pos_margin); last_enabled(posa_enabled);
@@ -1108,17 +1113,23 @@ static void fill_options(int have_gl)
     add_bool("menu.original_cpu", "menu.original_cpu.hint", g_cpuo, s_cpuo);
     add_bool("menu.rapid_fire", "menu.rapid_fire.hint", g_rfire, s_rfire);
     add_bool("menu.shots_orig", "menu.shots_orig.hint", g_sho, s_sho);
+    add_bool("menu.copy_punishment", "menu.copy_punishment.hint", g_eorig, s_eorig);
+    add_sep("sep.states", 0);
+    add_choice("menu.state_slot", "menu.state_slot.hint", sl_nch, sl_txt, sl_get, sl_set);
+    add_action("menu.state_save", "menu.state_save.hint", act_state_save);
+    add_action("menu.state_load", "menu.state_load.hint", act_state_load);
     if (dev_mode) {
         add_sep("sep.dev", 0);
-        add_bool("menu.copy_punishment", "menu.copy_punishment.hint", g_eorig, s_eorig);
         add_bool("menu.world_x", "menu.world_x.hint", g_wxm, s_wxm);
+    }
+
+    /* ---------------------------------------------------------------- TRUCOS (solo modo desarrollo) */
+    if (dev_mode) {
+        add_tab("tab.cheats", "tab.cheats.hint");
         add_choice("menu.start_level", "menu.start_level.hint", lv_nch, lv_txt, lv_get, lv_set);
         add_bool("menu.cheat_lives", "menu.cheat_lives.hint", g_chl, s_chl);
         add_bool("menu.cheat_energy", "menu.cheat_energy.hint", g_che, s_che);
         add_bool("menu.cheat_money", "menu.cheat_money.hint", g_chm, s_chm);
-        add_choice("menu.state_slot", "menu.state_slot.hint", sl_nch, sl_txt, sl_get, sl_set);
-        add_action("menu.state_save", "menu.state_save.hint", act_state_save);
-        add_action("menu.state_load", "menu.state_load.hint", act_state_load);
     }
 
     /* ---------------------------------------------------------------- CONTROLES */
@@ -1137,20 +1148,6 @@ static void fill_options(int have_gl)
     add_action("menu.continue", "menu.continue.hint", act_close);
     add_action("menu.to_title", "menu.to_title.hint", act_to_title);
     add_action("menu.quit", "menu.quit.hint", act_quit);
-
-    /* ---------------------------------------------------------------- PRUEBAS (solo modo desarrollo) */
-    if (dev_mode) {
-        add_tab("tab.soundtest", "tab.soundtest.hint");
-        add_choice("menu.test_set", "menu.test_set.hint", ts_nch, ts_txt, ts_get, ts_set);
-        add_slider("menu.test_effect", "menu.test_effect.hint", 0, 72, 1, "%.0f", g_tid, s_tid);
-        menu_last_activate(menu_cur, act_play_fx);
-        add_choice("menu.test_jingle", "menu.test_jingle.hint", tj_nch, tj_txt, tj_get, tj_set);
-        menu_last_activate(menu_cur, act_play_jingle);
-        add_action("menu.test_stop_effects", "menu.test_stop_effects.hint", act_stop_fx);
-        add_slider("menu.test_music_pos", "menu.test_music_pos.hint", 0, 39, 1, "%.0f", g_tpos, s_tpos);
-        add_action("menu.test_play_music", "menu.test_play_music.hint", act_play_music);
-        add_action("menu.test_stop_music", "menu.test_stop_music.hint", act_stop_music);
-    }
 }
 
 static void menu_build(int have_gl)
@@ -1176,6 +1173,7 @@ static int kbd_state = 0;                       /* bits del joystick que dan las
 
 static void open_menu(void)
 {
+    if (!host_in_engine() && !load_test && !getenv("GODS_OPENMENU")) return;          /* en la intro (otro programa, antes del motor del juego) no se abre el menu */
     rebind_kind = 0; leave_state = LEAVE_NO;
     menu_cur = menu_options;
     menu_open_flag = 1;
@@ -1312,6 +1310,14 @@ static void mark_put_cursor_at_center(void)
     if (tm_probe(ox + lw / 2.0, oy + lh / 2.0, &c, &r, &id, &st)) mark_set_cursor(c, r);
 }
 static void mark_toggle_at(int c, int r) { tm_toggle(c, r, mark_path()); mark_rev++; }
+/* copiar casillas (C coge la casilla del cursor, V o el boton derecho la pegan en la del cursor, Supr quita lo pegado): la casilla se dibuja con lo de la de origen (bgrender.c, tiles_copiados.txt) */
+static int mark_cp_col = -1, mark_cp_row = -1, mark_cp_n = -1, mark_rb;
+static void mark_copy_take(void) { mark_cp_col = mark_col; mark_cp_row = mark_row; mark_rev++; }
+static void mark_copy_put(int del)
+{
+    if (!del && mark_cp_col < 0) { toast(tr("mark.copy_none")); return; }
+    mark_cp_n = bg_copy_set(mark_col, mark_row, del ? -1 : mark_cp_col, mark_cp_row); mark_rev++;
+}
 static void mark_enter(void)
 {
     double ox, oy; int lw, lh;
@@ -1345,6 +1351,9 @@ static void key_in_mark(const VEvent *ev)
     if (vk == VK_F11) { fullscreen = !fullscreen; video_set_fullscreen(fullscreen); return; }
     if (vk == VK_ESCAPE || (!ev->rep && kbd_action(vk) == KA_MARK)) { mark_leave(); return; }
     if (!mark_free) { if (jb & J_LEFT) mark_move(-1, 0); else if (jb & J_RIGHT) mark_move(1, 0); else if (jb & J_UP) mark_move(0, -1); else if (jb & J_DOWN) mark_move(0, 1); }
+    if (!ev->rep && vk == 'C') { mark_copy_take(); return; }
+    if (vk == 'V') { mark_copy_put(0); return; }
+    if (vk == VK_DELETE) { mark_copy_put(1); return; }
     if (!ev->rep && (vk == VK_SPACE || vk == VK_RETURN || (jb & J_FIRE))) mark_toggle_at(mark_col, mark_row);
 }
 /* una vuelta del bucle con el modo activo: desplazamiento del mapa (flechas y cruceta), raton (el cursor y el clic marca) y disparo del mando (marca) */
@@ -1377,6 +1386,7 @@ static void mark_update(const PadRead *pr, int npads, double now)
     if (video_mouse(&mx, &my, &lb)) {
         if (mx != mark_mx || my != mark_my) { mark_mx = mx; mark_my = my; mark_center = 0; }
         if (lb && !mark_lb) { mark_center = 0; mark_put_cursor_at_window(mx, my); mark_toggle_at(mark_col, mark_row); }
+        { int rb = video_mouse_right(); if (rb && !mark_rb) { mark_center = 0; mark_put_cursor_at_window(mx, my); mark_copy_put(0); } mark_rb = rb; }          /* boton derecho: pegar la casilla copiada */
     }
     mark_lb = lb;
     if (mark_free) { if (mark_center) mark_put_cursor_at_center(); else if (mark_mx >= 0) mark_put_cursor_at_window(mark_mx, mark_my); }       /* el cursor sigue al raton o al centro aunque se mueva el mapa */
@@ -1404,10 +1414,16 @@ static void mark_draw_overlay(void)
     static const uint8_t red_f[4] = { 255, 40, 40, 110 }, red_e[4] = { 255, 60, 60, 255 }, yel_f[4] = { 255, 255, 0, 45 }, yel_e[4] = { 255, 255, 0, 255 };
     int x0, y0, x1, y1, bw = rh / 400 + 2;
     int r0 = (int)floor(oy / 16), r1 = (int)ceil((oy + lh) / 16), c0 = (int)floor(ox / 32), c1 = (int)ceil((ox + lw) / 32);
-    for (int r = r0 < 0 ? 0 : r0; r <= r1 && r < 64; r++) for (int c = c0 < 0 ? 0 : c0; c <= c1 && c < 128; c++) if (tm_marked(c, r)) { mark_rect(c, r, ox, oy, rw, rh, lw, lh, &x0, &y0, &x1, &y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw, red_f, red_e); }
+    static const uint8_t cy_f[4] = { 0, 220, 255, 40 }, cy_e[4] = { 0, 220, 255, 255 }, gr_e[4] = { 60, 255, 90, 255 }, none[4] = { 0, 0, 0, 0 };
+    for (int r = r0 < 0 ? 0 : r0; r <= r1 && r < 64; r++) for (int c = c0 < 0 ? 0 : c0; c <= c1 && c < 128; c++) {
+        int sc, sr; if (bg_copy_src(c, r, &sc, &sr)) { mark_rect(c, r, ox, oy, rw, rh, lw, lh, &x0, &y0, &x1, &y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw, cy_f, cy_e); }          /* casillas pegadas: azul claro */
+        if (tm_marked(c, r)) { mark_rect(c, r, ox, oy, rw, rh, lw, lh, &x0, &y0, &x1, &y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw, red_f, red_e); }
+    }
+    if (mark_cp_col >= 0) { mark_rect(mark_cp_col, mark_cp_row, ox, oy, rw, rh, lw, lh, &x0, &y0, &x1, &y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw + 1, none, gr_e); }          /* la casilla copiada: borde verde */
     mark_rect(mark_col, mark_row, ox, oy, rw, rh, lw, lh, &x0, &y0, &x1, &y1); mark_box(out, rw, rh, x0, y0, x1, y1, bw + 1, tm_marked(mark_col, mark_row) ? red_f : yel_f, yel_e);
     int id = 0, st = 0, c = 0, r = 0; tm_probe(mark_col * 32 + 1.0, mark_row * 16 + 1.0, &c, &r, &id, &st);
-    char t[240]; snprintf(t, sizeof t, "%s   [%d, %d]  id %d  %s   %s %d", tr("mark.title"), mark_col, mark_row, id, tr(st == 0 ? "mark.g0" : st == 1 ? "mark.g1" : st == 2 ? "mark.g2" : "mark.g3"), tr("mark.marked"), tm_count());
+    char t[320]; snprintf(t, sizeof t, "%s   [%d, %d]  id %d  %s   %s %d", tr("mark.title"), mark_col, mark_row, id, tr(st == 0 ? "mark.g0" : st == 1 ? "mark.g1" : st == 2 ? "mark.g2" : "mark.g3"), tr("mark.marked"), tm_count());
+    { int sc, sr; size_t l = strlen(t); if (bg_copy_src(mark_col, mark_row, &sc, &sr)) snprintf(t + l, sizeof t - l, "   %s [%d, %d]", tr("mark.copied_from"), sc, sr); l = strlen(t); if (mark_cp_col >= 0) snprintf(t + l, sizeof t - l, "   %s [%d, %d]", tr("mark.copy"), mark_cp_col, mark_cp_row); }
     uint8_t *top = toast_render(t, rw, rh); toast_bottom = 1; uint8_t *bot = toast_render(tr("mark.help"), rw, rh); toast_bottom = 0;
     for (size_t i = 0; i < (size_t)rw * rh; i++) { const uint8_t *s = top[i * 4 + 3] ? top + i * 4 : bot[i * 4 + 3] ? bot + i * 4 : NULL; if (s) memcpy(out + i * 4, s, 4); }
     video_overlay(out, rw, rh); overlay_on = 1; free(top); free(bot); free(out);
@@ -1922,9 +1938,9 @@ static void key_in_game(const VEvent *ev)
     if (down && vk == VK_ESCAPE) { open_menu(); kbd_state = 0; return; }
     if (down && vk == VK_F11) { fullscreen = !fullscreen; video_set_fullscreen(fullscreen); }
     if (down && !ev->rep && vk == VK_F6) skin_cycle();
-    if (down && !ev->rep && kbd_action(vk) == KA_MARK) { mark_toggle_mode(); return; }
-    if (down && !ev->rep && vk == VK_F3) { sd_enter(); return; }
-    if (down && !ev->rep && vk == VK_F2) { sd_enter(); if (sd_mode) sd_rgn_toggle(); return; }          /* el editor de laterales directamente en regiones */
+    if (down && !ev->rep && kbd_action(vk) == KA_MARK) { if (dev_mode) mark_toggle_mode(); return; }          /* marcar y copiar tiles (F4), editor de laterales (F3, F2) y grabar / reproducir entradas (L3, R3): solo en modo desarrollo */
+    if (down && !ev->rep && vk == VK_F3) { if (dev_mode) sd_enter(); return; }
+    if (down && !ev->rep && vk == VK_F2) { if (dev_mode) { sd_enter(); if (sd_mode) sd_rgn_toggle(); } return; }          /* el editor de laterales directamente en regiones */
     if (down && !ev->rep) { int ka = kbd_action(vk); if (ka == KA_WIDE || ka == KA_ZOOMIN || ka == KA_ZOOMOUT) { wide_action(ka == KA_WIDE ? 0 : ka == KA_ZOOMIN ? 1 : 2); return; } }
     if (down && !ev->rep && vk == VK_F5) { int r = do_save(); char t[96]; if (r == -4) toast(tr("msg.state_textscreen")); else { snprintf(t, sizeof t, "%s %d", tr(r == 0 ? "msg.state_saved" : r == -1 ? "msg.state_notengine" : "msg.state_error"), state_slot + 1); toast(t); } }
     if (down && !ev->rep && vk == VK_F9) {                                /* diagnostico: partida guardada + ultimos pasos del movimiento suave, en la carpeta saves */
@@ -2042,7 +2058,7 @@ static int input_frame(double now, int *joy)
         was_menu[i] = mb;
     }
     if (leave_busy()) { for (int i = 0; i < 2; i++) pad_fire_blocked[i] = 1; *joy = 0; return menu_open_flag; }
-    for (int i = 0; i < npads && i < 2; i++) { static int was_mk[2]; int mk = !!(pr[i].acts & PA_MARK); if (mk && !was_mk[i] && !menu_open_flag) mark_toggle_mode(); was_mk[i] = mk; }
+    for (int i = 0; i < npads && i < 2; i++) { static int was_mk[2]; int mk = !!(pr[i].acts & PA_MARK); if (mk && !was_mk[i] && !menu_open_flag && (dev_mode || mark_mode)) mark_toggle_mode(); was_mk[i] = mk; }
     for (int i = 0; i < npads && i < 2; i++) {                    /* boton Select/Back (ranura "exit") = siguiente piel de graficos */
         static int was_skin[2]; int sb = !!(pr[i].acts & PA_EXIT);
         if (sb && !was_skin[i] && !menu_open_flag && !mark_mode) skin_cycle();
@@ -2050,7 +2066,7 @@ static int input_frame(double now, int *joy)
     }
     for (int i = 0; i < npads && i < 2; i++) {                    /* grabar / reproducir entradas */
         static int was_l3[2], was_r3[2]; int l3 = !!(pr[i].raw & XB_L3), r3 = !!(pr[i].raw & XB_R3);
-        if (!menu_open_flag && !mark_mode) { if (l3 && !was_l3[i]) rec_toggle(); if (r3 && !was_r3[i]) rec_play(); }
+        if (!menu_open_flag && !mark_mode && dev_mode) { if (l3 && !was_l3[i]) rec_toggle(); if (r3 && !was_r3[i]) rec_play(); }
         was_l3[i] = l3; was_r3[i] = r3;
     }
     for (int i = 0; i < npads && i < 2; i++) {                    /* area ampliada y zoom con el mando */

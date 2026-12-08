@@ -10,5 +10,8 @@ int bg_map_id_raw(int c, int r);                          /* el id tal como lo t
 int bg_cell_src(int c, int r, int sk);                    /* parte de la que se dibuja la casilla (sk: mascara del mapa 0 = Atari, 1 = Amiga); -1 sin mapa del mundo */
 int bg_part_map_id(int part, int c, int r);               /* id del mapa guardado de esa parte */
 const uint8_t *bg_owner_mask(int w, int sk);              /* data/duenos.bin: parte que dibuja bien cada casilla (0, 1, 0xFF igual, 0xFE sin pruebas) */
+void bg_copy_file(const char *path);                       /* fichero de las casillas copiadas a mano (tiles_copiados.txt) */
+int bg_copy_src(int c, int r, int *sc, int *sr);           /* casilla copiada: 1 y la de origen */
+int bg_copy_set(int c, int r, int sc, int sr);             /* copia (sc < 0: quita) en el mundo actual; devuelve cuantas hay en el */
 void bg_render(uint8_t *out, int cx, int cy);             /* ventana de 320 x 192 indices con la camara (cx, cy) */
 #endif

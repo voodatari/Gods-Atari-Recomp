@@ -3,7 +3,7 @@
  * Atari ST (obligatorio): GO1 y GO2 (imagenes de sectores, 80 pistas x 2 caras x 10 sectores) o las imagenes TOSEC "Gods (1991)(Renegade)(Disk 1 of 2)" y "(Disk 2 of 2)"
  *   en Pasti (.stx) o en .st, sueltas o dentro de su .zip. Se reconocen por el nombre o por el CRC32 (ATARI_CRC); el .stx se pasa a imagen de sectores.
  *   Lista exacta de imagenes, nombres y CRC32: docs/DOCUMENTACION.md, apartado 1.1.
- * Amiga (opcional, sonido, musica y piel "Amiga"): Amiga/Disk.1 y Disk.2 (los del paquete WHDLoad), el paquete WHDLoad entero (.lha, comprimido lh5) o imagenes .adf
+ * Amiga (opcional, sonido, musica y piel "Amiga"): Disk.1 y Disk.2 (los del paquete WHDLoad; tambien en la subcarpeta Amiga, el sitio de antes), el paquete WHDLoad entero (.lha, comprimido lh5) o imagenes .adf
  *   (sueltas o dentro de un .zip; p. ej. las TOSEC "Gods v1.00 (1991-03-28)(Renegade)(Disk N of 2)" y sus variantes). Una imagen vale si los datos que usa el port son los mismos
  *   que los del WHDLoad: disco 1 = el MOD de bm.1, bm.2 desempaquetado desde $1E000 (las tablas del motor de sonido; lo anterior es la proteccion, que cambia en las versiones
  *   crackeadas) y sound1/2/3.bin; disco 2 = cbits, cxtra y clev de los 8 niveles. Que disco es cada imagen lo dice su directorio (sector 22: "godsd1" o "godsd2").
@@ -369,21 +369,22 @@ int origdisk_atari(uint8_t **d1, size_t *n1, uint8_t **d2, size_t *n2)
     return 1;
 }
 
-/* Disco n (1 o 2) de Amiga: originals/Amiga/Disk.n si vale, si no la primera imagen que valga de originals/Amiga y de originals (por orden de nombre). */
+/* Disco n (1 o 2) de Amiga: originals/Disk.n si vale (o originals/Amiga/Disk.n, el sitio de antes), si no la primera imagen que valga de originals y de originals/Amiga (por orden de nombre). */
 const uint8_t *origdisk_amiga(int n, size_t *len)
 {
     static Found fd; static int done;
     if (n < 1 || n > 2) return NULL;
     if (!done) {
         done = 1; memset(&fd, 0, sizeof fd); fd.amiga = 1;
-        char dir[900], p[1000]; snprintf(dir, sizeof dir, "%s/Amiga", originals_dir());
-        for (int k = 1; k <= 2; k++) {
-            snprintf(p, sizeof p, "%s/Disk.%d", dir, k);
+        char sub[900], p[1000]; snprintf(sub, sizeof sub, "%s/Amiga", originals_dir());
+        const char *dirs[2] = { originals_dir(), sub };
+        for (int i = 0; i < 2; i++) for (int k = 1; k <= 2; k++) {
+            if (fd.img[k]) continue;
+            snprintf(p, sizeof p, "%s/Disk.%d", dirs[i], k);
             size_t ln; uint8_t *d = od_read_file(p, &ln);
-            if (d && dir_disk(d, ln) == k && amiga_usable(d, ln, k)) { fd.img[k] = d; fd.len[k] = ln; snprintf(od_info[1][k - 1], sizeof od_info[0][0], "Amiga/Disk.%d", k); } else free(d);
+            if (d && dir_disk(d, ln) == k && amiga_usable(d, ln, k)) { fd.img[k] = d; fd.len[k] = ln; snprintf(od_info[1][k - 1], sizeof od_info[0][0], i ? "Amiga/Disk.%d" : "Disk.%d", k); } else free(d);
         }
-        if (!(fd.img[1] && fd.img[2])) scan_dir(dir, amiga_entry, &fd);
-        if (!(fd.img[1] && fd.img[2])) scan_dir(originals_dir(), amiga_entry, &fd);
+        for (int i = 0; i < 2; i++) if (!(fd.img[1] && fd.img[2])) scan_dir(dirs[i], amiga_entry, &fd);
         if (getenv("GODS_DISKLOG")) for (int k = 1; k <= 2; k++) fprintf(stderr, "Amiga disco %d: %s (CRC32 %08X)%c", k, fd.img[k] ? od_info[1][k - 1] : "(no)", fd.img[k] ? (unsigned)crc32_buf(fd.img[k], fd.len[k]) : 0u, 10);
     }
     if (len) *len = fd.len[n];

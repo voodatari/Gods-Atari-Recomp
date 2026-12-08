@@ -289,10 +289,10 @@
   <string id="ctl.pad.zoom_out">Alejar zoom</string>
   <string id="ctl.pad.zoom_out.hint">Aleja la cámara un paso.</string>
   <string id="ctl.key.mark">Marcar tiles raros</string>
-  <string id="ctl.key.mark.hint">Pausa el juego y deja señalar tiles con el ratón, las flechas o el mando para apuntar su posición y su id en tiles_marcados.txt. Por defecto F4.</string>
+  <string id="ctl.key.mark.hint">Solo en modo desarrollo. Pausa el juego y deja señalar tiles con el ratón, las flechas o el mando para apuntar su posición y su id en tiles_marcados.txt, y copiar una casilla en otras (C copia, V o el clic derecho pegan, Supr quita) para rellenar huecos: se guardan en tiles_copiados.txt y se dibujan así en el área ampliada y con pieles. Por defecto F4.</string>
   <string id="ctl.pad.mark">Marcar tiles raros</string>
   <string id="ctl.pad.mark.hint">Pausa el juego y deja señalar tiles para apuntar su posición y su id en tiles_marcados.txt.</string>
-  <string id="mark.help">Clic / Espacio / Disparo: marcar | Flechas / cruceta: recorrer el mapa | Esc / F4: salir</string>
+  <string id="mark.help">Clic / Espacio / Disparo: marcar | C: copiar casilla | V / clic derecho: pegar | Supr: quitar lo pegado | Flechas / cruceta: recorrer el mapa | Esc / F4: salir</string>
   <string id="mark.title">Marcar tiles</string>
   <string id="mark.marked">marcados</string>
   <string id="msg.zoom_locked">Zoom: solo se cambia durante un nivel</string>
@@ -563,7 +563,7 @@
   <string id="msg.profile_applied">Perfil %s aplicado</string>
   <string id="msg.profile_empty">Escribe primero un nombre</string>
   <string id="menu.dev_mode">Modo desarrollo</string>
-  <string id="menu.dev_mode.hint">Muestra las opciones de desarrollo (trucos, nivel inicial, estados guardados, prueba de sonido, desplazamiento de sombras, ajustes finos de audio...) en sus pestañas. Es para probar: déjalo desactivado para jugar.</string>
+  <string id="menu.dev_mode.hint">Muestra las opciones de desarrollo (pestaña TRUCOS con el nivel inicial y los trucos, selector de mundo, desplazamiento de sombras, precisión de subpíxel, sonido de baja latencia, ajustes finos de audio...) y activa las teclas de desarrollo: F4 (marcar y copiar tiles), F3 y F2 (editor de laterales) y L3 / R3 (grabar y reproducir entradas). Es para probar: déjalo desactivado para jugar.</string>
   <string id="sep.dev">DESARROLLO</string>
   <string id="sep.screen">PANTALLA</string>
   <string id="sep.wide">ÁREA AMPLIADA</string>
@@ -607,4 +607,10 @@
   <string id="msg.no_disks_at">No se encontraron los discos originales del juego (GO1 y GO2). Cópialos en %s%s</string>
   <string id="menu.low_latency_audio">Sonido de baja latencia (Windows)</string>
   <string id="menu.low_latency_audio.hint">Reproduce con WASAPI, que mantiene mucho menos sonido en espera que la salida normal de Windows, así los sonidos se oyen unos 50 ms antes. Desactívalo si oyes chasquidos o cortes.</string>
+  <string id="mark.copy">copia</string>
+  <string id="mark.copied_from">pegada de</string>
+  <string id="mark.copy_none">Primero copia una casilla con C</string>
+  <string id="tab.cheats">TRUCOS</string>
+  <string id="tab.cheats.hint">TRUCOS (modo desarrollo): nivel inicial, vidas, energía y dinero infinitos. Izquierda / Derecha cambian de pestaña, Abajo entra en ella.</string>
+  <string id="sep.states">PARTIDAS GUARDADAS</string>
 </language>

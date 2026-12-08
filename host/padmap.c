@@ -201,7 +201,7 @@ static void content(const Slot *s, char *title, char *desc, char *desc2, int *di
              tr(s->fixed == F_LSTICK ? "padmap.lstick"
                 : s->fixed == F_DPAD ? "padmap.dpad"
                                      : "padmap.rstick"));
-    if (s->fixed == F_RSTICK && !pad_dual_stick) {
+    if (s->fixed == F_RSTICK) {
         snprintf(desc, 200, "%s", tr("padmap.rstick.off"));
         *dim = 1;
     } else
@@ -325,14 +325,13 @@ static void draw_slot(const Slot *s) {
 }
 
 static int slot_dim(const Slot *s) {
-    return s->fixed == F_RSTICK && !pad_dual_stick;
+    return s->fixed == F_RSTICK;
 }
 
 unsigned padmap_signature(void) {
     unsigned h = 2166136261u;
     for (int a = 0; a < PBA_COUNT; a++)
         h = (h ^ (unsigned)pad_bind[a]) * 16777619u;
-    h = (h ^ (unsigned)pad_dual_stick) * 16777619u;
     h = (h ^ (unsigned)lang_index()) * 16777619u;
     return h;
 }

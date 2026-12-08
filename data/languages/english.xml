@@ -289,10 +289,10 @@
   <string id="ctl.pad.zoom_out">Zoom out</string>
   <string id="ctl.pad.zoom_out.hint">Moves the camera away one step.</string>
   <string id="ctl.key.mark">Mark odd tiles</string>
-  <string id="ctl.key.mark.hint">Pauses the game and lets you point at tiles with the mouse, the arrow keys or the pad to record their position and id in tiles_marcados.txt. F4 by default.</string>
+  <string id="ctl.key.mark.hint">Development mode only. Pauses the game and lets you point at tiles with the mouse, the arrow keys or the pad to record their position and id in tiles_marcados.txt, and copy a cell into others (C copies, V or right click pastes, Del removes) to fill gaps: they are saved in tiles_copiados.txt and drawn that way in the widened area and with skins. F4 by default.</string>
   <string id="ctl.pad.mark">Mark odd tiles</string>
   <string id="ctl.pad.mark.hint">Pauses the game and lets you point at tiles to record their position and id in tiles_marcados.txt.</string>
-  <string id="mark.help">Click / Space / Fire: mark | Arrows / D-pad: scroll the map | Esc / F4: exit</string>
+  <string id="mark.help">Click / Space / Fire: mark | C: copy cell | V / right click: paste | Del: remove pasted | Arrows / D-pad: scroll the map | Esc / F4: exit</string>
   <string id="mark.title">Mark tiles</string>
   <string id="mark.marked">marked</string>
   <string id="msg.zoom_locked">Zoom: it can only be changed during a level</string>
@@ -563,7 +563,7 @@
   <string id="msg.profile_applied">Profile %s applied</string>
   <string id="msg.profile_empty">Type a name first</string>
   <string id="menu.dev_mode">Development mode</string>
-  <string id="menu.dev_mode.hint">Shows the development options (cheats, start level, save states, sound test, shadow offsets, fine audio adjustments...) in their own tabs. Meant for testing: leave it OFF to play.</string>
+  <string id="menu.dev_mode.hint">Shows the development options (CHEATS tab with the start level and the cheats, world selector, shadow offsets, sub-pixel precision, low-latency sound, fine audio adjustments...) and enables the development keys: F4 (mark and copy tiles), F3 and F2 (side editor) and L3 / R3 (record and play inputs). Meant for testing: leave it OFF to play.</string>
   <string id="sep.dev">DEVELOPMENT</string>
   <string id="sep.screen">SCREEN</string>
   <string id="sep.wide">WIDE VIEW</string>
@@ -607,4 +607,10 @@
   <string id="msg.no_disks_at">The original game disks (GO1 and GO2) were not found. Copy them to %s%s</string>
   <string id="menu.low_latency_audio">Low-latency sound (Windows)</string>
   <string id="menu.low_latency_audio.hint">Plays through WASAPI, which keeps much less sound waiting than the normal Windows output, so sounds are heard about 50 ms sooner. Turn it off if you hear clicks or gaps.</string>
+  <string id="mark.copy">copy</string>
+  <string id="mark.copied_from">pasted from</string>
+  <string id="mark.copy_none">Copy a cell with C first</string>
+  <string id="tab.cheats">CHEATS</string>
+  <string id="tab.cheats.hint">CHEATS (development mode): start level, infinite lives, energy and money. Left / Right change tab, Down goes into it.</string>
+  <string id="sep.states">SAVED GAMES</string>
 </language>

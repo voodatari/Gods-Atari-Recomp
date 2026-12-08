@@ -310,8 +310,53 @@ int bg_cell_fix(int c, int r)                                          /* id vir
     return 0;
 }
 const uint8_t *bg_cell_fix_gfx(int vid) { return vid >= CELL_VID0 && vid < CELL_VID0 + 5 ? CELL_GFX_IDX[vid - CELL_VID0] : NULL; }
+/* Casillas copiadas a mano en el modo de marcar tiles (F4, teclas C y V): la casilla (columna, fila) de un mundo se dibuja con lo que se dibuja en otra del mismo mundo (para rellenar
+ * huecos negros). Solo en el dibujo (area ampliada y pieles), como CELL_FIX; se guardan en tiles_copiados.txt ("mundo columna fila columna_origen fila_origen"). */
+#define CP_MAX 2048
+static struct { uint8_t world, col, row, scol, srow; } cps[CP_MAX]; static int ncps, cps_loaded; static char cps_path[900];
+static void cp_load(void)
+{
+    if (cps_loaded) return;
+    cps_loaded = 1; ncps = 0;
+    FILE *f = cps_path[0] ? fopen(cps_path, "r") : NULL; if (!f) return;
+    char ln[200]; int w, c, r, sc, sr;
+    while (fgets(ln, sizeof ln, f) && ncps < CP_MAX) if (ln[0] != '#' && sscanf(ln, "%d %d %d %d %d", &w, &c, &r, &sc, &sr) == 5 && w >= 1 && w <= 4 && c >= 0 && c < 128 && r >= 0 && r < 64 && sc >= 0 && sc < 128 && sr >= 0 && sr < 64) {
+        int k = 0; while (k < ncps && !(cps[k].world == w && cps[k].col == c && cps[k].row == r)) k++;
+        cps[k].world = (uint8_t)w; cps[k].col = (uint8_t)c; cps[k].row = (uint8_t)r; cps[k].scol = (uint8_t)sc; cps[k].srow = (uint8_t)sr; if (k == ncps) ncps++;
+    }
+    fclose(f);
+}
+static void cp_save(void)
+{
+    FILE *f = cps_path[0] ? fopen(cps_path, "w") : NULL; if (!f) return;
+    fprintf(f, "# casillas copiadas en el modo de marcar tiles (F4: C copia, V pega, Supr quita): mundo columna fila columna_origen fila_origen%c", 10);
+    for (int k = 0; k < ncps; k++) fprintf(f, "%d %d %d %d %d%c", cps[k].world, cps[k].col, cps[k].row, cps[k].scol, cps[k].srow, 10);
+    fclose(f);
+}
+void bg_copy_file(const char *path) { snprintf(cps_path, sizeof cps_path, "%s", path); cps_loaded = 0; }
+int bg_copy_src(int c, int r, int *sc, int *sr)
+{
+    static int off = -1; if (off < 0) off = getenv("GODS_NOTILECOPY") != NULL;
+    if (off || bg_no_extra || worldx_level()) return 0;
+    cp_load(); if (!ncps) return 0;
+    int w = bg_world();
+    for (int k = 0; k < ncps; k++) if (cps[k].world == w && cps[k].col == c && cps[k].row == r) { *sc = cps[k].scol; *sr = cps[k].srow; return 1; }
+    return 0;
+}
+int bg_copy_set(int c, int r, int sc, int sr)          /* sc < 0: quita la copia de la casilla; devuelve el numero de casillas copiadas del mundo */
+{
+    cp_load();
+    int w = bg_world(), k = 0; if (w < 1 || w > 4) return 0;
+    while (k < ncps && !(cps[k].world == w && cps[k].col == c && cps[k].row == r)) k++;
+    if (sc < 0) { if (k < ncps) cps[k] = cps[--ncps]; }
+    else if (k < CP_MAX && !(c == sc && r == sr)) { cps[k].world = (uint8_t)w; cps[k].col = (uint8_t)c; cps[k].row = (uint8_t)r; cps[k].scol = (uint8_t)sc; cps[k].srow = (uint8_t)sr; if (k == ncps) ncps++; }
+    cp_save();
+    int n = 0; for (int i = 0; i < ncps; i++) n += cps[i].world == w; return n;
+}
 /* id para el dibujo: sin mapa del mundo, el del juego; con el, parte * 128 + id de esa parte (0 = vacia; los ids sin grafico cargado tambien) */
-int bg_map_id(int c, int r)
+static int bg_map_id0(int c, int r);
+int bg_map_id(int c, int r) { int sc, sr; if (bg_copy_src(c, r, &sc, &sr)) return bg_map_id0(sc, sr); return bg_map_id0(c, r); }
+static int bg_map_id0(int c, int r)
 {
     int id = bg_map_id_raw(c, r);
     if (bg_no_extra) return id;

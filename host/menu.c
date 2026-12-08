@@ -692,10 +692,21 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
         }
         y += lh;
     }
-    if (m->top > lo)
-        text_at(u, f, px + pw - 18, py + 10, "^", 0xc8c8c8);
-    if (m->top + rows < n)
-        text_at(u, f, px + pw - 18, py + ph - hint_h - foot_h - 26, "v", 0xc8c8c8);
+    /* more rows above / below: small triangles inside the panel, at the right of the first / last visible row (they were the
+     * letters "^" and "v" at the panel edge: with large fonts the "v" sat on the border and looked like a stray letter) */
+    {
+        double ax = px + pw - 17, s = fh * 0.22, y0 = py + 14 + hb + tabh;
+        if (s < 3)
+            s = 3;
+        if (m->top > lo) {
+            double c = y0 + lh * 0.5, t[6] = {ax - s, c + s * 0.6, ax + s, c + s * 0.6, ax, c - s * 0.6};
+            ui2d_polygon(u, t, 3, 0xa0a0b4, UI2D_NONE, 0);
+        }
+        if (m->top + rows < n) {
+            double c = y0 + (rows - 1) * lh + lh * 0.5, t[6] = {ax - s, c - s * 0.6, ax + s, c - s * 0.6, ax, c + s * 0.6};
+            ui2d_polygon(u, t, 3, 0xa0a0b4, UI2D_NONE, 0);
+        }
+    }
     int by = by0;
     hline(u, px + 16, px + pw - 16, by - 4, 1);
     int k0 = 0;

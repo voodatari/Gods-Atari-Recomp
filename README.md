@@ -46,7 +46,7 @@ Amiga, esta en `docs/DOCUMENTACION.md`, apartado 1.1.
   | 2 | `GO2` o cualquier `.st` | imagen de sectores (819200 bytes) | `6C40E49E` |
 
 - Amiga (opcional, para su sonido, su musica y sus graficos): el paquete WHDLoad `Gods.lha` (CRC32 `3B3899E6`), o sus `Disk.1` (`DED5A6F0`)
-  y `Disk.2` (`932D8D6D`) en `originals/Amiga/`, o imagenes `.adf` (sueltas o en `.zip`): valen las TOSEC
+  y `Disk.2` (`932D8D6D`) en `originals` (o en `originals/Amiga/`, como antes), o imagenes `.adf` (sueltas o en `.zip`): valen las TOSEC
   `Gods v1.00 (1991-03-28)(Renegade)(Disk 1 of 2)` (13 de 16: no las tres `[cr CSL][t +54 NRG]`, que traen otra musica) y las 14 `(Disk 2 of 2)`.
 
 Repositorio privado.

@@ -77,10 +77,6 @@ typedef struct PadRead {
 } PadRead; /* joystick state, next weapon pressed, actions pressed, hold position, the raw buttons (XInput bits +
               PB_LT/PB_RT) and the direction of the right stick (J_* bits, 8 directions; 0 = released or twin-stick off)
             */
-/* twin-stick: the left stick moves, the right stick aims (and fires) */
-extern int pad_dual_stick;
-/* the right stick also holds the fire button while it is pushed */
-extern int pad_aim_autofire;
 int pads_read(PadRead out[2]); /* number of pads (0..2) */
 void pads_names(char *out, size_t n);
 int pads_count(void);

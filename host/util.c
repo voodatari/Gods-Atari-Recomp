@@ -162,7 +162,7 @@ const char *app_dir(void) {
 }
 
 /* The folder with the original game disks: "originals" next to the executable (inside GODS_DATA_DIR in the AppImage, which is read only).
- * Atari ST: the TOSEC images (.zip or .stx) or GO1 and GO2. Amiga (optional): Gods.lha (WHDLoad), Amiga/Disk.1 and Disk.2 or matching .adf images.
+ * Atari ST: the TOSEC images (.zip or .stx) or GO1 and GO2. Amiga (optional): Gods.lha (WHDLoad), Disk.1 and Disk.2 or matching .adf images.
  * The program reads the disks only from here (see origdisk.c). */
 const char *originals_dir(void) {
     static char dir[900];

@@ -355,18 +355,15 @@ void pad_button_name(int mask, char *out, size_t n) {
     snprintf(out, n, "?");
 }
 
-int pad_dual_stick = 0, pad_aim_autofire = 0;
 void input_defaults(void) {
     for (int a = 0; a < KA_COUNT; a++)
         key_bind[a] = KEY_ACTIONS[a].def;
     for (int a = 0; a < PBA_COUNT; a++)
         pad_bind[a] = PAD_ACTIONS[a].def;
 }
-/* Reads the key_*, pad_* and twin-stick options from the loaded options; what is missing keeps its factory value. */
+/* Reads the key_* and pad_* options from the loaded options; what is missing keeps its factory value. */
 void input_cfg_load(void) {
     input_defaults();
-    pad_dual_stick = 0;
-    pad_aim_autofire = 0;
     for (int a = 0; a < KA_COUNT; a++)
         if (cfg_has(KEY_ACTIONS[a].cfg))
             key_bind[a] = kbd_norm_vk((int)cfg_num(KEY_ACTIONS[a].cfg, KEY_ACTIONS[a].def));
@@ -380,8 +377,8 @@ void input_cfg_load(void) {
 }
 /* Writes them to the options. */
 void input_cfg_save(void) {
-    cfg_set_bool("pad_dual_stick", pad_dual_stick);
-    cfg_set_bool("pad_aim_autofire", pad_aim_autofire);
+    cfg_remove("pad_dual_stick");          /* restos de Dogs of War (doble stick): fuera del fichero */
+    cfg_remove("pad_aim_autofire");
     for (int a = 0; a < KA_COUNT; a++)
         cfg_set_num(KEY_ACTIONS[a].cfg, key_bind[a]);
     for (int a = 0; a < PBA_COUNT; a++) {
