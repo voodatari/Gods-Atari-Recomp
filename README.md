@@ -6,6 +6,8 @@ A native Windows and Linux port of **Gods** (The Bitmap Brothers, 1991), made by
 The original game runs unchanged at its core. Around it, a new host adds a widened 16:9 picture, smooth 60 fps motion, Amiga sound and graphics,
 save states, gamepad support and much more. Every addition can be turned off to get the original game back.
 
+![Gods in the widened 16:9 view](screenshots/gameplay.png)
+
 *Versión en español: [README.es.md](README.es.md).*
 
 > [!WARNING]
@@ -74,17 +76,21 @@ The game logic is the original 68000 code, recompiled. These are the changes aro
 ### Picture
 - **Widened 16:9 play area** with a zoom from 1× to 3×. You see more of the level at each side instead of black bars. Enemies, items, bosses and the status line work properly in the wider view.
 - **Smooth motion at 60 fps.** The game updates at its original rate and the port interpolates between steps with sub-pixel precision. This includes a smooth vertical camera, smooth enemy turns, a continuous dragon flame, and a final-boss snake that turns smoothly as it leaves the skull.
-- **24-bit fades and gradients.** Fade-ins and fade-outs and the raster colour bars (skies, stained glass) can be smooth instead of using the ST's 512 colours. The intro hero's sky and the final picture's sky can be a smooth gradient.
+- **24-bit fades and gradients.** Fade-ins and fade-outs and the raster colour bars (skies, stained glass) can be smooth instead of using the ST's 512 colours. The skies of the intro hero, the shop and the final picture can be a smooth gradient.
 - **Real-time shadows** for the hero, enemies, explosions, texts and logo, with adjustable opacity.
 - **Screen filters**: smooth bilinear filtering, CRT shaders (built in and external, such as fakelottes), the original CRT aspect ratio, and integer-scaled score panels.
 - **Atari or Amiga graphics.** Switch between the ST tiles and sprites and the Amiga ones (with the Amiga disks).
 - **Side panels for the still screens** (title, shop, intro hero, final picture) so they also fill a 16:9 screen.
 - Widened views of the score screen, the shop and the level-code screen, with the shopkeeper centred.
 
+![The intro hero filling a 16:9 screen, with the side panels and the sky gradient](screenshots/intro-hero.jpg)
+
+![The shop in 16:9, with its sky as a daytime gradient](screenshots/shop.jpg)
+
 ### Sound
 - **Atari ST sound** (emulated YM2149 chip, with an optional soft filter) or **Amiga sound** (the Amiga version's own sound engine, with the Amiga filter and 16 channels for effects).
 - **Positional sound** and **reverb**, both adjustable.
-- **Optional background music** in-game: one track per world and per guardian (tracks from Pixabay under its licence, and the world 3 one made with Suno; see `data/music/credits.txt`).
+- **Optional background music** in-game: one track per world and per guardian (tracks from Pixabay under its licence, and the world 3 one made with Suno; see `data/music/credits.txt`). You can use your own MP3, OGG or WAV tracks: put them in a `music` folder next to your `options.json` (see [Where files are kept](#where-files-are-kept)) as `world1`–`world4` and `boss1`–`boss4`. The volume of each track is set in `music/volumes.txt` (in dB), and the game picks up changes to it while you play.
 - The **Amiga intro music** with clean fade-ins and fade-outs, and the Amiga intro music on the **final picture** after the last boss (with the Amiga disks).
 - **Low-latency audio** (WASAPI on Windows).
 
@@ -101,6 +107,7 @@ The game logic is the original 68000 code, recompiled. These are the changes aro
 - **Gems**: an option to carry all the gems at once (for the world 2 puzzle).
 - **Quit to the main menu** at any time.
 - Its own **loading and help screens**, including one that explains which disk files are missing.
+- **Custom levels**: the game is ready to load levels of its own, but a level editor is still to be made.
 
 ### Fixes
 **A bug of the original game, fixed:**

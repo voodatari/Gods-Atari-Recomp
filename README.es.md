@@ -6,6 +6,8 @@ Port nativo para Windows y Linux de **Gods** (The Bitmap Brothers, 1991), hecho 
 El núcleo es el juego original sin cambios. A su alrededor, un anfitrión nuevo añade imagen ampliada 16:9, movimiento suave a 60 fps, sonido y gráficos de Amiga,
 partidas guardadas en cualquier momento, mando y mucho más. Cada añadido se puede apagar para volver al juego original.
 
+![Gods en la vista ampliada 16:9](screenshots/gameplay.png)
+
 *English version: [README.md](README.md).*
 
 > [!WARNING]
@@ -74,17 +76,21 @@ La lógica del juego es el código 68000 original, recompilado. Estos son los ca
 ### Imagen
 - **Área de juego ampliada 16:9** con zoom de 1× a 3×. Se ve más nivel a cada lado en vez de bandas negras. Enemigos, objetos, jefes y el rótulo inferior funcionan bien en la vista ampliada.
 - **Movimiento suave a 60 fps.** El juego avanza a su ritmo original y el port interpola entre pasos con precisión de subpíxel. Incluye cámara vertical suave, giros suaves de los enemigos, el fuego del dragón continuo y la serpiente del jefe final girando con suavidad al salir de la calavera.
-- **Fundidos y degradados de 24 bits.** Los fundidos y las barras de color del raster (cielos, vidrieras) pueden ser suaves en vez de usar los 512 colores del ST. El cielo del héroe de la intro y el del cuadro final pueden ser un degradado continuo.
+- **Fundidos y degradados de 24 bits.** Los fundidos y las barras de color del raster (cielos, vidrieras) pueden ser suaves en vez de usar los 512 colores del ST. Los cielos del héroe de la intro, de la tienda y del cuadro final pueden ser un degradado continuo.
 - **Sombras en tiempo real** del héroe, enemigos, explosiones, textos y logotipo, con opacidad ajustable.
 - **Filtros de pantalla**: filtrado bilineal suave, shaders CRT (propios y externos, como fakelottes), el aspecto de un monitor CRT original y marcadores de puntuación a escala entera.
 - **Gráficos de Atari o de Amiga.** Cambia entre los tiles y sprites del ST y los de Amiga (con los discos de Amiga).
 - **Laterales para las pantallas fijas** (título, tienda, héroe de la intro, cuadro final), para que también llenen una pantalla 16:9.
 - Vistas ampliadas de la pantalla de puntuación, de la tienda y del código de nivel, con el tendero centrado.
 
+![El héroe de la intro llenando una pantalla 16:9, con los laterales y el cielo en degradado](screenshots/intro-hero.jpg)
+
+![La tienda en 16:9, con su cielo en degradado de día](screenshots/shop.jpg)
+
 ### Sonido
 - **Sonido de Atari ST** (chip YM2149 emulado, con filtro suave opcional) o **de Amiga** (el propio motor de sonido de la versión de Amiga, con su filtro y 16 canales para efectos).
 - **Sonido posicional** y **reverberación**, ajustables.
-- **Música de fondo opcional** en la partida: una pista por mundo y por guardián (pistas de Pixabay con su licencia, y la del mundo 3 hecha con Suno; ver `data/music/credits.txt`).
+- **Música de fondo opcional** en la partida: una pista por mundo y por guardián (pistas de Pixabay con su licencia, y la del mundo 3 hecha con Suno; ver `data/music/credits.txt`). Puedes poner tus propias pistas en MP3, OGG o WAV: van en una carpeta `music` junto a tu `options.json` (ver [Dónde se guardan los ficheros](#dónde-se-guardan-los-ficheros)) con los nombres `world1`–`world4` y `boss1`–`boss4`. El volumen de cada pista se ajusta en `music/volumes.txt` (en dB), y el juego recoge los cambios mientras juegas.
 - La **música de la intro de Amiga** con fundidos limpios, y esa misma música en el **cuadro final** tras el último jefe (con los discos de Amiga).
 - **Audio de baja latencia** (WASAPI en Windows).
 
@@ -101,6 +107,7 @@ La lógica del juego es el código 68000 original, recompilado. Estos son los ca
 - **Gemas**: opción para llevar todas a la vez (para el acertijo del mundo 2).
 - **Salir al menú principal** en cualquier momento.
 - **Pantallas de carga y de ayuda propias**, entre ellas una que explica qué ficheros de disco faltan.
+- **Niveles propios**: el juego está preparado para cargar niveles hechos por otros, pero falta crear un editor de niveles.
 
 ### Correcciones
 **Un fallo del juego original, corregido:**

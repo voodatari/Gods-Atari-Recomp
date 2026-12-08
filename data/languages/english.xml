@@ -305,6 +305,8 @@
   <string id="side.final">closing picture</string>
   <string id="menu.final_gradient">End picture sky as a gradient</string>
   <string id="menu.final_gradient.hint">On the closing picture of the game (the hero with his sword raised over the city), the sky bands are replaced by a smooth gradient through the same colours at the same heights (only with the wide 16:9 area). The sky can be repainted with the side editor (F3, M).</string>
+  <string id="menu.shop_gradient">Shop sky as a gradient</string>
+  <string id="menu.shop_gradient.hint">In the shop, the sky (a few raster lines and then a flat colour) is replaced by a smooth daytime gradient from deep blue at the top to a pale tone at the horizon, also on the sides (only with the wide 16:9 area). The sky can be repainted with the side editor (F3, M).</string>
   <string id="side.block">block</string>
   <string id="side.help">Click / Space: pick (centre) or place (side) | Del: remove | F2: regions | Esc / F3: exit</string>
   <string id="side.unavailable">Sides: only on the stone background, in the shop or on the intro hero</string>
