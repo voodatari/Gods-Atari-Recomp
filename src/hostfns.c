@@ -167,6 +167,7 @@ int host_spr_stale(void)
     if (frame_count == lf) return lr; lf = frame_count; lr = 0;
     int w = rd16(0x352), p = rd16(0x3E4) ? 1 : 0; if (w < 1 || w > 4) return 0;
     if (rd16(0x3B8)) return 0;          /* combate con el guardian: la tabla lleva sus graficos (no son de otra parte); si no, lo que de el quedaba fuera de la ventana original no se dibujaba (cortado por la mitad) */
+    if (w == 3) { uint32_t tg = rd32(0x10E6) & 0xFFFFFF; if (tg >= 0x400 && tg + 493 * 8 <= 0x100000u && (rd32(tg + 489 * 8 + 4) & 0xFFFFFF) == 0x3E1000u) return 0; }          /* guardian del mundo 3 ya muerto (tabla con su banco, 489 apuntado a GUARD3_GFX por host_guard3_fix): tampoco es de otra parte. Si no, el cuerpo se cortaba al salir de la ventana original y el interruptor de la puerta (un objeto) solo se actualizaba y dibujaba dentro de ella */
     if (w != cw) { cw = w; na = spr_file(w, 0, ea, 128); nb = spr_file(w, 1, eb, 128); }
     int n = p ? nb : na; const uint16_t *e = p ? eb : ea; if (n <= 0 || (p && na <= 0)) return 0;
     uint32_t t = rd32(0x10E6) & 0xFFFFFF, base = 0x1C0u + (uint32_t)(p ? na : 0); if (!t || t + (base + (uint32_t)n) * 8u > 0x100000u) return 0;
@@ -1498,6 +1499,38 @@ void host_levers_fix(void)
     }
     memcpy(ram + LEVER_GFX, lever_bits[0], sizeof lever_bits[0]); memcpy(ram + LEVER_GFX + 0x80, lever_bits[1], sizeof lever_bits[1]);          /* tras cargar una partida (se borra lo de encima del primer MB) */
 }
+/* Guardian del mundo 3 derrotado: sus dos poses de muerto (sprites 489..492, mitades de 32 x 96) estan en cguard32.pi1 (filas 96..191, x 192..319) y la carga del guardian ($3542) las copia al
+ * final del banco de sprites (hasta $465D8), pero en el mundo 3 la misma carga desempaqueta despues alfils.0b3 en ($300) = $E00 + $21000 - 95 * $580 = $45574 (tabla $18CE6, parte b) y pisa
+ * 490..492 (y la rejilla y la reserva de $18DA4 caen alli tambien): el jefe muerto salia con basura (ladrillos). El codigo y los datos son los del ST original. Como con las palancas, las
+ * cuatro entradas de la tabla se apuntan a una copia sacada del disco en RAM del anfitrion (GUARD3_GFX), solo mientras el banco es el del guardian (las primeras filas de 489 coinciden). */
+#define GUARD3_GFX 0x3E1000u
+static uint8_t g3_bits[4][96 * 16]; static int g3_ok = -1;
+static int g3_load(void)
+{
+    if (g3_ok >= 0) return g3_ok;
+    extern size_t skin_st_file(const char *name, uint8_t *out, size_t max);
+    static uint8_t pi1[32034 + 512]; int nz = 0;
+    g3_ok = 0;
+    if (skin_st_file("cguard32.pi1", pi1, sizeof pi1) < 32034) return 0;
+    for (int k = 0; k < 4; k++) for (int r = 0; r < 96; r++) { memcpy(g3_bits[k] + r * 16, pi1 + 34 + (96 + r) * 160 + (12 + 2 * k) * 8, 16); for (int b = 0; b < 16; b++) nz |= g3_bits[k][r * 16 + b]; }
+    g3_ok = nz != 0;
+    return g3_ok;
+}
+static void host_guard3_fix(void)
+{
+    static int off = -1; if (off < 0) off = getenv("GODS_NOGUARD3FIX") != NULL; if (off) return;          /* prueba: como el ST original */
+    if (rd16(0x352) != 3) return;
+    uint32_t tb = rd32(0x10E6U) & 0xFFFFFFu;
+    if (tb < 0x400 || tb + 493 * 8 > 0x100000u) return;
+    if ((rd32(tb + 489 * 8 + 4) & 0xFFFFFFu) != GUARD3_GFX) {
+        uint32_t p = rd32(tb + 489 * 8 + 4) & 0xFFFFFFu;
+        if (rd16(tb + 489 * 8 + 2) != 95 || p + 16 * 16 > 0x100000u || !g3_load()) return;
+        for (unsigned b = 0; b < 16 * 16; b++) if (rd8(p + b) != g3_bits[0][b]) return;          /* no es el banco del guardian (p. ej. la fuente pequena cargada encima tras el recuento) */
+        for (int k = 0; k < 4; k++) wr32(tb + (uint32_t)(489 + k) * 8 + 4, GUARD3_GFX + (uint32_t)k * sizeof g3_bits[0]);
+        if (getenv("GODS_GUARD3LOG")) fprintf(stderr, "[f%llu] guardian 3: sprites 489..492 -> copia del disco (antes %06X)%c", (unsigned long long)frame_count, p, 10);
+    }
+    memcpy(ram + GUARD3_GFX, g3_bits, sizeof g3_bits);          /* tras cargar una partida (se borra lo de encima del primer MB) */
+}
 /* Carga del guardian ($3542, al llegar a el): con el disco instantaneo solo quedaba el tiempo de CPU de descomprimir (un paso de 7 VBL en vez de 3: tiron del scroll) y el rotulo "LOADING PLEASE WAIT" ($373E) asomaba una
  * imagen con el heroe escondido. No se pinta el rotulo y la carga no gasta tiempo emulado: ciclos de regalo (8 VBL; si hicieran falta mas, sigue como siempre) que se retiran al volver al bucle.
  * Igual con la carga de la tienda ($378A, p. ej. al coger la pocion que llama al tendero). GODS_GLOADOLD=1: como antes. */
@@ -1531,7 +1564,7 @@ static void lsb_sprites(void)
 uint32_t host_loop_tick(void)
 {
     if (gload_on) { gload_on = 0; if (cpu_budget > gload_left) cpu_budget = gload_left; }
-    host_levers_fix();
+    host_levers_fix(); host_guard3_fix();
     if (frame_count > last_loop_frame + 400) { host_track_reset = 1; lact_valid = 0; }          /* hueco muy largo (del titulo al nivel); la muerte y reaparicion dura ~70 VBL y no cuenta */
     /* primer paso del bucle de nivel tras un hueco largo (marcador de fin de nivel, reaparicion, tienda): sin esto el heroe (si el mando sigue pulsado) y la camara daban un paso de 4 px nada mas
      * desaparecer el marcador. Se anula el mando durante ese paso y la camara se queda donde estaba (scene_pin_cam, solo si el nuevo valor esta a menos de 8 px) */

@@ -1430,7 +1430,7 @@ static const char *sd_file[SD_N] = { "cbackscr.pi1", "cshop.pi1", NULL, "cpayoff
 static uint8_t sd_bmp[SD_N][200][320]; static uint32_t sd_pal[SD_N][16]; static int sd_have = -1, sd_hero_ok; static uint32_t sd_hero_addr; static unsigned sd_hero_lum;
 /* cielo del heroe ("color 17"): mascara de los pixeles de cielo de la imagen limpia (automatica: relleno desde el borde derecho y la fila de arriba por los colores del borde derecho;
  * retocable en el editor, tecla M, y guardada en mascara_heroe.txt) y, con la opcion, un degradado continuo que pasa por el color de cada franja en lugar de las franjas y su tramado */
-static uint8_t sd_sky[2][200][320]; static int sd_sky_dirty, sd_mask_mode, sd_paint = -1, sd_band_n[2], sd_band_c[2][16], sd_band_i[2][16];          /* dos cielos: 0 = heroe de la intro, 1 = cuadro final */
+static uint8_t sd_sky[2][200][320]; static int sd_sky_dirty, sd_mask_mode, sd_paint = -1, sd_band_n[2], sd_band_c[2][16], sd_band_i[2][16], sd_fin_hor = 160;          /* dos cielos: 0 = heroe de la intro, 1 = cuadro final */
 static int sd_skyk(int s) { return s == SD_HERO ? 0 : s == SD_FINAL ? 1 : -1; }          /* que cielo tiene la pantalla (-1 ninguno) */
 static int sd_skys(int k) { return k ? SD_FINAL : SD_HERO; }
 static int sd_grad(int s) { return s == SD_HERO ? opt_hero_grad : s == SD_FINAL ? opt_final_grad : 0; }
@@ -1508,6 +1508,7 @@ static void sd_sky_bands(int k)                                          /* fran
         if (sd_band_n[k] < 16) { ba[sd_band_n[k]] = bb[sd_band_n[k]] = y; sd_band_i[k][sd_band_n[k]] = m; sd_band_n[k]++; }
     }
     for (int i = 0; i < sd_band_n[k]; i++) sd_band_c[k][i] = (ba[i] + bb[i]) / 2;
+    if (k == 1) { sd_fin_hor = 160; for (int r = 199; r > 0; r--) { int n = 0; for (int x = 0; x < 320; x += 4) n += sd_sky[k][r][x]; if (n >= 8) { sd_fin_hor = r; break; } } }          /* horizonte del cuadro final: la ultima fila con cielo en buena parte del ancho */
 }
 static void sd_sky_auto(int k)
 {
@@ -1542,8 +1543,7 @@ static void sd_sky_init(int k)                                           /* al t
     FILE *f = fopen(smr, "r"); int ok = 0;
     if (f) { char ln[400]; int y = 0; while (y < 200 && fgets(ln, sizeof ln, f)) { if (ln[0] == '#') continue; if ((int)strlen(ln) < 320) break; for (int x = 0; x < 320; x++) sd_sky[k][y][x] = ln[x] == '1'; y++; } ok = y == 200; fclose(f); }
     if (!ok) sd_sky_auto(k);
-    sd_sky_bands(k); sd_sky_dirty &= ~(1 << k);
-    if (getenv("GODS_SIDELOG")) { fprintf(stderr, "laterales: cielo %d %s, franjas:", k, ok ? "guardado" : "automatico"); for (int i = 0; i < sd_band_n[k]; i++) fprintf(stderr, " fila %d color %d;", sd_band_c[k][i], sd_band_i[k][i]); fprintf(stderr, "%c", 10); }
+    sd_sky_bands(k); sd_sky_dirty &= ~(1 << k);    if (getenv("GODS_SIDELOG")) { fprintf(stderr, "laterales: cielo %d %s, franjas:", k, ok ? "guardado" : "automatico"); for (int i = 0; i < sd_band_n[k]; i++) fprintf(stderr, " fila %d color %d;", sd_band_c[k][i], sd_band_i[k][i]); fprintf(stderr, "%c", 10); }
 }
 static void sd_sky_save(int k)
 {
@@ -1556,13 +1556,6 @@ static void sd_sky_save(int k)
 static uint32_t sd_sky_color(int k, int y, const uint32_t *col)
 {
     if (sd_band_n[k] <= 0) return 0xFF000000u;
-    if (sd_band_n[k] == 1) {          /* cielo liso (cuadro final): raster propio, de un tono mas oscuro y azulado arriba al color del cielo aclarado y calido en el horizonte */
-        int hor = 1; for (int r = 199; r > 0; r--) { int n = 0; for (int x = 0; x < 320; x += 4) n += sd_sky[k][r][x]; if (n >= 8) { hor = r; break; } }
-        double t = (double)y / hor; if (t > 1) t = 1; uint32_t c = col[sd_band_i[k][0]], o = 0xFF000000u;
-        static const double top[3] = { 0.80, 0.58, 0.52 }, warm[3] = { 255, 205, 175 };          /* b, g, r (de menos a mas significativo) */
-        for (int i = 0; i < 3; i++) { double v = (c >> (8 * i)) & 255, a = v * top[i], b = v + (warm[2 - i] - v) * 0.30, m = a + (b - a) * t; if (m > 255) m = 255; o |= (uint32_t)(int)(m + 0.5) << (8 * i); }
-        return o;
-    }
     if (y <= sd_band_c[k][0]) return col[sd_band_i[k][0]] | 0xFF000000u;
     for (int i = 0; i + 1 < sd_band_n[k]; i++) if (y < sd_band_c[k][i + 1]) {
         uint32_t a = col[sd_band_i[k][i]], b = col[sd_band_i[k][i + 1]]; double t = (double)(y - sd_band_c[k][i]) / (sd_band_c[k][i + 1] - sd_band_c[k][i]); uint32_t o = 0xFF000000u;
@@ -1570,6 +1563,29 @@ static uint32_t sd_sky_color(int k, int y, const uint32_t *col)
         return o;
     }
     return col[sd_band_i[k][sd_band_n[k] - 1]] | 0xFF000000u;
+}
+/* Cielo del cuadro final en degradado: no sale de sus colores (dos lilas casi iguales, el degradado apenas se notaba) sino un cielo azul de dia como el de verdad: azul profundo en
+ * lo alto, azul vivo, celeste y un tono claro a la altura de las cumbres (paradas suavizadas), con un resplandor azul claro arriba a la derecha, hacia donde apunta la espada.
+ * Las montanas del fondo comparten colores con el cielo (las caras iluminadas son el mismo indice): en su franja (las ~30 filas sobre el horizonte) el degradado se funde con
+ * los colores de la imagen, como la bruma de la lejania, y las montanas no salen recortadas. x, y: posicion en la imagen (x -64..383 con los laterales); f: brillo de la paleta
+ * ahora respecto al maximo visto (sigue los fundidos del juego); o: el color que tendria el pixel sin degradado */
+static uint32_t sd_final_sky(int x, int y, double f, uint32_t o)
+{
+    static const struct { double t; double r, g, b; } st[] = {
+        { 0.00, 0x10, 0x26, 0x5E }, { 0.20, 0x1C, 0x45, 0x96 }, { 0.42, 0x30, 0x6E, 0xC2 }, { 0.64, 0x58, 0x97, 0xDA },
+        { 0.84, 0x96, 0xC2, 0xEB }, { 1.00, 0xC6, 0xDC, 0xF0 } };
+    int hor = sd_fin_hor > 40 ? sd_fin_hor : 160, ys = hor - 28;          /* ys: las cumbres; hor: el horizonte */
+    double t = (double)y / ys; if (t < 0) t = 0; if (t > 1) t = 1;
+    int i = 0; while (i + 2 < (int)(sizeof st / sizeof *st) && t > st[i + 1].t) i++;
+    double u = (t - st[i].t) / (st[i + 1].t - st[i].t); if (u < 0) u = 0; if (u > 1) u = 1; u = u * u * (3 - 2 * u);
+    double r = st[i].r + (st[i + 1].r - st[i].r) * u, g = st[i].g + (st[i + 1].g - st[i].g) * u, b = st[i].b + (st[i + 1].b - st[i].b) * u;
+    double dx = (x - 320) / 200.0, dy = (y + 30) / 120.0, s = 0.35 * exp(-(dx * dx + dy * dy));          /* resplandor, fuera de la imagen arriba a la derecha */
+    r += (0x60 - r) * s; g += (0xA8 - g) * s; b += (0xFF - b) * s;
+    if (f < 0) f = 0; if (f > 1) f = 1;
+    r *= f; g *= f; b *= f;
+    double w = (double)(y - (ys - 10)) / (hor - (ys - 10)); if (w < 0) w = 0; if (w > 1) w = 1; w = w * w * (3 - 2 * w);          /* bruma de las montanas */
+    r += (((o >> 16) & 255) - r) * w; g += (((o >> 8) & 255) - g) * w; b += ((o & 255) - b) * w;
+    return 0xFF000000u | (uint32_t)(int)(r + 0.5) << 16 | (uint32_t)(int)(g + 0.5) << 8 | (uint32_t)(int)(b + 0.5);
 }
 /* la pantalla del heroe de la intro: 4 franjas lisas de cielo (filas 0-14, 88-126, 142-160, 178-199) a la derecha, de colores distintos; la imagen limpia, de la copia en la memoria */
 static int sd_hero_detect(void)
@@ -1681,7 +1697,10 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
             col = mix;
             memcpy(ml, mf, 16);
         }
-        int grad = kk >= 0 && sd_grad(s) && sd_band_n[kk] > 0, tint = edit && kk >= 0 && sd_mask_mode; uint32_t gc = grad ? sd_sky_color(kk, y, col) : 0;
+        int grad = kk >= 0 && sd_grad(s) && (kk == 1 || sd_band_n[kk] > 0), tint = edit && kk >= 0 && sd_mask_mode; uint32_t gc = grad && kk == 0 ? sd_sky_color(kk, y, col) : 0;
+        double fb = 1.0;          /* cuadro final: brillo del color del cielo en esta linea respecto al maximo visto mientras se ensena (fundidos) */
+        if (grad && kk == 1 && !edit && sd_band_n[1] > 0) { static unsigned ref[200]; static uint64_t lastf; if (frame_count > lastf + 8) memset(ref, 0, sizeof ref); lastf = frame_count;
+            uint32_t sc = col[sd_band_i[1][0]]; unsigned l = ((sc >> 16) & 255) + ((sc >> 8) & 255) + (sc & 255); if (l > ref[y]) ref[y] = l; fb = ref[y] ? (double)l / ref[y] : 0.0; }
         const uint8_t *shown = edit ? NULL : machine_shown_indices(y);
         int tkbg = -1;          /* rotulo del cuadro final (lineas 192-199): a los lados, la barra (el valor mas frecuente de la linea) y no la imagen limpia; asi va de lado a lado como en el juego */
         if (!edit && s == SD_FINAL && y >= 192) { int cnt[16] = { 0 }; tkbg = 0; for (int x = 0; x < 320; x++) cnt[shown[x] & 13]++; for (int v = 1; v < 16; v++) if (cnt[v] > cnt[tkbg]) tkbg = v; }          /* sin el plano del texto (en una linea con mucho texto ganaba su color) */
@@ -1694,7 +1713,7 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
                 if (edit && sd_float) { int fx = ix_ + 64 - sd_fx, fy = y - sd_fy; if (fx >= 0 && fx < sd_clip_w && fy >= 0 && fy < sd_clip_h && sd_clip[fy * sd_clip_w + fx] >= 0) v = sd_clip[fy * sd_clip_w + fx]; }          /* lo que flota: como quedaria pegado */
                 if (v >= 0) { int sy = v / 320, sx = v % 320; c = col[ml[sd_bmp[s][sy][sx]]]; sk = kk >= 0 && sd_sky[kk][sy][sx]; }
             }
-            if (sk && grad) c = gc;
+            if (sk && grad) c = kk == 1 ? sd_final_sky(ix_, y, fb, c) : gc;
             if (!edit) { int tx = ix_ - tdx, ty = y - tdy; unsigned w = 0;          /* w: cuanta sombra (0..255) */
                 if (tsh && tx >= 0 && tx < 320 && ty >= 0 && ty < 200 && tm[ty][tx] && !(ix_ >= 0 && ix_ < 320 && tm[y][ix_])) w = 255;
                 if (xt >= 0) w = (unsigned)(sw_last[y][x] + ((int)w - (int)sw_last[y][x]) * xt + 0.5); else sw_last[y][x] = (uint8_t)w;
