@@ -1706,12 +1706,12 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
         if (n > 320 * 200 * 2 / 5) tsh = 0; else if (!story) scene_glyph_mask(tm, machine_shown_indices, cm);          /* mas las letras del menu sobre fondo de su color */
         if (s == SD_FINAL) memset(tm[192], 0, 8 * 320); }          /* el rotulo del cuadro final (con su barra) no echa sombra: la barra entera es distinta de la imagen limpia y oscurecia los lados */
     /* tin: lo que no recibe sombra. Ademas del texto, los puntos sueltos dentro de el (texto a 1-2 px por los cuatro lados): en un grafico del juego (la barra de vida de la tienda)
-     * algunos puntos coinciden por casualidad con la imagen limpia y salian negros con la sombra de sus vecinos. Los huecos entre letras no estan cerrados por arriba y por abajo */
+     * y su marco algunos puntos coinciden por casualidad con la imagen limpia y salian negros con la sombra de sus vecinos): texto a 1-2 px en al menos 3 de los 4 lados */
     static uint8_t tin[200][320];
     if (tsh) for (int y = 0; y < 200; y++) for (int x = 0; x < 320; x++) {
         int v = tm[y][x];
         if (!v) { int l = (x > 0 && tm[y][x - 1]) || (x > 1 && tm[y][x - 2]), r = (x < 319 && tm[y][x + 1]) || (x < 318 && tm[y][x + 2]),
-                        u = (y > 0 && tm[y - 1][x]) || (y > 1 && tm[y - 2][x]), d = (y < 199 && tm[y + 1][x]) || (y < 198 && tm[y + 2][x]); v = l && r && u && d; }
+                        u = (y > 0 && tm[y - 1][x]) || (y > 1 && tm[y - 2][x]), d = (y < 199 && tm[y + 1][x]) || (y < 198 && tm[y + 2][x]); v = l + r + u + d >= 3; }
         tin[y][x] = (uint8_t)v; }
     /* Rotulo del cuadro final: el juego solo lo pinta en sus 320 px y los mensajes largos se cortaban en los bordes. Se sigue a los lados con el texto del mensaje ($DD8) y la fuente
      * del juego ($1F3E4, filas 0-6 en las lineas 193-199): el pixel x del centro es el pixel x + tk_o del mensaje; tk_o se busca para que coincida con lo que se ensena (la RAM va por
