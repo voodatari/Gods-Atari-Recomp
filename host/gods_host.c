@@ -138,14 +138,17 @@ static const char *ctl_text(int kind, int action);
 
 /* ---------------------------------------------------------------------------------------------- opciones */
 int widegl_ovl_int;          /* opcion "score_integer_scale": texto de la puntuacion y del codigo de nivel a escala entera */
-/* Opciones que ya no salen en el menu y van siempre activas (las tres primeras, con el movimiento suave). Siguen en options.json: la primera
- * vez ("hidden_rev" ausente) se encienden aunque el fichero dijera otra cosa; despues se respeta lo que se ponga a mano. */
+/* Opciones que ya no salen en el menu y van siempre activas (las tres primeras, con el movimiento suave; "force_raster", raster siempre activo, desde
+ * hidden_rev 2). Siguen en options.json: la primera vez (hidden_rev ausente o menor) se encienden aunque el fichero dijera otra cosa; despues se respeta
+ * lo que se ponga a mano. */
+#define HIDDEN_REV 2
 static void hidden_defaults(void)
 {
     static const char *const K[] = { "smooth_vertical", "smooth_turn", "dragon_fire_smooth", "gems_any_time", "start_weapon" };
-    if (cfg_has("hidden_rev")) return;
-    for (int i = 0; i < 5; i++) cfg_set_bool(K[i], 1);
-    cfg_set_num("hidden_rev", 1);
+    int rev = (int)cfg_num("hidden_rev", 0);
+    if (rev < 1) for (int i = 0; i < 5; i++) cfg_set_bool(K[i], 1);
+    if (rev < 2) cfg_set_bool("force_raster", 1);
+    cfg_set_num("hidden_rev", HIDDEN_REV);
 }
 static void load_options(void)
 {
@@ -181,7 +184,7 @@ static void load_options(void)
     amsnd_positional = cfg_bool("positional_audio", 0); amsnd_reverb = cfg_bool("reverb", 0); amsnd_reverb_shots = cfg_bool("reverb_shots", 0);
     if (!machine_video_force) machine_set_video_hz((int)cfg_num("video_hz", 0));
     host_start_world = (int)cfg_num("start_level", 0); host_start_part = (int)cfg_num("start_part", 0); host_start_weapons = cfg_bool("start_weapon", 1); state_slot = (int)cfg_num("state_slot", 0); if (getenv("GODS_STATESLOT")) state_slot = atoi(getenv("GODS_STATESLOT"));
-    host_copy_punish = cfg_bool("copy_punishment", 0); host_rapid_fire = cfg_bool("rapid_fire", 0); host_force_raster = cfg_bool("force_raster", 0);
+    host_copy_punish = cfg_bool("copy_punishment", 0); host_rapid_fire = cfg_bool("rapid_fire", 0); host_force_raster = cfg_bool("force_raster", 1);
     skin_mode = skin_find(cfg_str("skin_tiles", "Atari")); { const char *m = cfg_str("skin_map", "same"); skin_map = _stricmp(m, "same") ? skin_find(m) + 1 : 0; }
     host_cheat_lives = cfg_bool("cheat_lives", 0); host_cheat_energy = cfg_bool("cheat_energy", 0); host_cheat_money = cfg_bool("cheat_money", 0);
     if (!getenv("GODS_PALMODE")) machine_palette_mode = (int)cfg_num("palette_mode", 0);
@@ -221,7 +224,7 @@ static void save_options(void)
     if (getenv("GODS_NOSAVEOPT")) return;                              /* pruebas: no tocar options.json */
     if (getenv("GODS_TEST")) return;
     cfg_set_num("version", 1);
-    cfg_set_num("hidden_rev", 1);
+    cfg_set_num("hidden_rev", HIDDEN_REV);
     cfg_set_str("language", lang_current());
     cfg_set_bool("fullscreen", fullscreen);
     cfg_set_bool("sound", sound_on);
@@ -285,8 +288,6 @@ static void sub_set(int i) { smooth_S = i + 1; }
 static int sub_enabled(void) { return smooth_video; }
 static double g_zoom(void) { return opt_zoom; }
 static void s_zoom(double v) { opt_zoom = v < 1.0 ? 1.0 : v > 3.0 ? 3.0 : v; }
-static int g_fraster(void) { return host_force_raster; }
-static void s_fraster(int v) { host_force_raster = v; }
 static int g_wide(void) { return opt_wide; }
 static void s_wide(int v) { opt_wide = v; }
 static int g_svid(void) { return smooth_video; }
@@ -311,14 +312,16 @@ static int g_wxm(void) { return worldx_menu; }
 static void s_wxm(int v) { worldx_menu = v; }
 static int g_gems(void) { return host_gems_any; }
 static void s_gems(int v) { host_gems_any = v; }
+static int vis_sig(void);          /* opciones que aparecen o desaparecen segun otras (mas abajo) */
+static void vis_after(int was, const char *tab, const char *item);
 static int g_shad(void) { return widegl_shadow_on; }
-static void s_shad(int v) { widegl_shadow_on = v; }
+static void s_shad(int v) { int was = vis_sig(); widegl_shadow_on = v; vis_after(was, "tab.image", "menu.shadows"); }
 static double g_shx(void) { return widegl_shadow_x; }
 static void s_shx(double v) { widegl_shadow_x = v < -16 ? -16 : v > 16 ? 16 : (int)(v < 0 ? v - 0.5 : v + 0.5); }
 static double g_shy(void) { return widegl_shadow_y; }
 static void s_shy(double v) { widegl_shadow_y = v < -16 ? -16 : v > 16 ? 16 : (int)(v < 0 ? v - 0.5 : v + 0.5); }
 static int g_tsh(void) { return widegl_tsha_on; }
-static void s_tsh(int v) { widegl_tsha_on = v; }
+static void s_tsh(int v) { int was = vis_sig(); widegl_tsha_on = v; vis_after(was, "tab.image", "menu.text_shadows"); }
 static double g_tsx(void) { return widegl_tsha_x; }
 static void s_tsx(double v) { widegl_tsha_x = v < -16 ? -16 : v > 16 ? 16 : (int)(v < 0 ? v - 0.5 : v + 0.5); }
 static double g_tsy(void) { return widegl_tsha_y; }
@@ -344,7 +347,7 @@ static int ss_get2(void) { return sound_set; }
 static void ss_set2(int i)
 {
     if (i == 1 && !amiga_available()) { menu_status(menu_cur, amiga_status()); menu_drawn_sig[0] = 0; return; }
-    sound_set = i;
+    int was = vis_sig(); sound_set = i; vis_after(was, "tab.sound", "menu.sound_set");
 }
 static const char *ss_hint2(int i) { return i ? "valhint.soundset.1" : "valhint.soundset.0"; }
 static int af_nch(void) { return 4; }
@@ -533,10 +536,10 @@ static int sh_internal(void);
 static void sh_set(int i)
 {
     sh_count();
-    const char *v = shname[i]; int was = sh_internal();
+    const char *v = shname[i]; int was = vis_sig();
     if (!strncmp(v, "External: ", 10)) video_use_external(v + 10);
     else if (strcmp(v, "Custom")) { video_use_external(""); video_set_preset(v); }
-    if (sh_internal() != was) { menu_rebuild_pending = 1; rb_tab = "tab.image"; rb_item = "menu.shader_crt_effect"; }          /* los ajustes del filtro interno aparecen o desaparecen */
+    vis_after(was, "tab.image", "menu.shader_crt_effect");          /* los ajustes del filtro interno aparecen o desaparecen */
 }
 static const char *sh_hint(int i)
 {
@@ -552,7 +555,12 @@ static void custom(void) { snprintf(vcfg.preset, sizeof vcfg.preset, "Custom"); 
     static double g_##name(void) { return vcfg.p.field; }                                                              \
     static void s_##name(double v) { vcfg.p.field = (float)v; custom(); }
 PARAM(scan, p_scan) PARAM(mask, p_mask) PARAM(curv, p_curv) PARAM(bright, p_bright) PARAM(vig, p_vig) PARAM(bloom, p_bloom)
-static int sh_internal(void) { return !vcfg.external[0] && strcmp(vcfg.preset, "None"); }          /* filtro CRT interno activo (ni externo ni "Ninguno") */
+static int sh_internal(void) { return !vcfg.external[0] && strcmp(vcfg.preset, "None"); }
+/* Opciones que solo se ven segun otras (ajustes del filtro interno, opacidad de las sombras, suavizado de la musica del Atari): al cambiar alguna de las
+ * que deciden se rehace el menu y el cursor se queda en la fila indicada. */
+static int sha_visible(void) { return widegl_shadow_on || widegl_tsha_on; }
+static int vis_sig(void) { return sh_internal() | sha_visible() << 1 | (sound_set == 0) << 2; }
+static void vis_after(int was, const char *tab, const char *item) { if (vis_sig() != was) { menu_rebuild_pending = 1; rb_tab = tab; rb_item = item; } }          /* filtro CRT interno activo (ni externo ni "Ninguno") */
 
 /* ================================================================================================ pestana Controles */
 /* Acciones que se ven en la ventana de redefinir: del teclado, arriba/abajo/izquierda/derecha/fuego/fuego 2; del mando,
@@ -803,7 +811,7 @@ static const PEnt PE[] = {
     PN("sound_set", pg_sset, ps_sset), PB("amiga_16_channels", g_poly, s_poly), PN("palette_mode", pg_pal, ps_pal), PN("fade_mode", pg_fad, ps_fad),
     /* imagen */
     PN("frame_delay", pg_fdl, ps_fdl), PB("snake_smooth", g_snk, s_snk), PB("smooth_video", g_svid, s_svid), PN("smooth_scale", g_ssc, s_ssc), PB("wide_16_9", g_wide, s_wide), PN("wide_zoom", g_zoom, s_zoom),
-    PB("force_raster", g_fraster, s_fraster), PB("score_integer_scale", ovi_get, ovi_set), PB("shots_original", g_sho, s_sho),
+    PB("score_integer_scale", ovi_get, ovi_set), PB("shots_original", g_sho, s_sho),
     PB("hero_gradient", hg_get, hg_set), PB("final_gradient", fg_get, fg_set), PN("aspect", pg_asp, ps_asp),
     /* sombras */
     PB("sprite_shadows", g_shad, s_shad), PN("shadow_x", g_shx, s_shx), PN("shadow_y", g_shy, s_shy), PN("shadow_alpha", g_sha, s_sha),
@@ -844,6 +852,7 @@ static void profile_save(const char *name)
 }
 static void profile_apply(const char *name)
 {
+    int was = vis_sig();
     for (int i = 0; i < NPE; i++) {
         const char *k = pkey(name, PE[i].key);
         if (!cfg_has(k)) continue;
@@ -851,6 +860,7 @@ static void profile_apply(const char *name)
     }
     if (cfg_has(pkey(name, "skin_tiles"))) skin_mode = skin_find(cfg_str(pkey(name, "skin_tiles"), "Atari"));
     if (cfg_has(pkey(name, "skin_map"))) { const char *m = cfg_str(pkey(name, "skin_map"), "same"); skin_map = _stricmp(m, "same") ? skin_find(m) + 1 : 0; }
+    vis_after(was, "tab.profile", "menu.profile");
     menu_drawn_sig[0] = 0;
 }
 static int profile_matches(const char *name)
@@ -1010,12 +1020,13 @@ static void fill_options(int have_gl)
     menu_last_enabled(menu_cur, sub_enabled);
     add_slider("menu.zoom", "menu.zoom.hint", 1.0, 3.0, 0.25, "%.2f", g_zoom, s_zoom);
     menu_last_enabled(menu_cur, sub_enabled);
-    add_bool("menu.force_raster", "menu.force_raster.hint", g_fraster, s_fraster);
     if (have_gl) add_bool("menu.score_int_scale", "menu.score_int_scale.hint", ovi_get, ovi_set);
     add_sep("sep.smooth", 0);
     add_bool("menu.smooth_video", "menu.smooth_video.hint", g_svid, s_svid);
     add_bool("menu.snake_smooth", "menu.snake_smooth.hint", g_snk, s_snk);
+    add_sep("sep.latency", 0);
     add_choice("menu.frame_delay", "menu.frame_delay.hint", fd_nch, fd_txt, fd_get, fd_set);
+    add_bool("menu.fixed_delay", "menu.fixed_delay.hint", g_fxd, s_fxd);
 #ifdef GODS_GPUWAIT
     add_bool("menu.gpu_wait", "menu.gpu_wait.hint", g_gpuw, s_gpuw);
 #endif
@@ -1033,8 +1044,8 @@ static void fill_options(int have_gl)
     menu_last_enabled(menu_cur, sub_enabled);
     add_sep("sep.shadows", 0);
     add_bool("menu.shadows", "menu.shadows.hint", g_shad, s_shad);
-    add_slider("menu.shadow_alpha", "menu.shadow_alpha.hint", 0.0, 1.0, 0.05, "%.2f", g_sha, s_sha);
     add_bool("menu.text_shadows", "menu.text_shadows.hint", g_tsh, s_tsh);
+    if (sha_visible()) add_slider("menu.shadow_alpha", "menu.shadow_alpha.hint", 0.0, 1.0, 0.05, "%.2f", g_sha, s_sha);          /* la opacidad vale para las dos sombras: se ve con una de ellas encendida */
     if (dev_mode) {
         add_slider("  menu.shadow_x", "menu.shadow_x.hint", -16.0, 16.0, 1.0, "%.0f", g_shx, s_shx);
         add_slider("  menu.shadow_y", "menu.shadow_y.hint", -16.0, 16.0, 1.0, "%.0f", g_shy, s_shy);
@@ -1061,7 +1072,6 @@ static void fill_options(int have_gl)
     }
     if (dev_mode) {
         add_sep("sep.dev", 0);
-        add_bool("menu.fixed_delay", "menu.fixed_delay.hint", g_fxd, s_fxd);
         add_choice("menu.smooth_scale", "menu.smooth_scale.hint", sub_nch, sub_txt, sub_get, sub_set);
         menu_last_enabled(menu_cur, sub_enabled);
     }
@@ -1072,7 +1082,7 @@ static void fill_options(int have_gl)
     add_slider("menu.volume", "menu.volume.hint", 0.0, 1.0, 0.1, NULL, g_vol, s_vol);
     add_choice("menu.sound_set", "menu.sound_set.hint", ss_nch2, ss_txt2, ss_get2, ss_set2);
     menu_last_valhint(menu_cur, ss_hint2);
-    add_bool("menu.smooth_audio", "menu.smooth_audio.hint", g_smooth, s_smooth);
+    if (sound_set == 0) add_bool("menu.smooth_audio", "menu.smooth_audio.hint", g_smooth, s_smooth);          /* solo con el sonido del Atari */
     add_sep("sep.amiga", 0);
     add_bool("menu.amiga_16_channels", "menu.amiga_16_channels.hint", g_poly, s_poly);
     last_enabled(poly_enabled);
@@ -1123,14 +1133,12 @@ static void fill_options(int have_gl)
         add_bool("menu.world_x", "menu.world_x.hint", g_wxm, s_wxm);
     }
 
-    /* ---------------------------------------------------------------- TRUCOS (solo modo desarrollo) */
-    if (dev_mode) {
-        add_tab("tab.cheats", "tab.cheats.hint");
-        add_choice("menu.start_level", "menu.start_level.hint", lv_nch, lv_txt, lv_get, lv_set);
-        add_bool("menu.cheat_lives", "menu.cheat_lives.hint", g_chl, s_chl);
-        add_bool("menu.cheat_energy", "menu.cheat_energy.hint", g_che, s_che);
-        add_bool("menu.cheat_money", "menu.cheat_money.hint", g_chm, s_chm);
-    }
+    /* ---------------------------------------------------------------- TRUCOS */
+    add_tab("tab.cheats", "tab.cheats.hint");
+    add_choice("menu.start_level", "menu.start_level.hint", lv_nch, lv_txt, lv_get, lv_set);
+    add_bool("menu.cheat_lives", "menu.cheat_lives.hint", g_chl, s_chl);
+    add_bool("menu.cheat_energy", "menu.cheat_energy.hint", g_che, s_che);
+    add_bool("menu.cheat_money", "menu.cheat_money.hint", g_chm, s_chm);
 
     /* ---------------------------------------------------------------- CONTROLES */
     add_tab("tab.controls", "tab.controls.hint");

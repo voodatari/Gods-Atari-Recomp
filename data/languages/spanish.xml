@@ -154,9 +154,9 @@
   <string id="menu.shadow_y">  Sombra: posición vertical</string>
   <string id="menu.shadow_y.hint">Desplazamiento en píxeles del juego. Negativo: arriba; positivo: abajo.</string>
   <string id="menu.shadow_alpha">  Sombra: opacidad</string>
-  <string id="menu.shadow_alpha.hint">0 no se ve; 1 negro del todo.</string>
+  <string id="menu.shadow_alpha.hint">Opacidad de las sombras de héroe y enemigos y de las del logotipo y los textos: 0 no se ve; 1 negro del todo. Solo se ve con alguna de las dos sombras activada.</string>
   <string id="menu.text_shadows">Sombras del logotipo y los textos</string>
-  <string id="menu.text_shadows.hint">Sombra semitransparente del logotipo GODS, los textos dorados y los de la historia de la intro, y los textos de puntuación y de código (solo con el área ampliada 16:9). Usa la opacidad de arriba.</string>
+  <string id="menu.text_shadows.hint">Sombra semitransparente del logotipo GODS, los textos dorados y los de la historia de la intro, y los textos de puntuación y de código (solo con el área ampliada 16:9). Usa la opacidad de abajo.</string>
   <string id="menu.text_shadow_x">  Textos: sombra horizontal</string>
   <string id="menu.text_shadow_y">  Textos: sombra vertical</string>
   <string id="menu.story_shadow_x">  Historia: sombra horizontal</string>
@@ -171,7 +171,7 @@
   <string id="menu.shots_orig">Disparos como en la ventana original</string>
   <string id="menu.shots_orig.hint">Con el área ampliada, los disparos del héroe se borran donde lo harían en la ventana de 1x (80 px pasado su borde) y solo alcanzan lo que en 1x estaría a su alcance, en vez de cruzar toda la pantalla ancha. Verás disparos que desaparecen en mitad de la pantalla y no podrás acertar a lo que hay en los márgenes. Sin ella los disparos llegan más lejos: puedes acertar antes a enemigos y objetos, así que lo que sueltan (llaves, bonus) puede caer en otro momento o lugar que en 1x.</string>
   <string id="menu.skin_tiles">Gráficos de los tiles</string>
-  <string id="menu.skin_tiles.hint">Qué tiles se dibujan en los fondos: los del Atari (los del juego) o los de la versión de Amiga, que trae más y distintos (bolas al final de las escaleras, otras decoraciones). Los de Amiga se leen de la imagen de disco de Amiga (data/Amiga/Disk.2). Necesita el movimiento suave.</string>
+  <string id="menu.skin_tiles.hint">Qué tiles se dibujan en los fondos: los del Atari (los del juego) o los de la versión de Amiga, que trae más y distintos (bolas al final de las escaleras, otras decoraciones). Los de Amiga se leen de la imagen de disco de Amiga (originals/Disk.2). Necesita el movimiento suave.</string>
   <string id="val.skin.0">Atari</string>
   <string id="val.skin.1">Amiga</string>
   <string id="menu.skin_map">Mapa de decorado</string>
@@ -413,7 +413,7 @@
   <string id="menu.copy_punishment">Castigo anticopia del disco original</string>
   <string id="menu.copy_punishment.hint">Desactivado (recomendado): el juego se comporta como una copia legal, igual que el disco Atari original, la versión de Amiga con WHDLoad y la de Mega Drive. Activado: se deja activa la protección anticopia del disco original: enemigos voladores más rápidos que se lanzan en picado, guardianes con vida desorbitada, otros cambios en los daños y vidas extra que no suben. Los enemigos y objetos nuevos se ven afectados al instante; el resto, al empezar la siguiente fase.</string>
   <string id="menu.sound_set">Juego de sonido</string>
-  <string id="menu.sound_set.hint">Atari ST: los sonidos de la versión de Atari. Amiga: la música y los efectos de sonido de la versión de Amiga, tomados de tus imágenes de disco de Amiga (data/Amiga/Disk.1) y reproducidos por el motor de sonido original de Amiga y libopenmpt. La música se aplica la próxima vez que empiece la intro.</string>
+  <string id="menu.sound_set.hint">Atari ST: los sonidos de la versión de Atari. Amiga: la música y los efectos de sonido de la versión de Amiga, tomados de tus imágenes de disco de Amiga (originals/Disk.1) y reproducidos por el motor de sonido original de Amiga y libopenmpt. La música se aplica la próxima vez que empiece la intro.</string>
   <string id="val.soundset.0">Atari ST</string>
   <string id="val.soundset.1">Amiga</string>
   <string id="valhint.soundset.0">El sonido original de la versión de Atari ST.</string>
@@ -563,7 +563,7 @@
   <string id="msg.profile_applied">Perfil %s aplicado</string>
   <string id="msg.profile_empty">Escribe primero un nombre</string>
   <string id="menu.dev_mode">Modo desarrollo</string>
-  <string id="menu.dev_mode.hint">Muestra las opciones de desarrollo (pestaña TRUCOS con el nivel inicial y los trucos, selector de mundo, desplazamiento de sombras, precisión de subpíxel, sonido de baja latencia, ajustes finos de audio...) y activa las teclas de desarrollo: F4 (marcar y copiar tiles), F3 y F2 (editor de laterales) y L3 / R3 (grabar y reproducir entradas). Es para probar: déjalo desactivado para jugar.</string>
+  <string id="menu.dev_mode.hint">Muestra las opciones de desarrollo (selector de mundo, desplazamiento de sombras, precisión de subpíxel, sonido de baja latencia, ajustes finos de audio...) y activa las teclas de desarrollo: F4 (marcar y copiar tiles), F3 y F2 (editor de laterales) y L3 / R3 (grabar y reproducir entradas). Es para probar: déjalo desactivado para jugar.</string>
   <string id="sep.dev">DESARROLLO</string>
   <string id="sep.screen">PANTALLA</string>
   <string id="sep.wide">ÁREA AMPLIADA</string>
@@ -611,6 +611,6 @@
   <string id="mark.copied_from">pegada de</string>
   <string id="mark.copy_none">Primero copia una casilla con C</string>
   <string id="tab.cheats">TRUCOS</string>
-  <string id="tab.cheats.hint">TRUCOS (modo desarrollo): nivel inicial, vidas, energía y dinero infinitos. Izquierda / Derecha cambian de pestaña, Abajo entra en ella.</string>
+  <string id="tab.cheats.hint">TRUCOS: nivel inicial, vidas, energía y dinero infinitos. Izquierda / Derecha cambian de pestaña, Abajo entra en ella.</string>
   <string id="sep.states">PARTIDAS GUARDADAS</string>
 </language>

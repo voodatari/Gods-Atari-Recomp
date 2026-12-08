@@ -154,9 +154,9 @@
   <string id="menu.shadow_y">  Shadow: vertical offset</string>
   <string id="menu.shadow_y.hint">Offset in game pixels. Negative: up; positive: down.</string>
   <string id="menu.shadow_alpha">  Shadow: opacity</string>
-  <string id="menu.shadow_alpha.hint">0 is invisible; 1 is solid black.</string>
+  <string id="menu.shadow_alpha.hint">Opacity of the hero and enemy shadows and of the logo and text shadows: 0 is invisible; 1 is solid black. Only shown with one of the two shadows on.</string>
   <string id="menu.text_shadows">Logo and text shadows</string>
-  <string id="menu.text_shadows.hint">Semi-transparent shadow for the GODS logo, the gold texts and the intro story texts, and the score and password texts (16:9 wide area only). Uses the opacity above.</string>
+  <string id="menu.text_shadows.hint">Semi-transparent shadow for the GODS logo, the gold texts and the intro story texts, and the score and password texts (16:9 wide area only). Uses the opacity below.</string>
   <string id="menu.text_shadow_x">  Text: horizontal shadow</string>
   <string id="menu.text_shadow_y">  Text: vertical shadow</string>
   <string id="menu.story_shadow_x">  Story: horizontal shadow</string>
@@ -171,7 +171,7 @@
   <string id="menu.shots_orig">Shots as in the original window</string>
   <string id="menu.shots_orig.hint">With the widened view, the hero's shots vanish where they would in the 1x window (80 px past its edge) and only reach what would be in reach at 1x, instead of crossing the whole wide screen. You will see shots disappear mid-screen and cannot hit things in the margins. Off: shots reach further, so you can hit enemies and objects earlier and what they drop (keys, bonuses) may fall at another time or place than at 1x.</string>
   <string id="menu.skin_tiles">Tile graphics</string>
-  <string id="menu.skin_tiles.hint">Which tiles are drawn in the backgrounds: the Atari ones (the game's) or those of the Amiga version, which has more and different ones (balls at the end of the ladders, other decorations). The Amiga ones are read from the Amiga disk image (data/Amiga/Disk.2). Needs smooth motion.</string>
+  <string id="menu.skin_tiles.hint">Which tiles are drawn in the backgrounds: the Atari ones (the game's) or those of the Amiga version, which has more and different ones (balls at the end of the ladders, other decorations). The Amiga ones are read from the Amiga disk image (originals/Disk.2). Needs smooth motion.</string>
   <string id="val.skin.0">Atari</string>
   <string id="val.skin.1">Amiga</string>
   <string id="menu.skin_map">Decoration map</string>
@@ -413,7 +413,7 @@
   <string id="menu.copy_punishment">Anti-copy punishment of the original disk</string>
   <string id="menu.copy_punishment.hint">Off (recommended): the game behaves like a legal copy, the same as the original Atari disk, the Amiga version under WHDLoad and the Mega Drive version. On: the original disk's anti-copy protection is left active: faster flying enemies that dive at you, world guardians with huge health, other changes to damage, and extra lives that do not count. New enemies and objects are affected at once; the rest from the next stage.</string>
   <string id="menu.sound_set">Sound set</string>
-  <string id="menu.sound_set.hint">Atari ST: the sounds of the Atari version. Amiga: the music and the sound effects of the Amiga version, taken from your Amiga disk images (data/Amiga/Disk.1) and played by the original Amiga sound engine and libopenmpt. The music applies the next time the intro starts.</string>
+  <string id="menu.sound_set.hint">Atari ST: the sounds of the Atari version. Amiga: the music and the sound effects of the Amiga version, taken from your Amiga disk images (originals/Disk.1) and played by the original Amiga sound engine and libopenmpt. The music applies the next time the intro starts.</string>
   <string id="val.soundset.0">Atari ST</string>
   <string id="val.soundset.1">Amiga</string>
   <string id="valhint.soundset.0">The original sound of the Atari ST version.</string>
@@ -563,7 +563,7 @@
   <string id="msg.profile_applied">Profile %s applied</string>
   <string id="msg.profile_empty">Type a name first</string>
   <string id="menu.dev_mode">Development mode</string>
-  <string id="menu.dev_mode.hint">Shows the development options (CHEATS tab with the start level and the cheats, world selector, shadow offsets, sub-pixel precision, low-latency sound, fine audio adjustments...) and enables the development keys: F4 (mark and copy tiles), F3 and F2 (side editor) and L3 / R3 (record and play inputs). Meant for testing: leave it OFF to play.</string>
+  <string id="menu.dev_mode.hint">Shows the development options (world selector, shadow offsets, sub-pixel precision, low-latency sound, fine audio adjustments...) and enables the development keys: F4 (mark and copy tiles), F3 and F2 (side editor) and L3 / R3 (record and play inputs). Meant for testing: leave it OFF to play.</string>
   <string id="sep.dev">DEVELOPMENT</string>
   <string id="sep.screen">SCREEN</string>
   <string id="sep.wide">WIDE VIEW</string>
@@ -611,6 +611,6 @@
   <string id="mark.copied_from">pasted from</string>
   <string id="mark.copy_none">Copy a cell with C first</string>
   <string id="tab.cheats">CHEATS</string>
-  <string id="tab.cheats.hint">CHEATS (development mode): start level, infinite lives, energy and money. Left / Right change tab, Down goes into it.</string>
+  <string id="tab.cheats.hint">CHEATS: start level, infinite lives, energy and money. Left / Right change tab, Down goes into it.</string>
   <string id="sep.states">SAVED GAMES</string>
 </language>
