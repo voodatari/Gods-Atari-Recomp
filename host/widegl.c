@@ -27,6 +27,7 @@
 #include <string.h>
 #include <stdint.h>
 #include "scene.h"
+#include "host.h"
 #include "bgrender.h"
 #include "skin.h"
 #include "video.h"
@@ -167,7 +168,7 @@ static GLuint compile(GLenum type, const char *src)
 {
     GLuint s = p_glCreateShader(type); p_glShaderSource(s, 1, &src, NULL); p_glCompileShader(s);
     GLint ok = 0; p_glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    if (!ok) { char log[1024]; p_glGetShaderInfoLog(s, sizeof log, NULL, log); fprintf(stderr, "widegl: shader: %s\n", log); return 0; }
+    if (!ok) { char log[1024]; p_glGetShaderInfoLog(s, sizeof log, NULL, log); host_log("widegl: shader: %s", log); return 0; }
     return s;
 }
 static GLuint tex_new(int filter)
@@ -185,17 +186,17 @@ int widegl_init(void)
     if (ready >= 0) return ready;
     ready = 0;
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-#define LOAD(n) do { p_##n = (PFN_##n)video_gl_proc(#n); if (!p_##n) return 0; } while (0)
+#define LOAD(n) do { p_##n = (PFN_##n)video_gl_proc(#n); if (!p_##n) { host_log("widegl: missing GL function %s", #n); return 0; } } while (0)
     LOAD(glCreateShader); LOAD(glShaderSource); LOAD(glCompileShader); LOAD(glGetShaderiv); LOAD(glGetShaderInfoLog); LOAD(glCreateProgram); LOAD(glAttachShader); LOAD(glLinkProgram);
     LOAD(glGetProgramiv); LOAD(glGetProgramInfoLog); LOAD(glUseProgram); LOAD(glGetUniformLocation); LOAD(glUniform1i); LOAD(glUniform1f); LOAD(glUniform2f); LOAD(glActiveTexture);
     LOAD(glGenFramebuffers); LOAD(glBindFramebuffer); LOAD(glFramebufferTexture2D); LOAD(glCheckFramebufferStatus); LOAD(glBindVertexArray);
     p_glGenRenderbuffers = (PFN_glGenRenderbuffers)video_gl_proc("glGenRenderbuffers"); p_glBindRenderbuffer = (PFN_glBindRenderbuffer)video_gl_proc("glBindRenderbuffer");          /* opcionales: sin ellas no hay sombra de objeto sobre objeto */
     p_glRenderbufferStorage = (PFN_glRenderbufferStorage)video_gl_proc("glRenderbufferStorage"); p_glFramebufferRenderbuffer = (PFN_glFramebufferRenderbuffer)video_gl_proc("glFramebufferRenderbuffer");
     GLuint v = compile(GL_VERTEX_SHADER, VS), f = compile(GL_FRAGMENT_SHADER, FS);
-    if (!v || !f) return 0;
+    if (!v || !f) { host_log("widegl: not available (shader did not compile): GL %s, %s", (const char *)glGetString(GL_VERSION), (const char *)glGetString(GL_RENDERER)); return 0; }
     prog = p_glCreateProgram(); p_glAttachShader(prog, v); p_glAttachShader(prog, f); p_glLinkProgram(prog);
     GLint ok = 0; p_glGetProgramiv(prog, GL_LINK_STATUS, &ok);
-    if (!ok) { char log[1024]; p_glGetProgramInfoLog(prog, sizeof log, NULL, log); fprintf(stderr, "widegl: enlace: %s\n", log); return 0; }
+    if (!ok) { char log[1024]; p_glGetProgramInfoLog(prog, sizeof log, NULL, log); host_log("widegl: link: %s", log); return 0; }
     u_view = (GLuint)p_glGetUniformLocation(prog, "uView"); u_tex = (GLuint)p_glGetUniformLocation(prog, "uTex"); u_pal = (GLuint)p_glGetUniformLocation(prog, "uPal");
     u_mode = (GLuint)p_glGetUniformLocation(prog, "uMode"); u_const = (GLuint)p_glGetUniformLocation(prog, "uConst"); u_s = (GLuint)p_glGetUniformLocation(prog, "uS"); u_vh = (GLuint)p_glGetUniformLocation(prog, "uVH"); u_l191 = (GLuint)p_glGetUniformLocation(prog, "uL191"); u_sha = (GLuint)p_glGetUniformLocation(prog, "uShA"); u_off = (GLuint)p_glGetUniformLocation(prog, "uOff");
     tex_tiles = tex_new(GL_NEAREST); glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 32, 16 * 256, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
@@ -211,6 +212,7 @@ int widegl_init(void)
         if (lk) { prog_avg = pa; ua_view = (GLuint)p_glGetUniformLocation(pa, "uView"); ua_src = (GLuint)p_glGetUniformLocation(pa, "uSrc"); ua_s = (GLuint)p_glGetUniformLocation(pa, "uS"); ua_am = (GLuint)p_glGetUniformLocation(pa, "uAM"); p_glGenFramebuffers(1, &fbo_avg); } } }
     { GLint mt = 0; glGetIntegerv(GL_MAX_TEXTURE_SIZE, &mt); max_tex = mt > 0 ? mt : 2048; }
     ready = 1;
+    host_log_file("widegl: ready (GL %s, %s, %s; max texture %d; stencil renderbuffer functions %s)", (const char *)glGetString(GL_VERSION), (const char *)glGetString(GL_VENDOR), (const char *)glGetString(GL_RENDERER), max_tex, p_glRenderbufferStorage ? "yes" : "no");
     return 1;
 }
 
@@ -230,7 +232,7 @@ static void fbo_size(int w, int h)
         fbo_stencil = p_glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
         if (!fbo_stencil) p_glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, 0);
     }
-    if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) fprintf(stderr, "widegl: framebuffer incompleto (%dx%d)\n", w, h);
+    if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) host_log("widegl: framebuffer incomplete (%dx%d)", w, h);
     fbo_w = w; fbo_h = h;
 }
 
@@ -307,7 +309,7 @@ static unsigned finish(int W, int H, int S, int *outw, int *outh)
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
         p_glBindFramebuffer(GL_FRAMEBUFFER, fbo_avg);
         p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, avg_tex, 0);
-        if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { fprintf(stderr, "widegl: framebuffer de 1x incompleto (%dx%d)\n", w, h); p_glBindFramebuffer(GL_FRAMEBUFFER, 0); return fbo_tex; }
+        if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { host_log("widegl: 1x framebuffer incomplete (%dx%d)", w, h); p_glBindFramebuffer(GL_FRAMEBUFFER, 0); return fbo_tex; }
         avg_w = w; avg_h = h;
     }
     p_glBindFramebuffer(GL_FRAMEBUFFER, fbo_avg);
