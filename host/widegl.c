@@ -150,7 +150,7 @@ static const char *FSA =
 extern int host_att_dy, host_wide_mode;                                                       /* camara original - camara actual (hostfns.c) */
 static GLuint prog, u_view, u_tex, u_pal, u_mode, u_const, u_s, u_vh, u_off, u_l191, u_sha;
 /* Sombras en tiempo real (opcion): silueta negra de los sprites con shadow, desplazada, sobre el fondo y debajo de los sprites */
-int widegl_shadow_on = 1, widegl_shadow_x = 4, widegl_shadow_y = 4; float widegl_shadow_alpha = 0.6f;
+int widegl_shadow_on = 1, widegl_shadow_x = 4, widegl_shadow_y = 4; float widegl_shadow_alpha = 0.7f;
 /* Sombras de logotipo y textos (opcion aparte, misma opacidad): pantallas fijas en gods_host.c (sd_compose) y la capa de texto del nivel aqui */
 int widegl_tsha_on = 1, widegl_tsha_x = 2, widegl_tsha_y = 2;
 int widegl_hsha_x = 1, widegl_hsha_y = 1;          /* la historia de la intro (letra pequena) tiene su posicion */
