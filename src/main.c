@@ -201,7 +201,7 @@ void audio_frame_ex(double gain, int mute)
         if (l > 32767) l = 32767; if (l < -32768) l = -32768; if (r > 32767) r = 32767; if (r < -32768) r = -32768;
         st[2 * i] = (int16_t)l; st[2 * i + 1] = (int16_t)r;
     }
-    { static int al = -1; if (al < 0) al = getenv("GODS_AUDLOG") != NULL; if (al) { float pm = 0, pa = 0; for (int i = 0; i < n; i++) { if (fabsf(mono[i]) > pm) pm = fabsf(mono[i]); if (am && fabsf(amus[2 * i]) > pa) pa = fabsf(amus[2 * i]); } fprintf(stderr, "[f%llu] audio t %ld n %d am %d ym %.3f amiga %.3f%c", (unsigned long long)frame_count, (long)clock(), n, am, pm, pa, 10); } }          /* prueba: que suena en cada fotograma */
+    { static int al = -1; if (al < 0) al = getenv("GODS_AUDLOG") != NULL; if (al) { float pm = 0, pa = 0; for (int i = 0; i < n; i++) { if (fabsf(mono[i]) > pm) pm = fabsf(mono[i]); if (am && fabsf(amus[2 * i]) > pa) pa = fabsf(amus[2 * i]); } fprintf(stderr, "[f%llu] audio t %ld n %d am %d ym %.3f amiga %.3f gain %.2f mute %d%c", (unsigned long long)frame_count, (long)clock(), n, am, pm, pa, gain, mute, 10); } }          /* prueba: que suena en cada fotograma */
     if (audio_out) audio_push(audio_out, st, n);
     if (g_wav) { fwrite(st, 4, n, g_wav); g_wav_bytes += (uint32_t)n * 4; }
 }

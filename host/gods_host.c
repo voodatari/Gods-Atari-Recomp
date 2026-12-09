@@ -2531,7 +2531,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
             int Sx = render_S; { int mt = widegl_max_tex(); if (mt > 4096) mt = 4096; while (Sx > 1 && host_vw * Sx > mt - 64) Sx--; }                        /* la textura de la GPU no pasa de ~2700 px de ancho: al alejar se baja la escala */
             static int nzero; double tpw = now_s(); int wr = scene_present_wide(vtime + acc - scene_present_delay(1.0 / rate), Sx, &wplan); if (wr) nzero = 0; if (perf_on) { double t = now_s(); pf_sub[0] = t - tpw; pf_sub[1] = 0; }
             { static int pl_ = -1; if (pl_ < 0) pl_ = getenv("GODS_PRESWR") != NULL; if (pl_) fprintf(stderr, "[f%ld] presentador: wr=%d modo=%d lgc=%d vw=%d%c", game_frames, wr, host_wide_mode, host_wide, host_vw, 10); }
-            wplan.ovpx = NULL; wplan.hudpx = NULL;
+            wplan.ovpx = NULL; wplan.hudpx = NULL; wplan.ov1x = 0;
             if (wr > 0 && wplan.ov) {                                             /* capa de texto (puntuacion, codigo de nivel): indices a 1x con transparencia -> ARGB con la paleta de la imagen, a escala Sx */
                 static uint8_t ix[320 * 192], oix[SCR_W * SCR_H * MAXS * MAXS]; static uint32_t ovb[SCR_W * SCR_H * MAXS * MAXS];
                 if (scene_text_overlay(ix)) {
@@ -2544,6 +2544,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
                     const uint32_t *rp = machine_rgb_plane; machine_rgb_plane = NULL; machine_resolve_indexed(oix, Sx, ovb); machine_rgb_plane = rp;
                     for (int y = 0; y < 192 * Sx; y++) { uint32_t *o = &ovb[(size_t)y * SCR_W * Sx]; int sy = y / Sx; for (int x = 0; x < SCR_W * Sx; x++) o[x] = ix[sy * 320 + x / Sx] == 0xFF ? 0u : (o[x] | 0xFF000000u); }
                     wplan.ovpx = ovb;
+                    { extern int scene_gameover_text; wplan.ov1x = scene_gameover_text && !host_score_screen && !host_pass_screen; }          /* GAME OVER: centrado, al tamano de los sprites del nivel (como lo dibujaba el juego), no al de la pantalla de 4:3 */
                 }
             }
             if (wr < 0) {                                                         /* aun no hay escenas con el tamano ampliado actual (recien activada la opcion o cambiado el zoom): se mantiene la imagen que habia */

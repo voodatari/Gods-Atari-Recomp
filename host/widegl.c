@@ -468,7 +468,8 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
         tbind(0, tex_raw); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 320 * S, 192 * S, 0, GL_BGRA, GL_UNSIGNED_BYTE, pl->ovpx);
         p_glUniform1i((GLint)u_mode, 4);
         float z = (float)(vh + 8) / 200.0f, x0 = ((float)vw - 320.0f * z) * 0.5f * S, y0 = ((float)vh - 192.0f * z) * 0.5f * S;          /* zoom de verdad (alto + rotulo = 200 * zoom): a zoom 3, texto a 3x */
-        { extern int widegl_ovl_int; if (widegl_ovl_int) { z = floorf(z + 1e-4f); if (z < 1) z = 1; x0 = floorf(((float)vw - 320.0f * z) * 0.5f) * S; y0 = floorf(((float)vh - 192.0f * z) * 0.5f) * S; } }          /* opcion: factor entero (el siguiente por debajo si el zoom no lo es) y en la rejilla de los pixeles del juego: todos sus pixeles del mismo tamano y alineados con los del nivel */
+        if (pl->ov1x) { z = 1.0f; x0 = floorf(((float)vw - 320.0f) * 0.5f) * S; y0 = floorf(((float)vh - 192.0f) * 0.5f) * S; }          /* GAME OVER (scene.c): a escala del nivel */
+        else { extern int widegl_ovl_int; if (widegl_ovl_int) { z = floorf(z + 1e-4f); if (z < 1) z = 1; x0 = floorf(((float)vw - 320.0f * z) * 0.5f) * S; y0 = floorf(((float)vh - 192.0f * z) * 0.5f) * S; } }          /* opcion: factor entero (el siguiente por debajo si el zoom no lo es) y en la rejilla de los pixeles del juego: todos sus pixeles del mismo tamano y alineados con los del nivel */
         if (widegl_tsha_on && widegl_shadow_alpha > 0.0f) {          /* sombra de las letras: la misma capa en negro semitransparente, desplazada (en pixeles del juego a la escala del texto) */
             float dx = (float)widegl_tsha_x * z * S, dy = (float)widegl_tsha_y * z * S;
             p_glUniform1i((GLint)u_mode, 8); p_glUniform1f((GLint)u_sha, widegl_shadow_alpha > 1.0f ? 1.0f : widegl_shadow_alpha);

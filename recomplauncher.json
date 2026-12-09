@@ -6,7 +6,7 @@
   "inputs": [
     {
       "id": "disc1",
-      "label": "Disc 1",
+      "label": "Your Atari ST disk 1: the TOSEC \"Gods (1991)(Renegade)(Disk 1 of 2)\" .zip or .stx, a .st image, or GO1 from Pera Putnik's hard-disk version.",
       "help": "Your Atari ST disk 1: the TOSEC \"Gods (1991)(Renegade)(Disk 1 of 2)\" .zip or .stx, a .st image, or GO1 from Pera Putnik's hard-disk version.",
       "role": "disc",
       "formats": [{ "type": "file" }],

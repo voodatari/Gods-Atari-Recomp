@@ -136,7 +136,8 @@ void scene_score_begin(void)                                                    
 }
 /* Capa de texto: las primitivas de dibujo de la pantalla de puntuacion y de la del codigo de nivel se pintan TAMBIEN aqui, a 1x y con fondo transparente (0xFF), ademas de en la pagina del juego.
  * El presentador ampliado la escala y la pega encima del mapa (scene_text_overlay); no se recorta nada de la imagen del juego. Se vacia con el primer dibujo tras un paso del bucle de nivel. */
-static int sc_lay_score, sc_prev_score, sc_loops_since;          /* la capa (o la anterior) es la de la puntuacion (lleva los cuadros de los iconos y el marcador) */
+static int sc_lay_score, sc_prev_score, sc_loops_since;
+int scene_gameover_text;          /* "GAME OVER" (ver scene_sprite_hook): va a la capa de texto, centrada en la vista ampliada */          /* la capa (o la anterior) es la de la puntuacion (lleva los cuadros de los iconos y el marcador) */
 static uint8_t sc_lay[320 * 192], sc_prev[320 * 192]; static int sc_ov_clear = 1, sc_prev_on; static uint32_t sc_lay_pg;          /* sc_prev: la capa anterior, que se sigue ensenando mientras se vea la pagina de antes (el juego ya dibuja la pantalla siguiente en la oculta: p. ej. el codigo de nivel durante el fundido de salida de la puntuacion) */
 uint64_t scene_pass_frame;          /* fotograma en que empezo la pantalla del codigo de nivel (hostfns.c) */
 /* Retraso con que se presenta la imagen respecto al reloj de emulacion. Interpolar entre dos pasos del juego exige tener ya el SIGUIENTE: si un paso dura mas que el retraso (o igual: con
@@ -156,7 +157,8 @@ double scene_present_delay(double fd)
 }
 void scene_loop_tick(void)
 {
-    loop_active = 1; sc_n = 0; sc_ov_clear = 1; if (sc_loops_since < 1000000) sc_loops_since++;
+    if (scene_gameover_text && getenv("GODS_SCLOG")) fprintf(stderr, "SC f%llu paso del bucle con GAME OVER%c", (unsigned long long)frame_count, 10);
+    loop_active = 1; sc_n = 0; sc_ov_clear = 1; scene_gameover_text = 0; if (sc_loops_since < 1000000) sc_loops_since++;
     scene_active = scene_enabled;
 }
 
@@ -315,10 +317,17 @@ int scene_sprite_hook(int kind)
     { static int pl = -1; if (pl < 0) pl = getenv("GODS_PASSLOG") != NULL; if (pl && host_pass_screen) fprintf(stderr, "PASS f%llu kind=%d nivel=%d x=%d y=%d ret=%06X%c", (unsigned long long)frame_count, kind, in_level(), (int16_t)d0, (int16_t)d1, rd32(a7) & 0xFFFFFF, 10); }
     /* area ampliada: el bucle de particulas ($C9A2) descarta las que se salen de la ventana ampliada, y las que quedan fuera de 320 x 192 no pueden pintarse en la pagina del juego (escribirian despues de su fin, sobre las tablas del juego) */
     int safe = kind == 3 && host_wide && ((int16_t)d0 < 0 || (int16_t)d0 >= 320 || (int16_t)d1 < 0 || (int16_t)d1 >= 192);
-    int pass_text = host_pass_screen && (rd32(a7) & 0xFFFFFF) == 0x413Au;          /* pantalla del codigo de nivel: su texto ($4120) se dibuja dentro del redibujado del nivel ($1043A pasa por el gancho del bucle, $1045E): va a la capa de texto como el de la puntuacion, no a la escena */
+    int pass_text = host_pass_screen && (rd32(a7) & 0xFFFFFF) == 0x413Au;
+    /* "GAME OVER" ($134CC -> $134AE -> $4120): el juego lo centra en su ventana de 320 px, que en la vista ampliada no esta en el centro si la camara esta pegada al borde del mapa (salia a la
+     * izquierda). Con el area ampliada va a la capa de texto (centrada, como la de la puntuacion) y no se pinta en la pagina. GODS_GAMEOVEROLD=1: como antes */
+    int go_text = 0;
+    { static int go_old = -1; if (go_old < 0) go_old = getenv("GODS_GAMEOVEROLD") != NULL;
+      if (!go_old && host_wide && kind == 2 && (rd32(a7) & 0xFFFFFF) == 0x413Au) for (uint32_t k = 4; k <= 64; k += 2) if ((rd32(a7 + k) & 0xFFFFFF) == 0x134D2u) { go_text = 1; break; } }
+    if (go_text && getenv("GODS_SCLOG")) fprintf(stderr, "SC f%llu GAME OVER kind=%d x=%d y=%d nivel=%d%c", (unsigned long long)frame_count, kind, (int16_t)d0, (int16_t)d1, in_level(), 10);
+    if (go_text) { if (!scene_gameover_text) sc_ov_clear = 1; scene_gameover_text = 1; pass_text = 1; }          /* pantalla del codigo de nivel: su texto ($4120) se dibuja dentro del redibujado del nivel ($1043A pasa por el gancho del bucle, $1045E): va a la capa de texto como el de la puntuacion, no a la escena */
     if (!in_level() || pass_text) {                                     /* fuera del bucle de nivel: si $3AE != 0 es la pantalla de puntuacion: se anota el rectangulo de lo que dibuja (texto de 16 px, iconos de 32 px) para que la mascara del texto sea solo eso */
         { static int sl = -1; if (sl < 0) sl = getenv("GODS_SCLOG") != NULL; if (sl && (rd16(0x3AE) || host_pass_screen)) fprintf(stderr, "SC f%llu kind=%d x=%d y=%d idx=%d rows=%d dest=%06X ret=%06X%c", (unsigned long long)frame_count, kind, (int16_t)d0, (int16_t)d1, (int)(d2 & 0xFFFF), (int)rd16(rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)((d2 & 0xFFFF) << 3) + 2) + 1, rd32(0x110A), rd32(a7) & 0xFFFFFF, 10); }
-        if ((rd16(0x3AE) || host_pass_screen) && kind != 3 && sc_n < SC_RECTS) {                /* (se vacian al volver el bucle de nivel: los iconos se dibujan una sola vez) */
+        if ((rd16(0x3AE) || host_pass_screen || go_text) && kind != 3 && sc_n < SC_RECTS) {                /* (se vacian al volver el bucle de nivel: los iconos se dibujan una sola vez) */
             uint32_t entry = rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)((d2 & 0xFFFF) << 3);
             uint32_t rows = rd16(entry + 2) + 1; if (rows > 256) rows = 256;
             sc_r[sc_n].x = (int16_t)d0; sc_r[sc_n].y = (int16_t)d1; sc_r[sc_n].w = kind == 2 ? 16 : 32; sc_r[sc_n].h = (uint16_t)rows; sc_n++;
@@ -347,6 +356,7 @@ int scene_sprite_hook(int kind)
                 (void)i0; (void)i1;          /* solo los pixeles que pinta la letra: sus huecos quedan transparentes (antes se rellenaban con el fondo de la pagina a 1x y salian restos de fondo, p. ej. dentro de los signos x) */
             }
         }
+        if (go_text) return 1;          /* lo pinta la capa de texto */
         if (!pass_text) scene_active = 0;
         else if (!pass_full_ok && have_pre) { decode_page(hud_page, pass_full); pass_full_ok = 1; hud_untrack(); }          /* el texto del codigo de nivel no es del marcador: el marcador de la escena sale de la pagina de antes del texto (si no, el texto salia otra vez, pequeno, en las zonas del marcador) */
         return safe;
@@ -1262,6 +1272,8 @@ void scene_ticker_push(double t)
     if (host_wide_req && host_vw > 320 && host_vw <= TKW) {                 /* el texto entra por el borde derecho de la ventana y sale por el izquierdo: la tira ancha se desplaza como el rotulo y a la derecha se escribe lo que pinta el juego */
         int vw = host_vw, ex = (vw - 320) / 2; n.wvw = vw;          /* el rotulo del juego en el centro (ex a cada lado): a la izquierda lo que ya salio de el, a la derecha la barra vacia */
         const TickRow *p = tk_n && tk[tk_n - 1].wvw == vw ? &tk[tk_n - 1] : NULL;
+        if (p && !getenv("GODS_TICKKEEPOLD")) for (int y = 0; y < 8; y++) if (tick_bg(n.px + y * SC_W) != tick_bg(p->px + y * SC_W)) { p = NULL; break; }          /* cambio de pantalla (la barra tiene otro fondo, p. ej. al volver de la tienda): lo de antes no sigue a la izquierda. Si no, las lineas 192-199 de la tienda se quedaban
+                                                                                                                                                                                   para siempre en el primer cuarto del rotulo (sin texto que se desplace no se borran). GODS_TICKKEEPOLD=1: como antes */
         static int drain, last_shift;
         if (n.shift) { last_shift = n.shift; drain = ex / abs(n.shift) + 180; }                 /* con solo la linea lisa a la vista el desplazamiento no se puede medir (todos empatan): se sigue con el ultimo durante 3 s */
         int hs = n.shift ? n.shift : (drain > 0 ? last_shift : 0);                 /* el texto que ya salio de los 320 px sigue su camino hasta el borde izquierdo aunque el juego haya dejado de moverlo */
@@ -1494,7 +1506,7 @@ static const Scene *ov_scene;
 int scene_overlay_score;          /* la ultima capa devuelta es la de la puntuacion (1) o la del codigo de nivel (0) */
 int scene_text_overlay(uint8_t *ix)
 {
-    if (!(host_score_screen || host_pass_screen)) return 0;
+    if (!(host_score_screen || host_pass_screen || scene_gameover_text)) return 0;
     int prev = sc_prev_on && machine_display_base() != sc_lay_pg;          /* se sigue viendo la pagina de antes (la puntuacion fundiendose mientras el juego escribe el codigo de nivel en la otra) */
     if (prev) { memcpy(ix, sc_prev, sizeof sc_prev); if (getenv("GODS_SCLOG")) fprintf(stderr, "SC f%llu se ensena la capa anterior%c", (unsigned long long)frame_count, 10); }
     else { sc_prev_on = 0; if (sc_ov_clear) return 0; memcpy(ix, sc_lay, sizeof sc_lay); }
@@ -1525,7 +1537,7 @@ static int wide_raw_level(double td, int Sc, WidePlan *pl, const Scene *a)
     snap.nspr = 0; snap.hudn = 0;
     const Scene *m = &snap;
     if (a && td - a->t < 6.0 && !host_score_screen) m = a;                      /* el marcador de la ultima escena (si es reciente) va a sus zonas y se tapa en la imagen del juego (en la pantalla de puntuacion el marcador va dentro de la imagen del juego) */
-    pl->fg = NULL; ov_scene = a; pl->ov = host_score_screen;          /* puntuacion: solo el mapa y, encima, la capa de texto (el anfitrion la pide con scene_text_overlay) */
+    pl->fg = NULL; ov_scene = a; pl->ov = host_score_screen || scene_gameover_text;          /* puntuacion: solo el mapa y, encima, la capa de texto (el anfitrion la pide con scene_text_overlay) */
     pl->S = Sc; pl->bg = &snap; pl->bgx = (snap.ids_c0 * 32 - snap.cx) * Sc; pl->bgy = (snap.ids_r0 * 16 - snap.cy) * Sc;
     pl->rox = cx - vcx; pl->roy = cy - vcy;
     pl->main = m; pl->items.n = 0; pl->raw = 1; pl->rawpx = NULL; pl->score = host_score_screen; pl->nohud = 0;
@@ -1586,7 +1598,7 @@ static const Scene *last_live(int k)
 static int present_frozen(const Scene *a, double td, int Sc, WidePlan *pl, int plog)
 {
     if (plog) fprintf(stderr, "W td=%.3f fin de la parte: escena quieta t=%.3f cam=%d%c", td, a->t, a->cx, 10);
-    pl->raw = 0; pl->rawpx = NULL; pl->fg = NULL; pl->score = 0; pl->ov = host_score_screen; pl->nohud = host_score_screen && (!a->hudn || getenv("GODS_HUDOLD")); ov_scene = a;          /* en la puntuacion el marcador sigue donde estaba jugando y a su tamano (gods_host.c lo saca de la capa de texto) */
+    pl->raw = 0; pl->rawpx = NULL; pl->fg = NULL; pl->score = 0; pl->ov = host_score_screen || scene_gameover_text; pl->nohud = host_score_screen && (!a->hudn || getenv("GODS_HUDOLD")); ov_scene = a;          /* en la puntuacion el marcador sigue donde estaba jugando y a su tamano (gods_host.c lo saca de la capa de texto) */
     pl->S = Sc; pl->bg = a; pl->bgx = (a->ids_c0 * 32 - a->cx) * Sc; pl->bgy = (a->ids_r0 * 16 - a->cy) * Sc; pl->main = a;
     pl->items.n = 0; sprite_pass(a, a, 0, NULL, 0, Sc, NULL, &pl->items);
     if (!a->arrived) { int n = 0; for (int q = 0; q < pl->items.n; q++) if (pl->items.it[q].spr->ret != 0x01303E) pl->items.it[n++] = pl->items.it[q]; pl->items.n = n; }          /* recien llegado por una puerta: el heroe se ve */
@@ -1650,7 +1662,7 @@ static int scene_present_wide_in(double td, int Sc, WidePlan *pl)
     if (jump) { const Scene *m = f < 0.5 ? a : b; a = b = m; f = 0; pa = NULL; dx = dy = 0; camoff = 0; }
     int sx = rnd(f * dx * Sc), sy = rnd((f * dy + camoff) * Sc);
     if (plog) fprintf(stderr, "W td=%.3f escena a=%.3f cam=%d f=%.2f%c", td, a->t, a->cx, f, 10);
-    pl->raw = 0; pl->rawpx = NULL; pl->fg = NULL; pl->score = 0; pl->ov = pass; pl->nohud = 0; ov_scene = NULL;
+    pl->raw = 0; pl->rawpx = NULL; pl->fg = NULL; pl->score = 0; pl->ov = pass || scene_gameover_text; pl->nohud = 0; ov_scene = NULL;
     pl->S = Sc; pl->bg = a; pl->bgx = (a->ids_c0 * 32 - a->cx) * Sc - sx; pl->bgy = (a->ids_r0 * 16 - a->cy) * Sc - sy;
     pl->main = f < 0.5 ? a : b;
     pl->items.n = 0; if (!pl->main->nospr) sprite_pass(a, b, f, pa, camoff, Sc, NULL, &pl->items);
