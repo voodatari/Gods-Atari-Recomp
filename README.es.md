@@ -10,10 +10,6 @@ partidas guardadas en cualquier momento, mando y mucho más. Cada añadido se pu
 
 *English version: [README.md](README.md).*
 
-> [!WARNING]
-> **Esta es la primera versión de prueba y puede tener errores**, sobre todo en la vista ampliada 16:9 y con zoom. Se ha probado
-> de manera muy pormenorizada, pero si encuentras algún problema, por favor [avísalo](../../issues).
-
 **No incluye ficheros del juego.** Hacen falta tus propios discos de Atari ST (y los de Amiga: opcionales, pero **muy recomendables**).
 
 ## Cómo jugar
@@ -92,11 +88,11 @@ La lógica del juego es el código 68000 original, recompilado. Estos son los ca
 - **Sonido de Atari ST** (chip YM2149 emulado, con filtro suave opcional) o **de Amiga** (el propio motor de sonido de la versión de Amiga, con su filtro y 16 canales para efectos).
 - **Sonido posicional** y **reverberación**, ajustables.
 - **Música de fondo opcional** en la partida: una pista por mundo y por guardián (pistas de Pixabay con su licencia, y la del mundo 3 hecha con Suno; ver `data/music/credits.txt`). Puedes poner tus propias pistas en MP3, OGG o WAV: van en una carpeta `music` junto a tu `options.json` (ver [Dónde se guardan los ficheros](#dónde-se-guardan-los-ficheros)) con los nombres `world1`–`world4` y `boss1`–`boss4`. El volumen de cada pista se ajusta en `music/volumes.txt` (en dB), y el juego recoge los cambios mientras juegas.
-- La **música de la intro de Amiga** con fundidos limpios, y esa misma música en el **cuadro final** tras el último jefe (con los discos de Amiga).
+- La **música de la intro de Amiga** (con los discos de Amiga) con fundidos limpios, también en el **cuadro final** tras el último jefe.
 - **Audio de baja latencia** (WASAPI en Windows).
 
 ### Control y latencia
-- Teclado y **mando** (XInput), con todas las teclas y botones redefinibles.
+- Teclado y **mando** (XInput).
 - **Poco retraso de entrada**: lectura rápida de los controles en su propio hilo, **retraso de fotograma** (como el de RetroArch) y un retraso fijo de presentación opcional.
 - Las letras de los códigos de nivel y de los nombres se escriben a la velocidad original, una letra por pulsación.
 

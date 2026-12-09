@@ -10,10 +10,6 @@ save states, gamepad support and much more. Every addition can be turned off to 
 
 *Versión en español: [README.es.md](README.es.md).*
 
-> [!WARNING]
-> **This is the first test release and it may have bugs**, especially in the 16:9 widened view and with zoom. It has been tested
-> very thoroughly, but please [report any problem](../../issues) you find.
-
 **No game files are included.** You need your own copy of the Atari ST disks (and the Amiga disks: optional, but **strongly recommended**).
 
 ## How to play
@@ -92,11 +88,11 @@ The game logic is the original 68000 code, recompiled. These are the changes aro
 - **Atari ST sound** (emulated YM2149 chip, with an optional soft filter) or **Amiga sound** (the Amiga version's own sound engine, with the Amiga filter and 16 channels for effects).
 - **Positional sound** and **reverb**, both adjustable.
 - **Optional background music** in-game: one track per world and per guardian (tracks from Pixabay under its licence, and the world 3 one made with Suno; see `data/music/credits.txt`). You can use your own MP3, OGG or WAV tracks: put them in a `music` folder next to your `options.json` (see [Where files are kept](#where-files-are-kept)) as `world1`–`world4` and `boss1`–`boss4`. The volume of each track is set in `music/volumes.txt` (in dB), and the game picks up changes to it while you play.
-- The **Amiga intro music** with clean fade-ins and fade-outs, and the Amiga intro music on the **final picture** after the last boss (with the Amiga disks).
+- The **Amiga intro music** (with the Amiga disks) with clean fade-ins and fade-outs, also on the **final picture** after the last boss.
 - **Low-latency audio** (WASAPI on Windows).
 
 ### Controls and latency
-- Keyboard and **gamepad** (XInput), with every key and button remappable.
+- Keyboard and **gamepad** (XInput) support.
 - **Low input lag**: fast input polling on its own thread, **frame delay** (like RetroArch's), and an optional fixed presentation delay.
 - Letters for level codes and names are typed at the original speed, one letter per press.
 
