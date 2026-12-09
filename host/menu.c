@@ -338,6 +338,21 @@ void menu_last_enabled(Menu *m, int (*e)(void)) {
     if (m->n > 0)
         m->it[m->n - 1].enabled = e;
 }
+/* The last item added is drawn in green while a() returns 1 (the active profile of a list). */
+void menu_last_active(Menu *m, int (*a)(void)) {
+    if (m->n > 0)
+        m->it[m->n - 1].active = a;
+}
+/* The name of the last item added is centered. */
+void menu_last_center(Menu *m) {
+    if (m->n > 0)
+        m->it[m->n - 1].center = 1;
+}
+/* The last item added is pinned at the bottom of its tab: it does not scroll and is set apart. */
+void menu_last_pinned(Menu *m) {
+    if (m->n > 0)
+        m->it[m->n - 1].pinned = 1;
+}
 /* The last item added shows an extra explanation for the value chosen (returned by v). */
 void menu_last_valhint(Menu *m, const char *(*v)(int i)) {
     if (m->n > 0)
@@ -554,9 +569,18 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
         rows = 5;
     int lo, n;
     tab_range(m, &lo, &n);
-    if (m->top < lo || m->top >= n)
+    /* pinned rows (the last of the tab) stay at the bottom, outside the scrolling, with a line above them */
+    int npin = 0, rows_all = rows;
+    while (npin < n - lo && m->it[n - 1 - npin].pinned)
+        npin++;
+    int ns = n - npin;
+    if (npin && rows > npin + 2)
+        rows -= npin + 1;
+    else
+        npin = 0, ns = n;
+    if (m->top < lo || m->top >= ns)
         m->top = lo;
-    if (!m->tabfocus) {
+    if (!m->tabfocus && m->cur < ns) {
         if (m->cur < m->top)
             m->top = m->cur;
         if (m->cur >= m->top + rows)
@@ -566,7 +590,7 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
         m->top--;
     /* with tabs the panel always has the same (maximum) height, so it does not change size from tab to tab; a picture
      * takes the extra */
-    int ph_nat = hb + 18 + tabh + rows * lh + hint_h + foot_h + 14,
+    int ph_nat = hb + 18 + tabh + rows_all * lh + hint_h + foot_h + 14,
         ph = ((m->ntabs || has_img) && ph_nat < ph_max) ? ph_max : ph_nat, px = (W - pw) / 2, py = (H - ph) / 2;
     /* top of the explanation box (its separator line is 4 pixels above) */
     int by0 = py + ph - hint_h - foot_h - 6;
@@ -638,7 +662,15 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
         hline(u, px + 16, px + pw - 16, ty + lh + 6, 1);
     }
     int y = py + 14 + hb + tabh;
-    for (int i = m->top; i < n && i < m->top + rows; i++) {
+    for (int i = m->top; i < n; i++) {
+        if (i < ns && i >= m->top + rows) { /* no more room: on to the pinned rows */
+            i = ns - 1;
+            continue;
+        }
+        if (i == ns && npin) { /* the pinned rows: at the bottom of the list, set apart by a line */
+            y = py + 14 + hb + tabh + (rows_all - npin) * lh;
+            hline(u, px + 16, px + pw - 16, y - lh / 2, 1);
+        }
         MItem *it = &m->it[i];
         int sel = i == m->cur && !m->tabfocus;
         char label[128];
@@ -663,7 +695,9 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
             y += lh;
             continue;
         }
-        if (sel)
+        if (it->pinned)
+            ui2d_rrect(u, px + 10, y - 2, pw - 20, lh, 6, sel ? 0x3c4682 : 0x141a38, 0xe6be46, 1);
+        else if (sel)
             ui2d_rrect(u, px + 10, y - 2, pw - 20, lh, 6, 0x3c4682, UI2D_NONE, 0);
         int off = it->enabled && !it->enabled();
         char vt[200];
@@ -681,7 +715,9 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
             }
         }
         int yr = y + (ui2d_font_height(f) - ui2d_font_height(fr)) / 2;
-        text_at(u, fr, px + 30, yr, label, off ? 0x696c7d : sel ? 0xffffff : 0xcdcdd7);
+        int act = it->active && it->active();
+        text_at(u, fr, it->center ? px + (pw - text_w(fr, label)) / 2 : px + 30, yr, label,
+                off ? 0x696c7d : act ? (sel ? 0xbcffbc : 0x78dc78) : it->pinned ? (sel ? 0xfff0a0 : 0xffd75a) : sel ? 0xffffff : 0xcdcdd7);
         if (vt[0]) {
             char t[240];
             if (sel && it->kind != MK_ACTION)
@@ -702,7 +738,7 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
             double c = y0 + lh * 0.5, t[6] = {ax - s, c + s * 0.6, ax + s, c + s * 0.6, ax, c - s * 0.6};
             ui2d_polygon(u, t, 3, 0xa0a0b4, UI2D_NONE, 0);
         }
-        if (m->top + rows < n) {
+        if (m->top + rows < ns) {
             double c = y0 + (rows - 1) * lh + lh * 0.5, t[6] = {ax - s, c - s * 0.6, ax + s, c - s * 0.6, ax, c + s * 0.6};
             ui2d_polygon(u, t, 3, 0xa0a0b4, UI2D_NONE, 0);
         }

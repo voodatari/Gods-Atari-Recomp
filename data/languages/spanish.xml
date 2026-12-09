@@ -25,6 +25,8 @@
   <string id="sep.credits">CRÉDITOS</string>
 
   <!-- Menu items and their explanations -->
+  <string id="menu.pad_dpad_jump">Saltar con la cruceta</string>
+  <string id="menu.pad_dpad_jump.hint">Activado: arriba + izquierda / derecha en la cruceta (o el stick) hace saltar al héroe, como con el joystick original. Desactivado: solo salta el botón de salto; arriba solo sigue subiendo escaleras y activando palancas.</string>
   <string id="menu.restore_default_controls">Restaurar controles por defecto</string>
   <string id="menu.restore_default_controls.hint">Devuelve cada tecla y botón a su valor original (los sticks y la cruceta siempre mueven al héroe).</string>
   <string id="title.controls">GODS  -  CONTROLES</string>
@@ -553,10 +555,12 @@
   <string id="tab.image">IMAGEN</string>
   <string id="tab.image.hint">IMAGEN: pantalla, área ampliada, suavizado, color, gráficos, sombras, filtro de escalado y efecto CRT. Izquierda / Derecha cambian de pestaña, Abajo entra en ella.</string>
   <string id="menu.profile">Perfil</string>
-  <string id="menu.profile.hint">Aplica un perfil guardado: todas sus opciones a la vez. "Personalizado" significa que las opciones actuales no coinciden con ningún perfil guardado. Un perfil no incluye el idioma, la pantalla completa, la resolución, los controles (teclado y mando), los trucos, el nivel de comienzo, WORLD X ni el modo desarrollo. Los perfiles de fábrica no se pueden sobrescribir y, sin los discos de Amiga, los perfiles de Amiga no se ofrecen.</string>
+  <string id="menu.profile.hint">Intro / disparo aplica este perfil: todas sus opciones a la vez. La línea de encima de la lista muestra el perfil activo; "Personalizado" significa que las opciones actuales no coinciden con ningún perfil guardado.</string>
   <string id="val.profile_custom">Personalizado</string>
   <string id="menu.profile_save">Grabar perfil...</string>
   <string id="menu.profile_save.hint">Guarda como perfil las opciones actuales (menos idioma, pantalla completa, controles, trucos, nivel de comienzo, WORLD X y modo desarrollo). Pulsa Intro / fuego, escribe un nombre (hasta 24 caracteres) e Intro para grabarlo o Esc para cancelar. Si el nombre ya existe, se sustituye.</string>
+  <string id="menu.profile_current">Perfil: %s</string>
+  <string id="val.profile_active">(activo)</string>
   <string id="msg.profile_name">Escribe el nombre del perfil. Intro graba, Esc cancela.</string>
   <string id="msg.profile_saved">Perfil %s grabado en options.json</string>
   <string id="msg.profile_protected">El perfil %s viene de fábrica y no se puede sobrescribir. Escribe otro nombre.</string>

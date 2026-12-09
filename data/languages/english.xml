@@ -25,6 +25,8 @@
   <string id="sep.credits">CREDITS</string>
 
   <!-- Menu items and their explanations -->
+  <string id="menu.pad_dpad_jump">Jump with the D-pad</string>
+  <string id="menu.pad_dpad_jump.hint">On: up + left / right on the D-pad (or the stick) makes the hero jump, as with the original joystick. Off: only the jump button jumps; up on its own still climbs ladders and activates switches.</string>
   <string id="menu.restore_default_controls">Restore default controls</string>
   <string id="menu.restore_default_controls.hint">Puts every key and button back to its default (the sticks and the D-pad always move the hero).</string>
   <string id="title.controls">GODS  -  CONTROLS</string>
@@ -553,10 +555,12 @@
   <string id="tab.image">IMAGE</string>
   <string id="tab.image.hint">IMAGE: screen, wide view, smoothing, colour, graphics, shadows, scaling filter and CRT effect. Left / Right change tab, Down goes into it.</string>
   <string id="menu.profile">Profile</string>
-  <string id="menu.profile.hint">Applies a saved profile: all its options at once. "Custom" means the current options match no saved profile. A profile does not include the language, full screen, resolution, controls (keyboard and gamepad), cheats, starting level, WORLD X or development mode. The built-in profiles cannot be overwritten, and without the Amiga disks the Amiga profiles are not offered.</string>
+  <string id="menu.profile.hint">Enter / fire applies this profile: all its options at once. The line above the list shows the active profile; "Custom" means the current options match no saved profile.</string>
   <string id="val.profile_custom">Custom</string>
   <string id="menu.profile_save">Save profile...</string>
   <string id="menu.profile_save.hint">Saves the current options as a profile (except language, full screen, controls, cheats, starting level, WORLD X and development mode). Press Enter / fire, type a name (up to 24 characters), then Enter to save or Esc to cancel. An existing name is replaced.</string>
+  <string id="menu.profile_current">Profile: %s</string>
+  <string id="val.profile_active">(active)</string>
   <string id="msg.profile_name">Type the profile name. Enter saves, Esc cancels.</string>
   <string id="msg.profile_saved">Profile %s saved in options.json</string>
   <string id="msg.profile_protected">The profile %s is built in and cannot be overwritten. Type another name.</string>

@@ -36,6 +36,12 @@ typedef struct MItem {
     const char *(*valtext)(void);
     /* NULL = always enabled; 0 = greyed out and unchangeable */
     int (*enabled)(void);
+    /* NULL = nothing; otherwise 1 while this row is the active one (its name is drawn in green) */
+    int (*active)(void);
+    /* the name of the row is centered */
+    int center;
+    /* the row stays at the bottom of the list, outside the scrolling, set apart by a line and framed (the last items of a tab) */
+    int pinned;
     /* choice: explanation of the value i, shown below the general one, separated by a line (optional) */
     const char *(*valhint)(int i);
 } MItem;
@@ -46,6 +52,9 @@ void menu_add(Menu *m, const MItem *it);
 /* value text of the last added item */
 void menu_last_valtext(Menu *m, const char *(*v)(void));
 void menu_last_enabled(Menu *m, int (*e)(void));
+void menu_last_active(Menu *m, int (*a)(void)); /* the row is drawn in green while a() returns 1 */
+void menu_last_center(Menu *m);                  /* the name of the last added row is centered */
+void menu_last_pinned(Menu *m);                  /* the last added row is pinned at the bottom of its tab (always visible) */
 void menu_last_valhint(Menu *m, const char *(*v)(int i));
 void menu_last_activate(Menu *m, void (*act)(void)); /* a choice or slider that also does something when accepted */
 /* explanation of each value of the last added choice */ /* enabled condition of the last added item */

@@ -49,6 +49,7 @@ int kbd_joy_keys(int *vks);
 enum { PBA_FIRE, PBA_FIRE2, PBA_HOLD, PBA_WNEXT, PBA_WPREV, PBA_JUMP, PBA_MENU, PBA_EXIT, PBA_WIDE, PBA_ZOOMIN, PBA_ZOOMOUT, PBA_MARK, PBA_COUNT };
 extern int pad_bind[PBA_COUNT];
 extern int pad_jump_only[2];
+extern int pad_dpad_jump;                             /* 1 = arriba + un lado en la cruceta salta (como el joystick original) */
 const char *pad_act_label_id(int a);
 const char *pad_act_label(int a);
 const char *pad_act_hint(int a);

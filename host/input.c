@@ -285,6 +285,7 @@ int kbd_scancode(int vk) {
 
 /* ---- redefinable gamepad buttons ---- */
 int pad_bind[PBA_COUNT];
+int pad_dpad_jump = 1;                                /* 0: arriba + un lado en la cruceta (o el stick) ya no salta: solo salta el boton de salto; arriba solo sigue subiendo escaleras y activando palancas */
 int pad_jump_only[2];                                 /* arriba de ese mando viene solo del boton de salto */
 #define XB_UP    0x0001
 #define XB_DOWN  0x0002
@@ -357,6 +358,7 @@ void input_defaults(void) {
         key_bind[a] = KEY_ACTIONS[a].def;
     for (int a = 0; a < PBA_COUNT; a++)
         pad_bind[a] = PAD_ACTIONS[a].def;
+    pad_dpad_jump = 1;
 }
 /* Reads the key_* and pad_* options from the loaded options; what is missing keeps its factory value. */
 void input_cfg_load(void) {
@@ -365,6 +367,7 @@ void input_cfg_load(void) {
     for (int a = 0; a < KA_COUNT; a++)
         if (cfg_has(KEY_ACTIONS[a].cfg))
             key_bind[a] = kbd_norm_vk((int)cfg_num(KEY_ACTIONS[a].cfg, KEY_ACTIONS[a].def));
+    pad_dpad_jump = cfg_bool("pad_dpad_jump", 1);
     for (int a = 0; a < PBA_COUNT; a++)
         if (cfg_has(PAD_ACTIONS[a].cfg)) {
             const char *v = cfg_str(PAD_ACTIONS[a].cfg, "");
@@ -378,6 +381,7 @@ void input_cfg_save(void) {
     cfg_remove("pad_dual_stick");          /* restos de Dogs of War (doble stick): fuera del fichero */
     cfg_remove("pad_aim_autofire");
     cfg_remove("pad_rocket"); cfg_remove("key_rocket"); cfg_remove("key_grenade"); cfg_remove("pad_grenade");          /* lanzacohetes y granadas: no hay en Gods; el salto era "pad_rocket" */
+    cfg_set_bool("pad_dpad_jump", pad_dpad_jump);
     for (int a = 0; a < KA_COUNT; a++)
         cfg_set_num(KEY_ACTIONS[a].cfg, key_bind[a]);
     for (int a = 0; a < PBA_COUNT; a++) {
@@ -446,6 +450,8 @@ static void pad_map(PadRead *o, int idx, int raw, int up, int down, int left, in
             st &= ~(J_UP | J_DOWN);
         if ((st & J_LEFT) && (st & J_RIGHT))
             st &= ~(J_LEFT | J_RIGHT);
+        if (!pad_dpad_jump && (st & J_UP) && (st & (J_LEFT | J_RIGHT)))
+            st &= ~J_UP;          /* sin salto con la cruceta: arriba + un lado es solo andar; el salto es del boton */
         (*o).aim = 0;
         pad_jump_only[idx] = pad_bind[PBA_JUMP] && (raw & pad_bind[PBA_JUMP]) && !(st & J_UP);          /* arriba solo del boton de salto: el heroe salta pero no sube escaleras (host_ladder_rd) */
         if (pad_bind[PBA_JUMP] && (raw & pad_bind[PBA_JUMP])) st |= J_UP;

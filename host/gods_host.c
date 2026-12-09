@@ -892,7 +892,7 @@ static void profile_apply(const char *name)
     }
     if (cfg_has(pkey(name, "skin_tiles"))) skin_mode = skin_find(cfg_str(pkey(name, "skin_tiles"), "Atari"));
     if (cfg_has(pkey(name, "skin_map"))) { const char *m = cfg_str(pkey(name, "skin_map"), "same"); skin_map = _stricmp(m, "same") ? skin_find(m) + 1 : 0; }
-    vis_after(was, "tab.profile", "menu.profile");
+    vis_after(was, "tab.profile", name);
     menu_drawn_sig[0] = 0;
 }
 /* las opciones del perfil pasan a las opciones normales (antes de que se lean al arrancar) */
@@ -927,26 +927,26 @@ static int profile_matches(const char *name)
 static char pf_names[32][48]; static int pf_n, pf_sel;
 static void pf_refresh(void)
 {
-    static char all[32][48];
-    int n = cfg_group_names("profiles.", all, 32);
+    static char all[64][48];          /* de sobra: los de fabrica van delante aunque esten al final de la tabla */
+    int n = cfg_group_names("profiles.", all, 64);
     pf_n = 0;
-    for (int b = 0; b < pf_nbuiltin; b++) for (int i = 0; i < n; i++) if (!_stricmp(all[i], pf_builtin[b]) && !profile_locked(all[i])) snprintf(pf_names[pf_n++], 48, "%s", all[i]);          /* primero los de fabrica, en su orden; los de Amiga, sin los discos de Amiga, no salen en la lista */
-    for (int i = 0; i < n; i++) if (!profile_builtin(all[i]) && !profile_locked(all[i])) snprintf(pf_names[pf_n++], 48, "%s", all[i]);
+    for (int b = 0; b < pf_nbuiltin; b++) for (int i = 0; i < n && pf_n < 32; i++) if (!_stricmp(all[i], pf_builtin[b]) && !profile_locked(all[i])) snprintf(pf_names[pf_n++], 48, "%s", all[i]);          /* primero los de fabrica, en su orden; los de Amiga, sin los discos de Amiga, no salen en la lista */
+    for (int i = 0; i < n && pf_n < 32; i++) if (!profile_builtin(all[i]) && !profile_locked(all[i])) snprintf(pf_names[pf_n++], 48, "%s", all[i]);
 }
-static int pf_nch(void) { pf_refresh(); return pf_n + 1; }
-static const char *pf_txt(int i) { return i <= 0 || i > pf_n ? "val.profile_custom" : pf_names[i - 1]; }
-static int pf_get(void)
+static double pf_t; static int pf_v = -1;          /* el perfil activo vale 0,15 s: la lista lo pregunta una vez por fila */
+static int pf_get_now(void)
 {
     pf_refresh();
     if (pf_sel >= 1 && pf_sel <= pf_n && profile_matches(pf_names[pf_sel - 1])) return pf_sel;
     for (int i = 0; i < pf_n; i++) if (profile_matches(pf_names[i])) return i + 1;
     return 0;
 }
+static int pf_get(void) { if (pf_v >= 0 && now_s() - pf_t < 0.15) return pf_v; pf_t = now_s(); pf_v = pf_get_now(); return pf_v; }
 static void pf_set(int i)
 {
     pf_refresh();
     if (i < 1 || i > pf_n) return;
-    pf_sel = i; profile_apply(pf_names[i - 1]);
+    pf_sel = i; profile_apply(pf_names[i - 1]); pf_v = -1;
     char t[160]; trf(t, sizeof t, "msg.profile_applied", pf_names[i - 1]); say(t);
 }
 static const char *pf_entry_text(void) { static char t[64]; if (!profile_entry) return ""; snprintf(t, sizeof t, "%s_", profile_name); return t; }
@@ -972,6 +972,7 @@ static void pf_entry_key(int vk)
         if (profile_builtin(profile_name)) { char t[160]; trf(t, sizeof t, "msg.profile_protected", profile_name); say(t); return; }          /* los de fabrica no se sobrescriben */
         profile_save(profile_name); profile_entry = 0;
         pf_refresh(); for (int i = 0; i < pf_n; i++) if (!strcmp(pf_names[i], profile_name)) pf_sel = i + 1;
+        pf_v = -1; menu_rebuild_pending = 1; rb_tab = "tab.profile"; rb_item = profile_name;          /* la lista tiene una fila mas (o la misma) */
         char t[160]; trf(t, sizeof t, "msg.profile_saved", profile_name); say(t);
         return;
     }
@@ -1031,8 +1032,32 @@ static void add_image(const char *path)
     it.kind = MK_IMAGE; it.path = _strdup(path);
     add_item(&it);
 }
+/* La lista de perfiles de la pestana PERFIL: una fila por perfil (el menu ya se desplaza solo si no caben); Intro / disparo lo aplica; la fila del perfil activo lleva una marca */
+#define PFROWS(X) X(0) X(1) X(2) X(3) X(4) X(5) X(6) X(7) X(8) X(9) X(10) X(11) X(12) X(13) X(14) X(15) X(16) X(17) X(18) X(19) X(20) X(21) X(22) X(23) X(24) X(25) X(26) X(27) X(28) X(29) X(30) X(31)
+static void pf_row_act(int k) { pf_refresh(); if (k < pf_n) pf_set(k + 1); }
+static const char *pf_row_mark(int k) { return pf_get() == k + 1 ? "val.profile_active" : ""; }
+#define PFX(k) static void pfa##k(void) { pf_row_act(k); } static const char *pfv##k(void) { return pf_row_mark(k); }
+PFROWS(PFX)
+#define PFC(k) static int pfc##k(void) { return pf_get() == k + 1; }
+PFROWS(PFC)
+#define PFA_(k) pfa##k,
+#define PFV_(k) pfv##k,
+#define PFC_(k) pfc##k,
+static void (*const PFA[32])(void) = { PFROWS(PFA_) };
+static const char *(*const PFV[32])(void) = { PFROWS(PFV_) };
+static int (*const PFC[32])(void) = { PFROWS(PFC_) };
+static const char *pf_cur_label(void) { static char t[160]; int c = pf_get(); trf(t, sizeof t, "menu.profile_current", c >= 1 && c <= pf_n ? pf_names[c - 1] : tr("val.profile_custom")); return t; }
+static void pf_add_list(void)
+{
+    pf_refresh();
+    MItem it; memset(&it, 0, sizeof it); it.kind = MK_SEP; it.dynlabel = pf_cur_label; add_item(&it);
+    add_sep("", 0);          /* una linea en blanco entre el perfil activo y la lista */
+    for (int k = 0; k < pf_n; k++) { add_action(pf_names[k], "menu.profile.hint", PFA[k]); menu_last_valtext(menu_cur, PFV[k]); menu_last_active(menu_cur, PFC[k]); menu_last_center(menu_cur); }
+}
 static void last_enabled(int (*e)(void)) { menu_last_enabled(menu_cur, e); }
 
+static int dj_get(void) { return pad_dpad_jump; }
+static void dj_set(int v) { pad_dpad_jump = v; }
 static void build_controls_menu(void)
 {
     menu_cur = menu_controls = menu_new("title.controls");
@@ -1056,9 +1081,9 @@ static void fill_options(int have_gl)
 {
     /* ---------------------------------------------------------------- PERFIL */
     add_tab("tab.profile", "tab.profile.hint");
-    add_choice("menu.profile", "menu.profile.hint", pf_nch, pf_txt, pf_get, pf_set);
+    pf_add_list();
     add_action("menu.profile_save", "menu.profile_save.hint", act_profile_save);
-    menu_last_valtext(menu_cur, pf_entry_text);
+    menu_last_valtext(menu_cur, pf_entry_text); menu_last_center(menu_cur); menu_last_pinned(menu_cur);
 
     /* ---------------------------------------------------------------- IMAGEN */
     add_tab("tab.image", "tab.image.hint");
@@ -1202,6 +1227,7 @@ static void fill_options(int have_gl)
     /* ---------------------------------------------------------------- CONTROLES */
     add_tab("tab.controls", "tab.controls.hint");
     add_action("menu.keys_and_gamepad_buttons", "menu.keys_and_gamepad_buttons.hint", open_controls);
+    add_bool("menu.pad_dpad_jump", "menu.pad_dpad_jump.hint", dj_get, dj_set);
     add_image("@padmap");                                         /* la imagen del mando, dibujada con los controles actuales */
 
     /* ---------------------------------------------------------------- SISTEMA */
