@@ -143,6 +143,7 @@ static int fullscreen = 0;
 #ifdef VIDEO_WIN
 static RECT win_rect;
 static LONG win_style;
+#define WIN_STYLE (WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX)          /* sin maximizar: la ventana mantiene la proporcion 16:9 (WM_SIZING) */
 #endif
 static char shaders_dir_path[500];
 static char ext_names[64][64];
@@ -187,6 +188,24 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case WM_SETCURSOR:
             if (LOWORD(l) == HTCLIENT) {
                 SetCursor(cursor_shown ? LoadCursor(NULL, IDC_CROSS) : NULL);
+                return TRUE;
+            }
+            break;
+        case WM_SIZING:          /* en ventana, el area del juego siempre 16:9 */
+            if (!fullscreen) {
+                RECT *r = (RECT *)l, nc = {0, 0, 0, 0};
+                AdjustWindowRect(&nc, (DWORD)GetWindowLongA(h, GWL_STYLE), FALSE);
+                int ncw = nc.right - nc.left - 0, nch = nc.bottom - nc.top;
+                int cw = (r->right - r->left) - ncw, ch = (r->bottom - r->top) - nch;
+                if (w == WMSZ_TOP || w == WMSZ_BOTTOM) {
+                    r->right = r->left + ch * 16 / 9 + ncw;
+                } else {
+                    int nh = cw * 9 / 16 + nch;
+                    if (w == WMSZ_TOP || w == WMSZ_TOPLEFT || w == WMSZ_TOPRIGHT)
+                        r->top = r->bottom - nh;
+                    else
+                        r->bottom = r->top + nh;
+                }
                 return TRUE;
             }
             break;
@@ -669,9 +688,9 @@ static int open_gl(int w, int h, int sw, int sh, const char *shaders_dir) {
     wc.hIcon = LoadIconA(hi, MAKEINTRESOURCEA(1));
     RegisterClassA(&wc);
     RECT r = {0, 0, w, h};
-    AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+    AdjustWindowRect(&r, WIN_STYLE, FALSE);
     { int hid = getenv("GODS_HIDDEN") != NULL;          /* pruebas sin molestar: la ventana fuera de la pantalla, sin boton en la barra de tareas y sin quitar el foco */
-    hwnd = CreateWindowExA(hid ? WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE : 0, "DowPortWnd", "Dogs of War - port 60 fps", WS_OVERLAPPEDWINDOW, hid ? -32000 : CW_USEDEFAULT,
+    hwnd = CreateWindowExA(hid ? WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE : 0, "DowPortWnd", "Dogs of War - port 60 fps", WIN_STYLE, hid ? -32000 : CW_USEDEFAULT,
                            hid ? -32000 : CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, NULL, NULL, hi, NULL); }
     if (!hwnd)
         return 0;
@@ -741,8 +760,8 @@ static int open_soft(int w, int h, int sw, int sh) {
     wc.hIcon = LoadIconA(hi, MAKEINTRESOURCEA(1));
     RegisterClassA(&wc);
     RECT r = {0, 0, w, h};
-    AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-    hwnd = CreateWindowExA(0, "DowPortWnd", "Dogs of War - port 60 fps", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
+    AdjustWindowRect(&r, WIN_STYLE, FALSE);
+    hwnd = CreateWindowExA(0, "DowPortWnd", "Dogs of War - port 60 fps", WIN_STYLE, CW_USEDEFAULT,
                            CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, NULL, NULL, hi, NULL);
     if (!hwnd)
         return 0;
@@ -881,8 +900,14 @@ int video_open(int w, int h, int sw, int sh, const char *shaders_dir) {
     return open_soft(w, h, sw, sh);
 }
 
+#ifdef VIDEO_WIN
+static void res_restore_mode(void);
+#endif
 /* Closes the window and frees everything. */
 void video_close(void) {
+#ifdef VIDEO_WIN
+    res_restore_mode();
+#endif
     gl_forget();
     if (soft_mode) {
         soft_mode = 0;
@@ -1446,6 +1471,162 @@ int video_screenshot(const char *path) {
 }
 
 #ifdef VIDEO_WIN
+/* ---- the 16:9 resolutions of the monitor: the only ones offered ---- */
+typedef struct { int w, h, hz; } ResMode;          /* hz: the mode of that size closest to 60 Hz */
+static ResMode res_list[64];
+static int res_n, res_done, res_sel = -1, res_changed;
+static char res_dev[40];
+static int res_near60(int hz) { return hz >= 59 && hz <= 61; }
+static void res_enum(void) {
+    if (res_done || !hwnd)
+        return;
+    res_done = 1;
+    MONITORINFOEXA mi;
+    memset(&mi, 0, sizeof mi);
+    mi.cbSize = sizeof mi;
+    if (GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), (MONITORINFO *)&mi))
+        snprintf(res_dev, sizeof res_dev, "%s", mi.szDevice);
+    for (int i = 0; i < 4000; i++) {
+        DEVMODEA dm;
+        memset(&dm, 0, sizeof dm);
+        dm.dmSize = sizeof dm;
+        if (!EnumDisplaySettingsExA(res_dev[0] ? res_dev : NULL, i, &dm, 0))
+            break;
+        if (dm.dmBitsPerPel < 24 || (dm.dmDisplayFlags & DM_INTERLACED) || dm.dmPelsWidth * 9 != dm.dmPelsHeight * 16)
+            continue;          /* only exactly 16:9 */
+        int w = (int)dm.dmPelsWidth, h = (int)dm.dmPelsHeight, hz = (int)dm.dmDisplayFrequency, k;
+        for (k = 0; k < res_n; k++)
+            if (res_list[k].w == w)
+                break;
+        if (k == res_n) {
+            if (res_n >= 64)
+                continue;
+            res_list[res_n++] = (ResMode){w, h, hz};
+        } else {
+            int d_old = abs(res_list[k].hz - 60), d_new = abs(hz - 60);
+            if (res_near60(res_list[k].hz) ? 0 : (res_near60(hz) || d_new < d_old))
+                res_list[k].hz = hz;
+        }
+    }
+    for (int i = 1; i < res_n; i++)          /* largest first */
+        for (int j = i; j > 0 && res_list[j].w > res_list[j - 1].w; j--) {
+            ResMode t = res_list[j];
+            res_list[j] = res_list[j - 1];
+            res_list[j - 1] = t;
+        }
+}
+int video_res_count(void) {
+    res_enum();
+    return res_n;
+}
+void video_res_size(int i, int *w, int *h) {
+    res_enum();
+    *w = i >= 0 && i < res_n ? res_list[i].w : 0;
+    *h = i >= 0 && i < res_n ? res_list[i].h : 0;
+}
+int video_res_default(void) {          /* the largest one at 60 Hz (if none has it, the largest) */
+    res_enum();
+    for (int i = 0; i < res_n; i++)
+        if (res_near60(res_list[i].hz))
+            return i;
+    return res_n ? 0 : -1;
+}
+int video_res_find(int w, int h) {
+    res_enum();
+    for (int i = 0; i < res_n; i++)
+        if (res_list[i].w == w && res_list[i].h == h)
+            return i;
+    return -1;
+}
+int video_res_current(void) {
+    return res_sel;
+}
+/* Remembers the choice without applying it (the next fullscreen uses it; the tests never switch the monitor). */
+void video_res_select(int i) {
+    res_enum();
+    if (i >= 0 && i < res_n)
+        res_sel = i;
+}
+/* Switches the monitor to the chosen resolution (nothing if it already is in it). */
+static void res_apply_mode(void) {
+    if (res_sel < 0 || res_sel >= res_n || getenv("GODS_HIDDEN") || getenv("GODS_NORESMODE"))          /* the tests do not touch the monitor */
+        return;
+    ResMode *m = &res_list[res_sel];
+    DEVMODEA cur;
+    memset(&cur, 0, sizeof cur);
+    cur.dmSize = sizeof cur;
+    if (!EnumDisplaySettingsExA(res_dev[0] ? res_dev : NULL, ENUM_CURRENT_SETTINGS, &cur, 0))
+        return;
+    if ((int)cur.dmPelsWidth == m->w && (int)cur.dmPelsHeight == m->h && (int)cur.dmDisplayFrequency == m->hz)
+        return;
+    DEVMODEA dm = cur;
+    dm.dmPelsWidth = (DWORD)m->w;
+    dm.dmPelsHeight = (DWORD)m->h;
+    dm.dmDisplayFrequency = (DWORD)m->hz;
+    dm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY | DM_BITSPERPEL;
+    LONG r = ChangeDisplaySettingsExA(res_dev[0] ? res_dev : NULL, &dm, NULL, CDS_FULLSCREEN, NULL);
+    if (r == DISP_CHANGE_SUCCESSFUL)
+        res_changed = 1;
+    else
+        host_log("Could not switch the monitor to %dx%d at %d Hz (code %ld)", m->w, m->h, m->hz, (long)r);
+}
+static void res_restore_mode(void) {
+    if (res_changed) {
+        ChangeDisplaySettingsExA(res_dev[0] ? res_dev : NULL, NULL, NULL, 0, NULL);
+        res_changed = 0;
+    }
+}
+/* The window covering the whole monitor. */
+static void fs_place(void) {
+    MONITORINFO mi;
+    mi.cbSize = sizeof mi;
+    GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+    /* 1 px TALLER (it sticks out at the bottom): it covers the whole monitor, so the taskbar hides, but since it is
+     * not exactly the same size Windows does not take it out of composition (independent flip, where DwmFlush does
+     * not synchronize) */
+    SetWindowLongA(hwnd, GWL_STYLE, WS_POPUP | WS_VISIBLE);
+    SetWindowPos(hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
+                 mi.rcMonitor.bottom - mi.rcMonitor.top - (getenv("DOW_FSFULL") ? 0 : -1), SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+}
+static void client_refresh(void) {
+    RECT cr;
+    GetClientRect(hwnd, &cr);
+    client_w = cr.right;
+    client_h = cr.bottom;
+}
+/* Chooses the resolution: in fullscreen the monitor switches to it; in a window the window gets that size (smaller if it does
+ * not fit on the screen, always 16:9). */
+void video_res_set(int i) {
+    res_enum();
+    if (i < 0 || i >= res_n || !hwnd)
+        return;
+    res_sel = i;
+    if (fullscreen) {
+        res_apply_mode();
+        fs_place();
+        client_refresh();
+        apply_sync();
+    } else {
+        RECT wa;
+        SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0);
+        RECT nc = {0, 0, 0, 0};
+        AdjustWindowRect(&nc, WIN_STYLE, FALSE);
+        int cw = res_list[i].w, ch = res_list[i].h;
+        int maxw = wa.right - wa.left - (nc.right - nc.left), maxh = wa.bottom - wa.top - (nc.bottom - nc.top);
+        if (cw > maxw) {
+            cw = maxw;
+            ch = cw * 9 / 16;
+        }
+        if (ch > maxh) {
+            ch = maxh;
+            cw = ch * 16 / 9;
+        }
+        if (IsZoomed(hwnd))
+            ShowWindow(hwnd, SW_RESTORE);
+        SetWindowPos(hwnd, NULL, 0, 0, cw + (nc.right - nc.left), ch + (nc.bottom - nc.top), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        client_refresh();
+    }
+}
 /* Switches between a window and fullscreen. Fullscreen is a borderless window one pixel taller than the monitor: it
  * covers the taskbar, and because it is not exactly the size of the screen Windows keeps it in composition instead of
  * "independent flip", where DwmFlush would not synchronise. */
@@ -1455,26 +1636,17 @@ void video_set_fullscreen(int on) {
     if (on) {
         GetWindowRect(hwnd, &win_rect);
         win_style = GetWindowLongA(hwnd, GWL_STYLE);
-        MONITORINFO mi;
-        mi.cbSize = sizeof mi;
-        GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi);
-        /* 1 px TALLER (it sticks out at the bottom): it covers the whole monitor, so the taskbar hides, but since it is
-         * not exactly the same size Windows does not take it out of composition (independent flip, where DwmFlush does
-         * not synchronize) */
-        SetWindowLongA(hwnd, GWL_STYLE, WS_POPUP | WS_VISIBLE);
-        SetWindowPos(hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
-                     mi.rcMonitor.bottom - mi.rcMonitor.top - (getenv("DOW_FSFULL") ? 0 : -1),
-                     SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        res_enum();
+        res_apply_mode();
+        fs_place();
     } else {
+        res_restore_mode();
         SetWindowLongA(hwnd, GWL_STYLE, win_style | WS_VISIBLE);
         SetWindowPos(hwnd, HWND_NOTOPMOST, win_rect.left, win_rect.top, win_rect.right - win_rect.left,
                      win_rect.bottom - win_rect.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     }
     fullscreen = on;
-    RECT cr;
-    GetClientRect(hwnd, &cr);
-    client_w = cr.right;
-    client_h = cr.bottom;
+    client_refresh();
     apply_sync();
     if (getenv("DOW_TEST"))
         host_log("screen %s: client %dx%d, GL %s", on ? "fullscreen" : "windowed", client_w, client_h,

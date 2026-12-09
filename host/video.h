@@ -48,6 +48,13 @@ int video_mouse(int *x, int *y, int *left);          /* cursor in the client are
 void video_show_cursor(int on);
 void video_logical(int *lw, int *lh);                 /* logical size of the shown image (without the 8 caption rows) */
 void video_set_fullscreen(int on);
+int video_res_count(void);                             /* the 16:9 resolutions of the monitor (the only ones offered), largest first */
+void video_res_size(int i, int *w, int *h);
+int video_res_default(void);                           /* the largest one at 60 Hz (-1: none) */
+int video_res_find(int w, int h);                      /* its index, or -1 */
+int video_res_current(void);                           /* the chosen one (-1: none yet) */
+void video_res_select(int i);                          /* remember it without applying it */
+void video_res_set(int i);                             /* choose it: fullscreen switches the monitor, a window is resized (16:9) */
 int video_is_fullscreen(void);
 void video_title(const char *t);
 /* PNG of what is in the window (call before video_draw's swap: it is read from the back buffer) */

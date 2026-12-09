@@ -150,13 +150,31 @@ static void hidden_defaults(void)
     if (rev < 2) cfg_set_bool("force_raster", 1);
     cfg_set_num("hidden_rev", HIDDEN_REV);
 }
+/* Perfiles de fabrica (los que trae options_default.json): protegidos contra escritura (menos en modo desarrollo). Con solo los discos del Atari ST
+ * (sin los dos de Amiga) los perfiles de Amiga no se ofrecen y se parte del Enhanced Atari ST. */
+#define ATARI_DEFAULT_PROFILE "Enhanced Atari ST"
+static char pf_builtin[8][48]; static int pf_nbuiltin;
+static int have_amiga(void)
+{
+    extern const uint8_t *origdisk_amiga(int n, size_t *len);
+    static int c = -1; size_t l;
+    if (c < 0) c = origdisk_amiga(1, &l) != NULL && origdisk_amiga(2, &l) != NULL;
+    return c;
+}
+static void profile_to_options(const char *name);
 static void load_options(void)
 {
     { char d[900]; snprintf(d, sizeof d, "%s/data/options_default.json", app_dir());          /* las opciones y los perfiles que trae el juego: la primera vez (se guardan luego en options.json) */
       if (file_exists(options_path)) {
           cfg_load(options_path);
           if (!cfg_has("version") && file_exists(d)) { cfg_load(d); cfg_load_over(options_path); }          /* un options.json que no escribio el juego (el de RecompLauncher con solo los ajustes que cambio el jugador): lo suyo encima de lo que trae el juego */
-      } else if (file_exists(d)) cfg_load(d); }
+      } else if (file_exists(d)) cfg_load(d);
+      pf_nbuiltin = 0;
+      if (file_exists(d) && !cfg_bool("dev_mode", 0)) { int n = cfg_load_groups_over(d, "profiles.", pf_builtin, 8); pf_nbuiltin = n < 0 ? 0 : n > 8 ? 8 : n; }          /* los de fabrica vuelven a ser los del juego en cada arranque */
+    }
+    if (!have_amiga() && (cfg_num("sound_set", 0) == 1 || !_stricmp(cfg_str("skin_tiles", ""), "Amiga")) && cfg_has("profiles." ATARI_DEFAULT_PROFILE ".sound_set")) {          /* solo discos del Atari ST: nada de sonido ni graficos de Amiga */
+        profile_to_options(ATARI_DEFAULT_PROFILE); host_log_file("No Amiga disks found: starting with the profile %s", ATARI_DEFAULT_PROFILE);
+    }
     hidden_defaults();
     { static int cpf; if (!cpf) { cpf = 1; char p[900]; snprintf(p, sizeof p, "%s/copied_tiles.txt", user_dir()); bg_copy_file(p); } }          /* casillas copiadas a mano (modo de marcar tiles): se dibujan desde el principio */
     lang_set(cfg_str("language", "en"));
@@ -231,6 +249,7 @@ static void save_options(void)
     cfg_set_num("hidden_rev", HIDDEN_REV);
     cfg_set_str("language", lang_current());
     cfg_set_bool("fullscreen", fullscreen);
+    { int i = video_res_current(), w, h; if (i >= 0) { char t[24]; video_res_size(i, &w, &h); snprintf(t, sizeof t, "%dx%d", w, h); cfg_set_str("resolution", t); } }          /* la resolucion de pantalla elegida (16:9) */
     cfg_set_bool("sound", sound_on);
     cfg_set_num("volume", master_volume);
     cfg_set_bool("low_latency_audio", low_latency_audio);
@@ -487,6 +506,11 @@ static void s_llaud(int v) { low_latency_audio = v; apply_audio_mode(); }
 
 /* ================================================================================================ pestana Video */
 static int g_fs(void) { return fullscreen; }
+/* resolucion de pantalla: solo las 16:9 del monitor, de mayor a menor (indice 0 = la mayor) */
+static int rs_nch(void) { int n = video_res_count(); return n > 0 ? n : 1; }
+static const char *rs_txt(int i) { static char t[2][24]; static int k; int w, h; if (video_res_count() <= 0) return "val.res_desktop"; video_res_size(i, &w, &h); k ^= 1; snprintf(t[k], sizeof t[k], "%dx%d", w, h); return t[k]; }
+static int rs_get(void) { int c = video_res_current(); return c < 0 ? 0 : c; }
+static void rs_set(int i) { if (video_res_count() > 0) video_res_set(i); }
 static void s_fs(int v) { fullscreen = v; video_set_fullscreen(v); }
 static int a_nch(void) { return 4; }
 static const char *a_txt(int i) { static const char *V[4] = { "val.aspect.0", "val.aspect.1", "val.aspect.2", "val.aspect.3" }; return V[i & 3]; }
@@ -871,6 +895,22 @@ static void profile_apply(const char *name)
     vis_after(was, "tab.profile", "menu.profile");
     menu_drawn_sig[0] = 0;
 }
+/* las opciones del perfil pasan a las opciones normales (antes de que se lean al arrancar) */
+static void profile_to_options(const char *name)
+{
+    for (int i = 0; i < NPE; i++) {
+        const char *k = pkey(name, PE[i].key);
+        if (!cfg_has(k)) continue;
+        if (PE[i].kind == 0) cfg_set_bool(PE[i].key, cfg_bool(k, 0)); else if (PE[i].kind == 1) cfg_set_num(PE[i].key, cfg_num(k, 0)); else cfg_set_str(PE[i].key, cfg_str(k, ""));
+    }
+    if (cfg_has(pkey(name, "skin_tiles"))) cfg_set_str("skin_tiles", cfg_str(pkey(name, "skin_tiles"), "Atari"));
+    if (cfg_has(pkey(name, "skin_map"))) cfg_set_str("skin_map", cfg_str(pkey(name, "skin_map"), "same"));
+}
+static int profile_builtin(const char *name) { for (int i = 0; i < pf_nbuiltin; i++) if (!_stricmp(pf_builtin[i], name)) return 1; return 0; }
+static int profile_locked(const char *name)          /* perfil de Amiga sin los discos de Amiga */
+{
+    return !have_amiga() && (cfg_num(pkey(name, "sound_set"), 0) == 1 || !_stricmp(cfg_str(pkey(name, "skin_tiles"), ""), "Amiga"));
+}
 static int profile_matches(const char *name)
 {
     for (int i = 0; i < NPE; i++) {
@@ -885,7 +925,14 @@ static int profile_matches(const char *name)
     return 1;
 }
 static char pf_names[32][48]; static int pf_n, pf_sel;
-static void pf_refresh(void) { pf_n = cfg_group_names("profiles.", pf_names, 32); }
+static void pf_refresh(void)
+{
+    static char all[32][48];
+    int n = cfg_group_names("profiles.", all, 32);
+    pf_n = 0;
+    for (int b = 0; b < pf_nbuiltin; b++) for (int i = 0; i < n; i++) if (!_stricmp(all[i], pf_builtin[b]) && !profile_locked(all[i])) snprintf(pf_names[pf_n++], 48, "%s", all[i]);          /* primero los de fabrica, en su orden; los de Amiga, sin los discos de Amiga, no salen en la lista */
+    for (int i = 0; i < n; i++) if (!profile_builtin(all[i]) && !profile_locked(all[i])) snprintf(pf_names[pf_n++], 48, "%s", all[i]);
+}
 static int pf_nch(void) { pf_refresh(); return pf_n + 1; }
 static const char *pf_txt(int i) { return i <= 0 || i > pf_n ? "val.profile_custom" : pf_names[i - 1]; }
 static int pf_get(void)
@@ -922,6 +969,7 @@ static void pf_entry_key(int vk)
     if (vk == VK_RETURN || vk == 0x10D) {
         int n = (int)strlen(profile_name); while (n > 0 && profile_name[n - 1] == ' ') profile_name[--n] = 0;
         if (!n) { say(tr("msg.profile_empty")); return; }
+        if (profile_builtin(profile_name)) { char t[160]; trf(t, sizeof t, "msg.profile_protected", profile_name); say(t); return; }          /* los de fabrica no se sobrescriben */
         profile_save(profile_name); profile_entry = 0;
         pf_refresh(); for (int i = 0; i < pf_n; i++) if (!strcmp(pf_names[i], profile_name)) pf_sel = i + 1;
         char t[160]; trf(t, sizeof t, "msg.profile_saved", profile_name); say(t);
@@ -1016,6 +1064,7 @@ static void fill_options(int have_gl)
     add_tab("tab.image", "tab.image.hint");
     add_sep("sep.screen", 0);
     add_bool("menu.fullscreen_f11", "menu.fullscreen_f11.hint", g_fs, s_fs);
+    add_choice("menu.resolution", "menu.resolution.hint", rs_nch, rs_txt, rs_get, rs_set);
     add_bool("menu.startup_screen", "menu.startup_screen.hint", g_stu, s_stu);
     add_choice("menu.video_hz", "menu.video_hz.hint", hz_nch, hz_txt, hz_get, hz_set);
     menu_last_valhint(menu_cur, hz_hint);
@@ -2241,7 +2290,7 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
     load_options();
     char shaders_dir[700];
     snprintf(shaders_dir, sizeof shaders_dir, "%s/shaders", app_dir_path);
-    int win_w = 960, win_h = 600; { const char *e = getenv("GODS_WINSIZE"); int a, b; if (e && sscanf(e, "%dx%d", &a, &b) == 2 && a >= 320 && b >= 200) { win_w = a; win_h = b; } }          /* prueba: GODS_WINSIZE=3840x2160 para capturas a resolucion real */
+    int win_w = 960, win_h = 540; { const char *e = getenv("GODS_WINSIZE"); int a, b; if (e && sscanf(e, "%dx%d", &a, &b) == 2 && a >= 320 && b >= 200) { win_w = a; win_h = b; } }          /* prueba: GODS_WINSIZE=3840x2160 para capturas a resolucion real */
     int gl_ok = video_open(win_w, win_h, SCR_W, SCR_H, "");
     if (!gl_ok) { port_alert("Gods", "OpenGL is not available."); return 1; }
     video_close();
@@ -2249,6 +2298,8 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
     if (!gl_ok) return 1;
     apply_video_cfg();
     int test_run = getenv("GODS_TEST") != NULL;
+    { int w = 0, h = 0, i = -1;          /* resolucion 16:9: la guardada o, la primera vez, la mayor a 60 Hz */
+      if (video_res_count() > 0) { if (sscanf(cfg_str("resolution", ""), "%dx%d", &w, &h) == 2) i = video_res_find(w, h); if (i < 0) i = video_res_default(); video_res_select(i); video_res_size(i, &w, &h); host_log_file("resolution: %dx%d (%d 16:9 modes)", w, h, video_res_count()); } }
     { const char *rm = getenv("RECOMPLAUNCHER_MODE"); int bp = rm && !strcmp(rm, "bigpicture");          /* RecompLauncher en Big Picture (mando, sofa): siempre a pantalla completa */
       if (!getenv("GODS_WINDOWED") && (bp || cfg_bool("fullscreen", !test_run))) { fullscreen = 1; video_set_fullscreen(1); } }
     video_title("Gods");

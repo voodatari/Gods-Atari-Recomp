@@ -4,6 +4,7 @@
 #include "host.h"
 int cfg_load(const char *path);
 int cfg_load_over(const char *path);          /* over what is loaded: its keys replace those values */
+int cfg_load_groups_over(const char *path, const char *prefix, char (*names)[48], int max);          /* only the groups under prefix, each replacing the one with its name; their names (-1: unreadable) */
 int cfg_save(const char *path);
 void cfg_clear(void);
 int cfg_has(const char *key);

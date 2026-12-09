@@ -123,10 +123,114 @@ void video_title(const char *t) {
 void *video_gl_proc(const char *name) {
     return SDL_GL_GetProcAddress(name);
 }
+/* ---- the 16:9 resolutions of the monitor: the only ones offered ---- */
+typedef struct { int w, h, hz; SDL_DisplayMode mode; } ResMode;          /* hz: the mode of that size closest to 60 Hz */
+static ResMode res_list[64];
+static int res_n, res_done, res_sel = -1;
+static int res_near60(int hz) { return hz >= 59 && hz <= 61; }
+static void res_enum(void) {
+    if (res_done || !window)
+        return;
+    res_done = 1;
+    int display = SDL_GetWindowDisplayIndex(window), n = SDL_GetNumDisplayModes(display);
+    for (int i = 0; i < n; i++) {
+        SDL_DisplayMode m;
+        if (SDL_GetDisplayMode(display, i, &m) != 0 || m.w * 9 != m.h * 16)          /* only exactly 16:9 */
+            continue;
+        int k;
+        for (k = 0; k < res_n; k++)
+            if (res_list[k].w == m.w)
+                break;
+        if (k == res_n) {
+            if (res_n >= 64)
+                continue;
+            res_list[res_n].w = m.w;
+            res_list[res_n].h = m.h;
+            res_list[res_n].hz = m.refresh_rate;
+            res_list[res_n++].mode = m;
+        } else {
+            int d_old = abs(res_list[k].hz - 60), d_new = abs(m.refresh_rate - 60);
+            if (res_near60(res_list[k].hz) ? 0 : (res_near60(m.refresh_rate) || d_new < d_old)) {
+                res_list[k].hz = m.refresh_rate;
+                res_list[k].mode = m;
+            }
+        }
+    }
+    for (int i = 1; i < res_n; i++)          /* largest first */
+        for (int j = i; j > 0 && res_list[j].w > res_list[j - 1].w; j--) {
+            ResMode t = res_list[j];
+            res_list[j] = res_list[j - 1];
+            res_list[j - 1] = t;
+        }
+}
+int video_res_count(void) {
+    res_enum();
+    return res_n;
+}
+void video_res_size(int i, int *w, int *h) {
+    res_enum();
+    *w = i >= 0 && i < res_n ? res_list[i].w : 0;
+    *h = i >= 0 && i < res_n ? res_list[i].h : 0;
+}
+int video_res_default(void) {          /* the largest one at 60 Hz (if none has it, the largest) */
+    res_enum();
+    for (int i = 0; i < res_n; i++)
+        if (res_near60(res_list[i].hz))
+            return i;
+    return res_n ? 0 : -1;
+}
+int video_res_find(int w, int h) {
+    res_enum();
+    for (int i = 0; i < res_n; i++)
+        if (res_list[i].w == w && res_list[i].h == h)
+            return i;
+    return -1;
+}
+int video_res_current(void) {
+    return res_sel;
+}
+/* Remembers the choice without applying it (the next fullscreen uses it; the tests never switch the monitor). */
+void video_res_select(int i) {
+    res_enum();
+    if (i >= 0 && i < res_n)
+        res_sel = i;
+}
+/* Fullscreen with the chosen mode of the monitor (without a choice: the desktop one). */
+static int fs_enter(void) {
+    res_enum();
+    if (!getenv("GODS_HIDDEN") && !getenv("GODS_NORESMODE") && res_sel >= 0 && res_sel < res_n && SDL_SetWindowDisplayMode(window, &res_list[res_sel].mode) == 0)
+        return SDL_SetWindowFullscreen(window, SDL_WINDOW_FULLSCREEN);
+    return SDL_SetWindowFullscreen(window, SDL_WINDOW_FULLSCREEN_DESKTOP);
+}
+void video_res_set(int i) {
+    res_enum();
+    if (!window || i < 0 || i >= res_n)
+        return;
+    res_sel = i;
+    if (fullscreen) {
+        if (fs_enter() != 0)
+            host_log("Could not switch the monitor to %dx%d: %s", res_list[i].w, res_list[i].h, SDL_GetError());
+    } else {
+        SDL_Rect ub;
+        int cw = res_list[i].w, ch = res_list[i].h;
+        if (SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(window), &ub) == 0) {          /* smaller if it does not fit on the screen, always 16:9 */
+            if (cw > ub.w) {
+                cw = ub.w;
+                ch = cw * 9 / 16;
+            }
+            if (ch > ub.h) {
+                ch = ub.h;
+                cw = ch * 16 / 9;
+            }
+        }
+        SDL_SetWindowSize(window, cw, ch);
+    }
+    SDL_GL_GetDrawableSize(window, &client_w, &client_h);
+}
 void video_set_fullscreen(int on) {
     if (!window || on == fullscreen)
         return;
-    if (SDL_SetWindowFullscreen(window, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) {
+    if ((on ? fs_enter() : SDL_SetWindowFullscreen(window, 0)) != 0) {
         host_log("Could not change fullscreen mode: %s", SDL_GetError());
         return;
     }

@@ -135,6 +135,52 @@ int cfg_load_over(const char *path) {
     free(d);
     return ok;
 }
+/* Loads from a file only the groups under prefix ("profiles." -> each profile it holds). Each of them replaces the
+ * group of the same name in the table; the rest of the table is not touched. The names of the groups go to names (at
+ * most max). Returns how many groups the file had (-1 if it could not be read). */
+int cfg_load_groups_over(const char *path, const char *prefix, char (*names)[48], int max) {
+    size_t pl = strlen(prefix);
+    Ent *bak = (Ent *)malloc((nents ? nents : 1) * sizeof(Ent));
+    int nb = nents;
+    memcpy(bak, ents, nb * sizeof(Ent));
+    nents = 0;
+    int ok = cfg_load_over(path);
+    Ent *nw = (Ent *)malloc((nents ? nents : 1) * sizeof(Ent));
+    int nn = 0;
+    for (int i = 0; i < nents; i++)
+        if (!strncmp(ents[i].key, prefix, pl))
+            nw[nn++] = ents[i];
+    memcpy(ents, bak, nb * sizeof(Ent));
+    nents = nb;
+    free(bak);
+    int ng = 0;
+    if (ok) {
+        for (int i = 0; i < nn; i++) {
+            const char *r = nw[i].key + pl;
+            const char *dot = strchr(r, '.');
+            if (!dot || dot == r || dot - r > 40)
+                continue;
+            char g[48];
+            snprintf(g, sizeof g, "%.*s", (int)(dot - r), r);
+            int dup = 0;
+            for (int j = 0; j < ng && j < max; j++)
+                if (!strcmp(names[j], g))
+                    dup = 1;
+            if (dup)
+                continue;
+            char pre[160];
+            snprintf(pre, sizeof pre, "%s%s.", prefix, g);
+            cfg_remove_prefix(pre);
+            if (ng < max)
+                snprintf(names[ng], 48, "%s", g);
+            ng++;
+        }
+        for (int i = 0; i < nn && nents < MAXENTS; i++)
+            ents[nents++] = nw[i];
+    }
+    free(nw);
+    return ok ? ng : -1;
+}
 /* The table entry of a key, or NULL. */
 static Ent *find(const char *key) {
     for (int i = 0; i < nents; i++)

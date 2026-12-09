@@ -93,6 +93,9 @@
   <string id="menu.music_pack.hint">Folder of &quot;./music&quot; the MP3 songs are read from.</string>
   <string id="menu.fullscreen_f11">Fullscreen (F11)</string>
   <string id="menu.fullscreen_f11.hint">Switches between windowed and fullscreen (also with F11).</string>
+  <string id="menu.resolution">Screen resolution</string>
+  <string id="menu.resolution.hint">Only 16:9 resolutions are offered. In full screen the monitor switches to the chosen one (at 60 Hz when it has it); in a window, the window gets that size if it fits on the screen. The first time, the largest one at 60 Hz is used.</string>
+  <string id="val.res_desktop">Desktop</string>
   <string id="menu.aspect_ratio">Aspect ratio</string>
   <string id="menu.aspect_ratio.hint">Shape of the picture on the screen.</string>
   <string id="menu.shader_source">Shader source</string>
@@ -550,12 +553,13 @@
   <string id="tab.image">IMAGE</string>
   <string id="tab.image.hint">IMAGE: screen, wide view, smoothing, colour, graphics, shadows, scaling filter and CRT effect. Left / Right change tab, Down goes into it.</string>
   <string id="menu.profile">Profile</string>
-  <string id="menu.profile.hint">Applies a saved profile: all its options at once. "Custom" means the current options match no saved profile. A profile does not include the language, full screen, controls (keyboard and gamepad), cheats, starting level, WORLD X or development mode.</string>
+  <string id="menu.profile.hint">Applies a saved profile: all its options at once. "Custom" means the current options match no saved profile. A profile does not include the language, full screen, resolution, controls (keyboard and gamepad), cheats, starting level, WORLD X or development mode. The built-in profiles cannot be overwritten, and without the Amiga disks the Amiga profiles are not offered.</string>
   <string id="val.profile_custom">Custom</string>
   <string id="menu.profile_save">Save profile...</string>
   <string id="menu.profile_save.hint">Saves the current options as a profile (except language, full screen, controls, cheats, starting level, WORLD X and development mode). Press Enter / fire, type a name (up to 24 characters), then Enter to save or Esc to cancel. An existing name is replaced.</string>
   <string id="msg.profile_name">Type the profile name. Enter saves, Esc cancels.</string>
   <string id="msg.profile_saved">Profile %s saved in options.json</string>
+  <string id="msg.profile_protected">The profile %s is built in and cannot be overwritten. Type another name.</string>
   <string id="msg.profile_applied">Profile %s applied</string>
   <string id="msg.profile_empty">Type a name first</string>
   <string id="menu.dev_mode">Development mode</string>

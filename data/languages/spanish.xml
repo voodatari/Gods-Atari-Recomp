@@ -93,6 +93,9 @@
   <string id="menu.music_pack.hint">Carpeta de "./music" de la que se leen las canciones MP3.</string>
   <string id="menu.fullscreen_f11">Pantalla completa (F11)</string>
   <string id="menu.fullscreen_f11.hint">Cambia entre ventana y pantalla completa (también con F11).</string>
+  <string id="menu.resolution">Resolución de pantalla</string>
+  <string id="menu.resolution.hint">Solo se ofrecen resoluciones 16:9. En pantalla completa el monitor cambia a la elegida (a 60 Hz si la tiene); en ventana, la ventana toma ese tamaño si cabe en la pantalla. La primera vez se usa la mayor a 60 Hz.</string>
+  <string id="val.res_desktop">Escritorio</string>
   <string id="menu.aspect_ratio">Relación de aspecto</string>
   <string id="menu.aspect_ratio.hint">Forma de la imagen en la pantalla.</string>
   <string id="menu.shader_source">Origen del shader</string>
@@ -550,12 +553,13 @@
   <string id="tab.image">IMAGEN</string>
   <string id="tab.image.hint">IMAGEN: pantalla, área ampliada, suavizado, color, gráficos, sombras, filtro de escalado y efecto CRT. Izquierda / Derecha cambian de pestaña, Abajo entra en ella.</string>
   <string id="menu.profile">Perfil</string>
-  <string id="menu.profile.hint">Aplica un perfil guardado: todas sus opciones a la vez. "Personalizado" significa que las opciones actuales no coinciden con ningún perfil guardado. Un perfil no incluye el idioma, la pantalla completa, los controles (teclado y mando), los trucos, el nivel de comienzo, WORLD X ni el modo desarrollo.</string>
+  <string id="menu.profile.hint">Aplica un perfil guardado: todas sus opciones a la vez. "Personalizado" significa que las opciones actuales no coinciden con ningún perfil guardado. Un perfil no incluye el idioma, la pantalla completa, la resolución, los controles (teclado y mando), los trucos, el nivel de comienzo, WORLD X ni el modo desarrollo. Los perfiles de fábrica no se pueden sobrescribir y, sin los discos de Amiga, los perfiles de Amiga no se ofrecen.</string>
   <string id="val.profile_custom">Personalizado</string>
   <string id="menu.profile_save">Grabar perfil...</string>
   <string id="menu.profile_save.hint">Guarda como perfil las opciones actuales (menos idioma, pantalla completa, controles, trucos, nivel de comienzo, WORLD X y modo desarrollo). Pulsa Intro / fuego, escribe un nombre (hasta 24 caracteres) e Intro para grabarlo o Esc para cancelar. Si el nombre ya existe, se sustituye.</string>
   <string id="msg.profile_name">Escribe el nombre del perfil. Intro graba, Esc cancela.</string>
   <string id="msg.profile_saved">Perfil %s grabado en options.json</string>
+  <string id="msg.profile_protected">El perfil %s viene de fábrica y no se puede sobrescribir. Escribe otro nombre.</string>
   <string id="msg.profile_applied">Perfil %s aplicado</string>
   <string id="msg.profile_empty">Escribe primero un nombre</string>
   <string id="menu.dev_mode">Modo desarrollo</string>
