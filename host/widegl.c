@@ -232,7 +232,7 @@ static void fbo_size(int w, int h)
         fbo_stencil = p_glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
         if (!fbo_stencil) p_glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, 0);
     }
-    if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) host_log("widegl: framebuffer incomplete (%dx%d)", w, h);
+    if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { static int n_; if (n_++ < 8) host_log("widegl: framebuffer incomplete (%dx%d)", w, h); }
     fbo_w = w; fbo_h = h;
 }
 
@@ -309,7 +309,7 @@ static unsigned finish(int W, int H, int S, int *outw, int *outh)
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
         p_glBindFramebuffer(GL_FRAMEBUFFER, fbo_avg);
         p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, avg_tex, 0);
-        if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { host_log("widegl: 1x framebuffer incomplete (%dx%d)", w, h); p_glBindFramebuffer(GL_FRAMEBUFFER, 0); return fbo_tex; }
+        if (p_glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { static int lw_, lh_; if (lw_ != w || lh_ != h) { lw_ = w; lh_ = h; host_log("widegl: 1x framebuffer incomplete (%dx%d)", w, h); } p_glBindFramebuffer(GL_FRAMEBUFFER, 0); return fbo_tex; }
         avg_w = w; avg_h = h;
     }
     p_glBindFramebuffer(GL_FRAMEBUFFER, fbo_avg);
