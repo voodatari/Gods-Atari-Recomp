@@ -1037,9 +1037,11 @@ static void wx_step(void)
 }
 
 void amsnd_set_world(int w, int stage);
+static void shop_pace(void);
 uint32_t host_flip_hook(void)
 {
     amsnd_set_world(rd16(0x352), rd16(0x3D8));
+    shop_pace();
     if (in_game_ctx() && !rd16(0x508) && !getenv("GODS_NORASTERFIX")) {                  /* raster de colores de las ventanas: lo activa/desactiva el heroe al pasar por casillas de aviso ($1A094 pone $3DA = 1, $1A0A0 lo pone a 0; al caer por el pozo se apaga) y el juego no lo restaura al reaparecer en el punto de control: quedaba apagado hasta recargar. Se guarda su valor al fijarse el punto de control ($420/$422) y se devuelve al reaparecer (salto grande del heroe) */
         static uint16_t lcx, lcy; static int cp_flag = -1, have_h; static int lhx, lhy;
         { static uint16_t sig = 0xFFFF; uint16_t ns = (uint16_t)(rd16(0x352) * 16 + rd16(0x3E4)); if (ns != sig) { sig = ns; host_track_reset = 1; host_lact_rebuild_req(); } }          /* otro mundo o parte */
@@ -1251,6 +1253,22 @@ static void beep_tick(void)                         /* en cada paso del reproduc
     PUSH32(0x144D2u); call_dynamic(0x2006Cu);       /* la misma peticion que hace $144B4 (la rutina guarda y repone los registros) */
     beep_inside = 0; d0 = s0; d1 = s1; ret_addr = ra; set_sr(sr);
 }
+/* Ritmo del dinero en la tienda: cada vuelta del bucle ($13E00-$13EF0, cambio de pagina con $1ECAA) da un paso de $144B4 (750 hacia la puntuacion). En el ST la vuelta tarda 4 VBL
+ * (80 ms, 12,5 pasos por segundo, medido en Hatari); aqui 3 fotogramas (20 por segundo a 60 Hz). Mientras baja (o sube) el dinero, el cambio de pagina de la vuelta que dio el paso espera
+ * hasta 80 ms despues del anterior: 4,8 fotogramas de media a 60 Hz, 4 a 50 Hz. El resto de la tienda va como antes. GODS_SHOPPACEOLD=1: sin esperar */
+static int drain_step;
+static void shop_pace(void)
+{
+    static int old = -1; static double due = -1e9;
+    if (old < 0) old = getenv("GODS_SHOPPACEOLD") != NULL;
+    if (!drain_step) return;
+    drain_step = 0;
+    if (old || rd16(0x508) != 1) return;
+    double iv = machine_hz60() ? 4.8 : 4.0;
+    if ((double)frame_count > due + 2 * iv) due = (double)frame_count;          /* primer paso: sin esperar */
+    while ((double)frame_count < due) yield_to_host(RC_BUDGET);
+    due += iv;
+}
 int host_ym_send_ok(void) { return host_in_engine() && (click_frame == 0 || frame_count > click_frame + 30); }          /* fuera del motor (intro) tampoco */
 uint32_t host_sfx_hook(void)
 {
@@ -1267,6 +1285,7 @@ uint32_t host_sfx_hook(void)
             else if (a >= 0x1AF62 && a < 0x1AF62 + 8 * 200 && (a - 0x1AF62) % 8 == 0) fprintf(stderr, "[obj%d %d,%d]", (int)((a - 0x1AF62) / 8), (int16_t)rd16(a), (int16_t)rd16(a + 2));
             else if (a < 0x100000 - 4) fprintf(stderr, "[%d,%d]", (int16_t)rd16(a), (int16_t)rd16(a + 2)); }
         fprintf(stderr, "%c", 10); } }
+    if (!beep_inside && (d0 & 0xFFFF) == 29) { uint32_t r_ = rd32(a7) & 0xFFFFFF; if (r_ == 0x144D2u || r_ == 0x144FEu) drain_step = 1; }          /* paso del dinero de la tienda (shop_pace) */
     if (beep_throttle()) return 1;
     if (atari_bypass || sound_set != 1 || !amsnd_ready()) return 0;          /* sin el motor de Amiga (faltan los discos) suena el efecto del Atari */
     uint32_t id = d0 & 0xFFFF;
