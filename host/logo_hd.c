@@ -71,12 +71,42 @@ static int match(Letter *l, int X, int Y, const uint8_t *const *rows)
 
 /* machine.c (resolve de las pantallas fijas): fb = imagen de 320 x 200 ya en color, col = colores de cada indice en cada linea */
 static void apply(uint32_t *fb, const uint32_t (*col)[16]);
+static void logo_hd_apply2(uint32_t *fb, const uint32_t (*col)[16]);
+static void dump(const uint32_t *fb)
+{
+    { static char *fl; static int init_; if (!init_) { init_ = 1; fl = getenv("GODS_LOGOFB"); }          /* prueba: GODS_LOGOFB=f1,f2...: la imagen de esos fotogramas (320 x 200 ARGB, sin filtros) en logofb_<f>.bin */
+      if (fl) { char k[24]; snprintf(k, sizeof k, ",%llu,", (unsigned long long)frame_count); char b2[1100]; snprintf(b2, sizeof b2, ",%s,", fl);
+          if (strstr(b2, k)) { char pth[64]; snprintf(pth, sizeof pth, "logofb_%llu.bin", (unsigned long long)frame_count); unsigned lum = 0; for (int q = 0; q < 320 * 200; q += 7) lum += (fb[q] >> 8) & 255; static uint64_t lf; static unsigned best; if (frame_count != lf) { lf = frame_count; best = 0; }          /* la mas luminosa de las del fotograma */
+              if (lum >= best && lum) { best = lum; FILE *f = fopen(pth, "wb"); if (f) { fwrite(fb, 4, 320 * 200, f); fclose(f); } } } } }
+}
 void logo_hd_apply(uint32_t *fb, const uint32_t (*col)[16])
+{
+    logo_hd_apply2(fb, col); dump(fb);
+}
+static void logo_hd_apply2(uint32_t *fb, const uint32_t (*col)[16])
 {
     static int lg = -1; if (lg < 0) lg = getenv("GODS_LOGOPERF") != NULL;
     if (!lg) { apply(fb, col); return; }
     static double sum; static int n; clock_t t0 = clock(); apply(fb, col); sum += (double)(clock() - t0) / CLOCKS_PER_SEC;
     if (++n == 300) { fprintf(stderr, "[f%llu] logo: %.3f ms de media%c", (unsigned long long)frame_count, sum * 1000.0 / n, 10); sum = 0; n = 0; }          /* GODS_LOGOPERF=1: lo que cuesta */
+}
+/* Progreso del fundido en la linea Y (0..1). Los fundidos del juego van de un color comun a todos los indices (negro, gris, blanco) a la paleta del logo: lo que se
+ * ensena es U + t (original - U). t sale de comparar, entre todos los colores del logo (sin los oscuros, que pueden compartir indice), las diferencias de lo ensenado con
+ * las de la paleta de la hoja (minimos cuadrados; U se cancela). El color nuevo es lo ensenado + t (nuevo - original): en los grises lisos t = 0 (gris liso, como en el ST),
+ * del blanco al dorado aparece ya la version editada al paso del fundido, y a pleno color t = 1 (el color nuevo). */
+static uint8_t M[16]; static double trow[200]; static uint8_t tok[200];
+static double fade_t(int Y, const uint32_t (*col)[16], const uint32_t *clean)
+{
+    if (tok[Y]) return trow[Y];
+    double s[16][3], c[16][3], ms[3] = { 0 }, mc[3] = { 0 }; int n = 0;
+    for (int ix = 0; ix < 16; ix++) { if ((dark >> ix & 1) || M[ix] > 15) continue;
+        for (int k = 0; k < 3; k++) { s[n][k] = (col[Y][M[ix]] >> (16 - 8 * k)) & 255; c[n][k] = (clean[ix] >> (16 - 8 * k)) & 255; ms[k] += s[n][k]; mc[k] += c[n][k]; } n++; }
+    double t = 1.0;
+    if (n >= 2) { double num = 0, den = 0; for (int k = 0; k < 3; k++) { ms[k] /= n; mc[k] /= n; }
+        for (int i = 0; i < n; i++) for (int k = 0; k < 3; k++) { num += (s[i][k] - ms[k]) * (c[i][k] - mc[k]); den += (c[i][k] - mc[k]) * (c[i][k] - mc[k]); }
+        if (den > 0) t = num / den; }
+    t = t < 0 ? 0 : t > 0.97 ? 1 : t;          /* a pleno color, 1 (el blanco del titulo es algo mas oscuro que el de la hoja) */
+    tok[Y] = 1; trow[Y] = t; return t;
 }
 int host_level_running(void);
 static void apply(uint32_t *fb, const uint32_t (*col)[16])
@@ -88,7 +118,7 @@ static void apply(uint32_t *fb, const uint32_t (*col)[16])
     static const uint8_t *rows[200]; for (int y = 0; y < 200; y++) rows[y] = machine_shown_indices(y);
     uint32_t clean[16]; machine_pal_conv(lpal, clean);
     static int lg = -1; if (lg < 0) lg = getenv("GODS_LOGOLOG") != NULL;
-    static unsigned calls; calls++;
+    static unsigned calls; calls++; int merged = 0;
     for (int k = 0; k < NL; k++) {
         Letter *l = &L[k]; int w = l->x1 - l->x0 + 1, h = l->y1 - l->y0 + 1, was = l->found;
         if (!(l->found && match(l, l->fx, l->fy, rows))) {
@@ -98,21 +128,14 @@ static void apply(uint32_t *fb, const uint32_t (*col)[16])
         }
         if (lg && l->found != was) fprintf(stderr, "[f%llu] logo: letra %d %s (%d,%d)%c", (unsigned long long)frame_count, k, l->found ? "en" : "ya no esta", l->fx, l->fy, 10);
         if (!l->found) continue;
+        if (!merged) { merged = 1; memset(tok, 0, sizeof tok); memset(M, 0xFF, sizeof M); for (int q = 0; q < NL; q++) if (L[q].found) for (int ix = 0; ix < 16; ix++) if (M[ix] > 15 && L[q].map[ix] < 16) M[ix] = L[q].map[ix]; }          /* indices de la hoja -> pantalla de las letras encontradas (para fade_t) */
         for (int i = 0; i < l->n; i++) {
             int dy = l->pts[i] >> 8, dx = l->pts[i] & 255; uint32_t nc = lnew[l->y0 + dy][l->x0 + dx]; if (!nc) continue;
             int Y = l->fy + dy, X = l->fx + dx, ix = lidx[l->y0 + dy][l->x0 + dx], sv = l->map[ix];
             if (sv > 15 || (rows[Y][X] & 15) != sv) continue;          /* lo que tapa el logo (o los pixeles que el juego dibuja distintos) se queda como esta */
-            /* color que se ensena + (nuevo - original) por b y por w. b: el brillo del fundido (lo que se ensena = original por b, minimos cuadrados). w: cuanto se parece lo que se
-             * ensena al original con ese brillo; si la paleta ensena otra cosa (los grises y el blanco del fundido de la intro) w = 0 y queda el color del juego, liso como en el ST
-             * (con la diferencia entera salian bandas de colores en los grises). A pleno brillo, el color nuevo. */
-            uint32_t s = col[Y][sv], c = clean[ix]; double sc = 0, cc = 0, ss = 0, e = 0;
-            for (int sh = 16; sh >= 0; sh -= 8) { double a = (s >> sh) & 255, q = (c >> sh) & 255; sc += a * q; cc += q * q; ss += a * a; }
-            if (cc <= 0 || ss <= 0) continue;
-            double b = sc / cc; for (int sh = 16; sh >= 0; sh -= 8) { double d = ((s >> sh) & 255) - b * ((c >> sh) & 255); e += d * d; }
-            double r = sqrt(e / ss), wgt = r <= 0.08 ? 1.0 : r >= 0.25 ? 0.0 : (0.25 - r) / 0.17;          /* r: error relativo (cuantizado a los niveles del ST, un fundido oscuro da ~0,1) */
-            if (b > 1) b = 1; if (wgt <= 0) continue;
-            uint32_t o = 0xFF000000u;
-            for (int sh = 16; sh >= 0; sh -= 8) { double v = ((s >> sh) & 255) + ((double)((nc >> sh) & 255) - ((c >> sh) & 255)) * b * wgt + 0.5; o |= (uint32_t)(v < 0 ? 0 : v > 255 ? 255 : v) << sh; }
+            double t = fade_t(Y, col, clean); if (t <= 0) continue;
+            uint32_t s = col[Y][sv], c = clean[ix], o = 0xFF000000u;
+            for (int sh = 16; sh >= 0; sh -= 8) { double v = ((s >> sh) & 255) + ((double)((nc >> sh) & 255) - ((c >> sh) & 255)) * t + 0.5; o |= (uint32_t)(v < 0 ? 0 : v > 255 ? 255 : v) << sh; }
             fb[Y * 320 + X] = o;
         }
     }
