@@ -455,6 +455,7 @@ static void resolve(const uint8_t *src_idx, int S, uint32_t *dst)
         }
         else for (int x = 0; x < SCR_W; x++) { uint32_t c = pc[in[x]]; for (int k = 0; k < S; k++) out[x * S + k] = c; }
     }
+    if (!src_idx && S == 1) { extern void logo_hd_apply(uint32_t *fb, const uint32_t (*col)[16]); logo_hd_apply(dst, (const uint32_t (*)[16])col); }          /* logo grande con mas colores (host/logo_hd.c) */
 }
 /* Colores (como se ensenan con el modo de paleta elegido) de una paleta del ST.
  * Con ella el cielo en degradado de las pantallas fijas compara lo que se ensena con la paleta limpia de la imagen para sacar el brillo del fundido. */

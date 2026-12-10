@@ -178,6 +178,8 @@
   <string id="menu.shots_orig.hint">Con el área ampliada, los disparos del héroe se borran donde lo harían en la ventana de 1x (80 px pasado su borde) y solo alcanzan lo que en 1x estaría a su alcance, en vez de cruzar toda la pantalla ancha. Verás disparos que desaparecen en mitad de la pantalla y no podrás acertar a lo que hay en los márgenes. Sin ella los disparos llegan más lejos: puedes acertar antes a enemigos y objetos, así que lo que sueltan (llaves, bonus) puede caer en otro momento o lugar que en 1x.</string>
   <string id="menu.skin_tiles">Gráficos de los tiles</string>
   <string id="menu.skin_tiles.hint">Qué tiles se dibujan en los fondos: los del Atari (los del juego) o los de la versión de Amiga, que trae más y distintos (bolas al final de las escaleras, otras decoraciones). Los de Amiga se leen de la imagen de disco de Amiga (originals/Disk.2). Necesita el movimiento suave.</string>
+  <string id="menu.logo_hd">Logo mejorado</string>
+  <string id="menu.logo_hd.hint">El logo grande de GODS de la pantalla del título con más tonos de dorado. Apagado: el logo original.</string>
   <string id="val.skin.0">Atari</string>
   <string id="val.skin.1">Amiga</string>
   <string id="menu.skin_map">Mapa de decorado</string>

@@ -178,6 +178,8 @@
   <string id="menu.shots_orig.hint">With the widened view, the hero's shots vanish where they would in the 1x window (80 px past its edge) and only reach what would be in reach at 1x, instead of crossing the whole wide screen. You will see shots disappear mid-screen and cannot hit things in the margins. Off: shots reach further, so you can hit enemies and objects earlier and what they drop (keys, bonuses) may fall at another time or place than at 1x.</string>
   <string id="menu.skin_tiles">Tile graphics</string>
   <string id="menu.skin_tiles.hint">Which tiles are drawn in the backgrounds: the Atari ones (the game's) or those of the Amiga version, which has more and different ones (balls at the end of the ladders, other decorations). The Amiga ones are read from the Amiga disk image (originals/Disk.2). Needs smooth motion.</string>
+  <string id="menu.logo_hd">Enhanced logo</string>
+  <string id="menu.logo_hd.hint">The big GODS logo on the title screen with more shades of gold. Off: the original logo.</string>
   <string id="val.skin.0">Atari</string>
   <string id="val.skin.1">Amiga</string>
   <string id="menu.skin_map">Decoration map</string>
