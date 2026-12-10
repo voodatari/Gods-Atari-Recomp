@@ -2,13 +2,15 @@
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-Port nativo para Windows y Linux de **Gods** (The Bitmap Brothers, 1991), hecho recompilando estáticamente a C el código 68000 de la versión de Atari ST.
+Port nativo para Windows, Linux y macOS de **Gods** (The Bitmap Brothers, 1991), hecho recompilando estáticamente a C el código 68000 de la versión de Atari ST.
 El núcleo es el juego original sin cambios. A su alrededor, un anfitrión nuevo añade imagen ampliada 16:9, movimiento suave a 60 fps, sonido y gráficos de Amiga,
 partidas guardadas en cualquier momento, mando y mucho más. Cada añadido se puede apagar para volver al juego original.
 
 ![Gods en la vista ampliada 16:9](screenshots/gameplay.png)
 
 *English version: [README.md](README.md).*
+
+**Las versiones de Linux y macOS todavía no se han probado en hardware real**: si las pruebas, cualquier comentario (que funciona, o qué falla) se agradece mucho en [Issues](../../issues).
 
 **No incluye ficheros del juego.** Hacen falta tus propios discos de Atari ST (y los de Amiga: opcionales, pero **muy recomendables**).
 
@@ -26,9 +28,11 @@ El launcher guarda las partidas y las opciones en su propia carpeta para el jueg
 1. Descarga la versión para tu sistema en [Releases](../../releases):
    - Windows: `Gods-Atari-Recomp-vX.Y.Z-Windows-x64.zip`, descomprimido donde quieras; ejecuta `gods.exe`.
    - Linux: el `.AppImage` (dale permiso de ejecución y ábrelo) o el `.tar.xz` (descomprímelo y ejecuta `AppRun`).
+   - macOS 11 (Big Sur) o posterior, solo Mac con Apple Silicon (M1 o posterior, no Intel): `Gods-Atari-Recomp-vX.Y.Z-macOS-arm64.zip`, descomprimido; abre `Gods.app`. No está firmada con una cuenta de desarrollador de Apple, así que la primera vez macOS la bloquea: mira `README-macOS.txt` en el zip.
 2. Pon tus ficheros de disco en la carpeta `originals`:
    - Windows: `originals` junto a `gods.exe`.
    - Linux: `~/.local/share/gods/originals/`.
+   - macOS: `~/Library/Application Support/Gods/originals/`.
 3. Arranca el juego. Si falta un disco o no se reconoce, el juego muestra una pantalla que explica qué hace falta.
 
 ### Ficheros de disco que reconoce el juego
@@ -63,7 +67,7 @@ Las tres imágenes del disco 1 de Amiga marcadas `[cr CSL][t +54 NRG]` traen otr
 Todas las teclas y botones se cambian en el menú (pestaña **Controles**).
 
 ### Requisitos
-- Windows 10 o posterior (64 bits), o Linux x86-64 con glibc 2.35 o posterior (Ubuntu 22.04 o más nuevo y similares).
+- Windows 10 o posterior (64 bits), Linux x86-64 con glibc 2.35 o posterior (Ubuntu 22.04 o más nuevo y similares), o macOS 11 (Big Sur) o posterior en un Mac con procesador Apple Silicon (M1 o posterior; los Mac con procesador Intel no sirven).
 - Una tarjeta gráfica con OpenGL 3.3.
 
 ## Qué añade este port
@@ -77,6 +81,7 @@ La lógica del juego es el código 68000 original, recompilado. Estos son los ca
 - **Sombras en tiempo real** del héroe, enemigos, explosiones, objetos, textos y logotipo, con opacidad ajustable. Se quitan las sombras pintadas en los sprites originales para que no salgan dobles («Quitar sombras pintadas»), todos los objetos del suelo echan la suya y, si se amontonan, cada uno sombrea a los que tiene detrás.
 - **Filtros de pantalla**: filtrado bilineal suave, shaders CRT (propios y externos, como fakelottes), el aspecto de un monitor CRT original y marcadores de puntuación a escala entera.
 - **Gráficos de Atari o de Amiga.** Cambia entre los tiles y sprites del ST y los de Amiga (con los discos de Amiga).
+- **Logo mejorado**: el logo grande de GODS de la pantalla del título con más tonos de dorado.
 - **Laterales para las pantallas fijas** (título, tienda, héroe de la intro, cuadro final), para que también llenen una pantalla 16:9.
 - Vistas ampliadas de la pantalla de puntuación, de la tienda y del código de nivel, con el tendero centrado.
 
@@ -120,10 +125,10 @@ La lógica del juego es el código 68000 original, recompilado. Estos son los ca
 - El valor de la protección anticopia: por defecto el port usa el del disco original. Una opción («Castigo anticopia») da el comportamiento más duro de otras copias (guardianes con millones de puntos de vida, vidas que no suben).
 
 ## Dónde se guardan los ficheros
-| | Windows | Linux (AppImage / tar.xz) | RecompLauncher |
-|---|---|---|---|
-| Ficheros de disco | `originals/` junto a `gods.exe` | `~/.local/share/gods/originals/` | se eligen en el launcher |
-| Opciones (`options.json`) y partidas (`saves/`) | junto a `gods.exe` | `~/.config/gods/` | la carpeta de datos del launcher para el juego |
+| | Windows | Linux (AppImage / tar.xz) | macOS | RecompLauncher |
+|---|---|---|---|---|
+| Ficheros de disco | `originals/` junto a `gods.exe` | `~/.local/share/gods/originals/` | `~/Library/Application Support/Gods/originals/` | se eligen en el launcher |
+| Opciones (`options.json`) y partidas (`saves/`) | junto a `gods.exe` | `~/.config/gods/` | `~/Library/Application Support/Gods/` | la carpeta de datos del launcher para el juego |
 
 La primera vez, el juego crea `options.json` a partir de `data/options_default.json`.
 
@@ -132,14 +137,21 @@ La primera vez, el juego crea `options.json` a partir de `data/options_default.j
 **Windows.** Hacen falta Git Bash, Python y Zig como compilador (`pip install ziglang`).
 
     bash mk.sh                         # build/gods.exe (la primera vez tarda unos minutos: compila libopenmpt)
-    bash package-windows.sh v1.0.5     # dist/Gods-Atari-Recomp-v1.0.5-Windows-x64.zip
+    bash package-windows.sh v1.0.6     # dist/Gods-Atari-Recomp-v1.0.6-Windows-x64.zip
 
 **Linux.** Hacen falta gcc/g++, pkg-config y los ficheros de desarrollo de SDL2 y OpenGL (Debian/Ubuntu: `sudo apt install build-essential pkg-config libsdl2-dev libgl-dev`).
 
     bash build-linux.sh                # build-linux/gods
-    bash package-linux.sh v1.0.5       # dist/...-Linux-x64.AppImage y .tar.xz (necesita curl, squashfs-tools y xz)
+    bash package-linux.sh v1.0.6       # dist/...-Linux-x64.AppImage y .tar.xz (necesita curl, squashfs-tools y xz)
 
 Las versiones de Linux las compila GitHub Actions (`.github/workflows/linux.yml`) en un contenedor de Ubuntu 22.04. El workflow se lanza al subir una etiqueta `v*` y añade los ficheros a esa release.
+
+**macOS (Apple Silicon).** Hacen falta las herramientas de línea de órdenes de Xcode y el framework de SDL2 en `mac-deps/SDL2.framework`.
+
+    bash build-mac.sh                  # build-mac/gods
+    bash package-mac.sh v1.0.6         # dist/...-macOS-arm64.zip (Gods.app; DISKS=0 para un paquete sin ficheros de disco)
+
+Las versiones de macOS las compila GitHub Actions a mano (`gh workflow run mac.yml -f tag=v1.0.6`). Las máquinas Mac de GitHub no tienen tarjeta gráfica, así que allí solo se arranca como prueba de humo.
 
 ### Línea de órdenes y variables de entorno
 - `--disk1=<fichero> --disk2=<fichero>`: los discos de Atari ST que se usan en vez de buscarlos en `originals`. `--amiga1=<fichero> --amiga2=<fichero>`: los de Amiga (`--amiga1` solo, para `Gods.lha`). Si los discos de Atari dados así no se pueden leer, el juego sale con el código 3.
@@ -149,7 +161,7 @@ Las versiones de Linux las compila GitHub Actions (`.github/workflows/linux.yml`
 ### Organización del repositorio
 - `src/`, `host/`: el núcleo del port y el anfitrión (ventana, audio, presentación, GPU, menú).
 - `gen/`: el código C generado a partir del código 68000 del juego.
-- `port/`: la capa portable (hilos, ficheros, dibujo del menú, la ventana SDL de Linux, la AppImage).
+- `port/`: la capa portable (hilos, ficheros, dibujo del menú, la ventana SDL de Linux y macOS, la AppImage, las notas de macOS).
 - `data/`, `shaders/`: idiomas, las opciones por defecto, el mapa del área ampliada, los filtros de pantalla y la música de fondo (`data/music/credits.txt`).
 - `third_party/`: libopenmpt, minimp3, stb_vorbis, stb_truetype y la fuente Noto Sans (ver [`third_party/THIRD_PARTY.md`](third_party/THIRD_PARTY.md)).
 - `recomplauncher.json`: la descripción del juego para RecompLauncher.

@@ -1,7 +1,7 @@
 name: macOS build
 
 # Compila el port para macOS en Apple Silicon (arm64) y crea Gods-Atari-Recomp-<version>-macOS-arm64.zip (Gods.app con SDL2 dentro).
-# Despues lo arranca con los discos de originals/ (solo en el repositorio privado) y guarda capturas y el registro como artefacto:
+# Despues lo arranca con los discos de originals/ (solo si estan: repositorio privado) y guarda capturas y el registro como artefacto:
 # las maquinas de GitHub no tienen tarjeta grafica, asi que es una prueba de humo, no una prueba en hardware real.
 # Solo a mano (gh workflow run mac.yml): en un repositorio privado los minutos de macOS cuentan x10.
 on:
@@ -55,12 +55,16 @@ jobs:
       # sin tarjeta grafica macOS dibuja con su OpenGL por software (Apple Software Renderer): ~1 fotograma por segundo, asi que
       # solo se comprueba que arranca y dibuja (hasta el fotograma 200; el juego se cierra tras la ultima captura)
       - name: Smoke test (boot with the disks, software OpenGL)
+        if: hashFiles('originals/**') != ''
         continue-on-error: true
         run: bash .github/mac-smoke.sh title 260 GODS_SHOTFRAMES=100,200
 
-      # repositorio privado: Gods.app lleva los discos dentro (Contents/Resources/originals)
+      # repositorio privado (con originals/): Gods.app lleva los discos dentro (Contents/Resources/originals); en el publico, sin ningun dato del juego
       - name: Package
-        run: bash package-mac.sh "${{ steps.ver.outputs.ver }}"
+        run: |
+          if [ -d originals ] && [ -n "$(ls -A originals)" ]; then DISKS=1; else DISKS=0; fi
+          echo "DISKS=$DISKS" >> "$GITHUB_ENV"
+          DISKS=$DISKS bash package-mac.sh "${{ steps.ver.outputs.ver }}"
 
       - name: Check the package
         run: |
@@ -71,8 +75,8 @@ jobs:
           test -x "$app/Contents/MacOS/gods" && test -d "$app/Contents/Frameworks/SDL2.framework"
           test -f "$app/Contents/Resources/data/options_default.json" && test -f "$app/Contents/Resources/recomplauncher.json"
           test "$(ls "$app"/Contents/Resources/music/*.mp3 | wc -l)" -ge 8
-          ls -la "$app/Contents/Resources/originals"
-          test -n "$(ls -A "$app/Contents/Resources/originals")"
+          if [ "$DISKS" = 1 ]; then ls -la "$app/Contents/Resources/originals"; test -n "$(ls -A "$app/Contents/Resources/originals")"; else test ! -e "$app/Contents/Resources/originals"; fi
+          test -f "$app/Contents/Resources/gods.icns"
           shasum -a 256 "$GITHUB_WORKSPACE/dist/"*
 
       - uses: actions/upload-artifact@v4

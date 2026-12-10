@@ -14,6 +14,8 @@ out_dir="${OUT:-$root/dist}"
 fw="${SDL2_FW:-$root/mac-deps}"
 name="Gods-Atari-Recomp-$ver-macOS-arm64"
 disks="${DISKS:-1}"
+# la version del menu (src/version.h) tiene que ser la de la etiqueta (salvo en las pruebas sin etiqueta)
+if [[ "$ver" == v* ]] && ! grep -q "GODS_VERSION \"${ver#v}\"" "$root/src/version.h"; then printf 'src/version.h does not say %s\n' "${ver#v}" >&2; exit 1; fi
 
 for path in "$build_dir/gods" "$build_dir/data/options_default.json" "$build_dir/shaders" "$build_dir/music" "$build_dir/laterals.txt" \
     "$build_dir/recomplauncher.json" "$fw/SDL2.framework" "$root/port/appimage/gods.png" "$root/port/mac/README-macOS.txt" \
