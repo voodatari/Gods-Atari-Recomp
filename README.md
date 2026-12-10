@@ -132,12 +132,12 @@ The first time it runs, the game creates `options.json` from `data/options_defau
 **Windows.** You need Git Bash, Python and Zig as the compiler (`pip install ziglang`).
 
     bash mk.sh                         # build/gods.exe (the first build takes a few minutes: it compiles libopenmpt)
-    bash package-windows.sh v1.0.4     # dist/Gods-Atari-Recomp-v1.0.4-Windows-x64.zip
+    bash package-windows.sh v1.0.5     # dist/Gods-Atari-Recomp-v1.0.5-Windows-x64.zip
 
 **Linux.** You need gcc/g++, pkg-config, SDL2 and OpenGL development files (Debian/Ubuntu: `sudo apt install build-essential pkg-config libsdl2-dev libgl-dev`).
 
     bash build-linux.sh                # build-linux/gods
-    bash package-linux.sh v1.0.4       # dist/...-Linux-x64.AppImage and .tar.xz (needs curl, squashfs-tools, xz)
+    bash package-linux.sh v1.0.5       # dist/...-Linux-x64.AppImage and .tar.xz (needs curl, squashfs-tools, xz)
 
 Releases for Linux are built by GitHub Actions (`.github/workflows/linux.yml`) in an Ubuntu 22.04 container. The workflow runs when a `v*` tag is pushed and adds the files to that release.
 

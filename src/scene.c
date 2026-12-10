@@ -136,8 +136,8 @@ void scene_score_begin(void)                                                    
 }
 /* Capa de texto: las primitivas de dibujo de la pantalla de puntuacion y de la del codigo de nivel se pintan TAMBIEN aqui, a 1x y con fondo transparente (0xFF), ademas de en la pagina del juego.
  * El presentador ampliado la escala y la pega encima del mapa (scene_text_overlay); no se recorta nada de la imagen del juego. Se vacia con el primer dibujo tras un paso del bucle de nivel. */
-static int sc_lay_score, sc_prev_score, sc_loops_since;
-int scene_gameover_text;          /* "GAME OVER" (ver scene_sprite_hook): va a la capa de texto, centrada en la vista ampliada */          /* la capa (o la anterior) es la de la puntuacion (lleva los cuadros de los iconos y el marcador) */
+static int sc_lay_score, sc_prev_score, sc_loops_since;          /* la capa (o la anterior) es la de la puntuacion (lleva los cuadros de los iconos y el marcador) */
+int scene_gameover_text;          /* "GAME OVER" (ver scene_sprite_hook): va a la capa de texto, centrada en la vista ampliada */
 static uint8_t sc_lay[320 * 192], sc_prev[320 * 192]; static int sc_ov_clear = 1, sc_prev_on; static uint32_t sc_lay_pg;          /* sc_prev: la capa anterior, que se sigue ensenando mientras se vea la pagina de antes (el juego ya dibuja la pantalla siguiente en la oculta: p. ej. el codigo de nivel durante el fundido de salida de la puntuacion) */
 uint64_t scene_pass_frame;          /* fotograma en que empezo la pantalla del codigo de nivel (hostfns.c) */
 /* Retraso con que se presenta la imagen respecto al reloj de emulacion. Interpolar entre dos pasos del juego exige tener ya el SIGUIENTE: si un paso dura mas que el retraso (o igual: con
@@ -317,14 +317,14 @@ int scene_sprite_hook(int kind)
     { static int pl = -1; if (pl < 0) pl = getenv("GODS_PASSLOG") != NULL; if (pl && host_pass_screen) fprintf(stderr, "PASS f%llu kind=%d nivel=%d x=%d y=%d ret=%06X%c", (unsigned long long)frame_count, kind, in_level(), (int16_t)d0, (int16_t)d1, rd32(a7) & 0xFFFFFF, 10); }
     /* area ampliada: el bucle de particulas ($C9A2) descarta las que se salen de la ventana ampliada, y las que quedan fuera de 320 x 192 no pueden pintarse en la pagina del juego (escribirian despues de su fin, sobre las tablas del juego) */
     int safe = kind == 3 && host_wide && ((int16_t)d0 < 0 || (int16_t)d0 >= 320 || (int16_t)d1 < 0 || (int16_t)d1 >= 192);
-    int pass_text = host_pass_screen && (rd32(a7) & 0xFFFFFF) == 0x413Au;
+    int pass_text = host_pass_screen && (rd32(a7) & 0xFFFFFF) == 0x413Au;          /* pantalla del codigo de nivel: su texto ($4120) se dibuja dentro del redibujado del nivel ($1043A pasa por el gancho del bucle, $1045E): va a la capa de texto como el de la puntuacion, no a la escena */
     /* "GAME OVER" ($134CC -> $134AE -> $4120): el juego lo centra en su ventana de 320 px, que en la vista ampliada no esta en el centro si la camara esta pegada al borde del mapa (salia a la
      * izquierda). Con el area ampliada va a la capa de texto (centrada, como la de la puntuacion) y no se pinta en la pagina. GODS_GAMEOVEROLD=1: como antes */
     int go_text = 0;
     { static int go_old = -1; if (go_old < 0) go_old = getenv("GODS_GAMEOVEROLD") != NULL;
       if (!go_old && host_wide && kind == 2 && (rd32(a7) & 0xFFFFFF) == 0x413Au) for (uint32_t k = 4; k <= 64; k += 2) if ((rd32(a7 + k) & 0xFFFFFF) == 0x134D2u) { go_text = 1; break; } }
     if (go_text && getenv("GODS_SCLOG")) fprintf(stderr, "SC f%llu GAME OVER kind=%d x=%d y=%d nivel=%d%c", (unsigned long long)frame_count, kind, (int16_t)d0, (int16_t)d1, in_level(), 10);
-    if (go_text) { if (!scene_gameover_text) sc_ov_clear = 1; scene_gameover_text = 1; pass_text = 1; }          /* pantalla del codigo de nivel: su texto ($4120) se dibuja dentro del redibujado del nivel ($1043A pasa por el gancho del bucle, $1045E): va a la capa de texto como el de la puntuacion, no a la escena */
+    if (go_text) { if (!scene_gameover_text) sc_ov_clear = 1; scene_gameover_text = 1; pass_text = 1; }
     if (!in_level() || pass_text) {                                     /* fuera del bucle de nivel: si $3AE != 0 es la pantalla de puntuacion: se anota el rectangulo de lo que dibuja (texto de 16 px, iconos de 32 px) para que la mascara del texto sea solo eso */
         { static int sl = -1; if (sl < 0) sl = getenv("GODS_SCLOG") != NULL; if (sl && (rd16(0x3AE) || host_pass_screen)) fprintf(stderr, "SC f%llu kind=%d x=%d y=%d idx=%d rows=%d dest=%06X ret=%06X%c", (unsigned long long)frame_count, kind, (int16_t)d0, (int16_t)d1, (int)(d2 & 0xFFFF), (int)rd16(rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)((d2 & 0xFFFF) << 3) + 2) + 1, rd32(0x110A), rd32(a7) & 0xFFFFFF, 10); }
         if ((rd16(0x3AE) || host_pass_screen || go_text) && kind != 3 && sc_n < SC_RECTS) {                /* (se vacian al volver el bucle de nivel: los iconos se dibujan una sola vez) */
@@ -1272,7 +1272,8 @@ void scene_ticker_push(double t)
     if (host_wide_req && host_vw > 320 && host_vw <= TKW) {                 /* el texto entra por el borde derecho de la ventana y sale por el izquierdo: la tira ancha se desplaza como el rotulo y a la derecha se escribe lo que pinta el juego */
         int vw = host_vw, ex = (vw - 320) / 2; n.wvw = vw;          /* el rotulo del juego en el centro (ex a cada lado): a la izquierda lo que ya salio de el, a la derecha la barra vacia */
         const TickRow *p = tk_n && tk[tk_n - 1].wvw == vw ? &tk[tk_n - 1] : NULL;
-        if (p && !getenv("GODS_TICKKEEPOLD")) for (int y = 0; y < 8; y++) if (tick_bg(n.px + y * SC_W) != tick_bg(p->px + y * SC_W)) { p = NULL; break; }          /* cambio de pantalla (la barra tiene otro fondo, p. ej. al volver de la tienda): lo de antes no sigue a la izquierda. Si no, las lineas 192-199 de la tienda se quedaban
+        static int tk_old = -1; if (tk_old < 0) tk_old = getenv("GODS_TICKKEEPOLD") != NULL;
+        if (p && !tk_old) for (int y = 0; y < 8; y++) if (tick_bg(n.px + y * SC_W) != tick_bg(p->px + y * SC_W)) { p = NULL; break; }          /* cambio de pantalla (la barra tiene otro fondo, p. ej. al volver de la tienda): lo de antes no sigue a la izquierda. Si no, las lineas 192-199 de la tienda se quedaban
                                                                                                                                                                                    para siempre en el primer cuarto del rotulo (sin texto que se desplace no se borran). GODS_TICKKEEPOLD=1: como antes */
         static int drain, last_shift;
         if (n.shift) { last_shift = n.shift; drain = ex / abs(n.shift) + 180; }                 /* con solo la linea lisa a la vista el desplazamiento no se puede medir (todos empatan): se sigue con el ultimo durante 3 s */
