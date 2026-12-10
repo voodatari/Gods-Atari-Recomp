@@ -22,6 +22,7 @@
   <string id="sep.keyboard">TECLADO</string>
   <string id="sep.gamepad_both_pads">MANDO (los dos mandos)</string>
   <string id="sep.latency">LATENCIA</string>
+  <string id="sep.version">VERSIÓN</string>
   <string id="sep.credits">CRÉDITOS</string>
 
   <!-- Menu items and their explanations -->

@@ -22,6 +22,7 @@
   <string id="sep.keyboard">KEYBOARD</string>
   <string id="sep.gamepad_both_pads">GAMEPAD (both pads)</string>
   <string id="sep.latency">LATENCY</string>
+  <string id="sep.version">VERSION</string>
   <string id="sep.credits">CREDITS</string>
 
   <!-- Menu items and their explanations -->

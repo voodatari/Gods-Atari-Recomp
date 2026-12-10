@@ -15,6 +15,8 @@ tool_sha256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
 runtime_url="https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64"
 runtime_sha256="617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46"
 
+# la version del menu (src/version.h) tiene que ser la de la etiqueta
+grep -q "GODS_VERSION \"${ver#v}\"" "$root/src/version.h" || { printf 'src/version.h does not say %s\n' "${ver#v}" >&2; exit 1; }
 for path in "$build_dir/gods" "$build_dir/data" "$build_dir/shaders" "$build_dir/music" "$build_dir/laterals.txt" \
     "$root/port/appimage/AppRun" "$root/port/appimage/gods.desktop" "$root/port/appimage/gods.png" "$root/README.md" "$root/README.es.md" "$root/third_party/THIRD_PARTY.md" "$build_dir/recomplauncher.json" \
     "$build_dir/data/options_default.json"; do

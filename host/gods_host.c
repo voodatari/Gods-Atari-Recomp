@@ -85,6 +85,7 @@ extern int skin_mode, skin_map;
 #include "../src/tilemark.h"
 #include "../src/bgrender.h"
 #include "../src/worldx.h"
+#include "../src/version.h"
 static int state_slot;
 static double pf_Test;                                                 /* periodo del refresco estimado (s) */
 /* Retraso de fotograma (como en RetroArch): tras el sincronismo vertical se espera antes de leer el mando y calcular el fotograma, para que la lectura quede lo mas cerca posible de la
@@ -1235,6 +1236,8 @@ static void fill_options(int have_gl)
     add_choice("menu.language", "menu.language.hint", lg_nch, lg_txt, lg_get, lg_set);
     add_action("menu.restore_default_options", "menu.restore_default_options.hint", act_restore);
     add_bool("menu.dev_mode", "menu.dev_mode.hint", g_dev, s_dev);
+    add_sep("sep.version", 0);
+    add_sep("v" GODS_VERSION, 1);
     add_sep("sep.credits", 0);
     add_sep("Claude Sonnet 5.5 & VooD", 1);
     add_sep("", 0);
@@ -2423,7 +2426,9 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
         static int perf_on = -1; static double pf_dtmax, pf_run, pf_pres, pf_draw, pf_last, pf_sub[3]; static int pf_n, pf_late; static double pf_t[4];
         if (perf_on < 0) perf_on = getenv("GODS_PERF2") != NULL || getenv("GODS_HITCH") != NULL;
         if (perf_on) { pf_t[0] = now; if (dt > pf_dtmax) pf_dtmax = dt; if (dt > 1.5 / (machine_hz60() ? 60.0 : 50.0)) pf_late++; pf_n++; }
-        { static int opened; if (getenv("GODS_OPENMENU") && !opened && now - t0 > atof(getenv("GODS_OPENMENU"))) { opened = 1; open_menu(); kbd_state = 0; } }
+        { static int opened; static double topen; if (getenv("GODS_OPENMENU") && !opened && now - t0 > atof(getenv("GODS_OPENMENU"))) { opened = 1; topen = now; open_menu(); kbd_state = 0;
+              const char *mf = getenv("GODS_MENUFOCUS"); char tb[64], itm[96]; if (mf && sscanf(mf, "%63[^:]:%95s", tb, itm) == 2) { menu_focus(menu_options, tb, itm); menu_drawn_sig[0] = 0; } }          /* prueba: GODS_MENUFOCUS=pestana:fila */
+          if (opened == 1 && getenv("GODS_MENUSHOT") && now - topen > 1.0) { opened = 2; video_screenshot(getenv("GODS_MENUSHOT")); } }          /* prueba: captura del menu 1 s despues de abrirlo */
         { static long ma = -2; if (ma == -2) ma = getenv("GODS_MARKAT") ? atol(getenv("GODS_MARKAT")) : -1; if (ma >= 0 && game_frames >= ma && !mark_mode) { ma = -1; mark_enter(); } }          /* prueba: entra en el modo marcar en ese fotograma */
         if (opt_fdelay && !getenv("GODS_FIXEDHZ")) {                                      /* retraso de fotograma */
             double Tp = pf_Test > 0.004 ? pf_Test : 1.0 / 60, want = fd_ms[opt_fdelay] < 0 ? Tp - fd_work * 1.6 - 0.0025 - fd_pen : fd_ms[opt_fdelay] / 1000.0;
