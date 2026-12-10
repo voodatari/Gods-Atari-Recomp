@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <math.h>
 #include "machine.h"
 #include "logo_hd.h"
 
@@ -101,11 +102,17 @@ static void apply(uint32_t *fb, const uint32_t (*col)[16])
             int dy = l->pts[i] >> 8, dx = l->pts[i] & 255; uint32_t nc = lnew[l->y0 + dy][l->x0 + dx]; if (!nc) continue;
             int Y = l->fy + dy, X = l->fx + dx, ix = lidx[l->y0 + dy][l->x0 + dx], sv = l->map[ix];
             if (sv > 15 || (rows[Y][X] & 15) != sv) continue;          /* lo que tapa el logo (o los pixeles que el juego dibuja distintos) se queda como esta */
-            /* color que se ensena + (nuevo - original) por el brillo del fundido: a pleno brillo, el color nuevo; en los fundidos (y en el destello blanco de la intro) va con la paleta */
-            uint32_t s = col[Y][sv], c = clean[ix]; unsigned ls = ((s >> 16) & 255) + ((s >> 8) & 255) + (s & 255), lc = ((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255);
-            if (!lc) continue;
-            double b = (double)ls / lc; if (b > 1) b = 1; uint32_t o = 0xFF000000u;
-            for (int sh = 16; sh >= 0; sh -= 8) { double v = ((s >> sh) & 255) + ((double)((nc >> sh) & 255) - ((c >> sh) & 255)) * b + 0.5; o |= (uint32_t)(v < 0 ? 0 : v > 255 ? 255 : v) << sh; }
+            /* color que se ensena + (nuevo - original) por b y por w. b: el brillo del fundido (lo que se ensena = original por b, minimos cuadrados). w: cuanto se parece lo que se
+             * ensena al original con ese brillo; si la paleta ensena otra cosa (los grises y el blanco del fundido de la intro) w = 0 y queda el color del juego, liso como en el ST
+             * (con la diferencia entera salian bandas de colores en los grises). A pleno brillo, el color nuevo. */
+            uint32_t s = col[Y][sv], c = clean[ix]; double sc = 0, cc = 0, ss = 0, e = 0;
+            for (int sh = 16; sh >= 0; sh -= 8) { double a = (s >> sh) & 255, q = (c >> sh) & 255; sc += a * q; cc += q * q; ss += a * a; }
+            if (cc <= 0 || ss <= 0) continue;
+            double b = sc / cc; for (int sh = 16; sh >= 0; sh -= 8) { double d = ((s >> sh) & 255) - b * ((c >> sh) & 255); e += d * d; }
+            double r = sqrt(e / ss), wgt = r <= 0.08 ? 1.0 : r >= 0.25 ? 0.0 : (0.25 - r) / 0.17;          /* r: error relativo (cuantizado a los niveles del ST, un fundido oscuro da ~0,1) */
+            if (b > 1) b = 1; if (wgt <= 0) continue;
+            uint32_t o = 0xFF000000u;
+            for (int sh = 16; sh >= 0; sh -= 8) { double v = ((s >> sh) & 255) + ((double)((nc >> sh) & 255) - ((c >> sh) & 255)) * b * wgt + 0.5; o |= (uint32_t)(v < 0 ? 0 : v > 255 ? 255 : v) << sh; }
             fb[Y * 320 + X] = o;
         }
     }
