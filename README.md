@@ -137,21 +137,21 @@ The first time it runs, the game creates `options.json` from `data/options_defau
 **Windows.** You need Git Bash, Python and Zig as the compiler (`pip install ziglang`).
 
     bash mk.sh                         # build/gods.exe (the first build takes a few minutes: it compiles libopenmpt)
-    bash package-windows.sh v1.0.6     # dist/Gods-Atari-Recomp-v1.0.6-Windows-x64.zip
+    bash package-windows.sh v1.0.7     # dist/Gods-Atari-Recomp-v1.0.7-Windows-x64.zip
 
 **Linux.** You need gcc/g++, pkg-config, SDL2 and OpenGL development files (Debian/Ubuntu: `sudo apt install build-essential pkg-config libsdl2-dev libgl-dev`).
 
     bash build-linux.sh                # build-linux/gods
-    bash package-linux.sh v1.0.6       # dist/...-Linux-x64.AppImage and .tar.xz (needs curl, squashfs-tools, xz)
+    bash package-linux.sh v1.0.7       # dist/...-Linux-x64.AppImage and .tar.xz (needs curl, squashfs-tools, xz)
 
 Releases for Linux are built by GitHub Actions (`.github/workflows/linux.yml`) in an Ubuntu 22.04 container. The workflow runs when a `v*` tag is pushed and adds the files to that release.
 
 **macOS (Apple Silicon).** You need the Xcode command line tools and the SDL2 framework in `mac-deps/SDL2.framework`.
 
     bash build-mac.sh                  # build-mac/gods
-    bash package-mac.sh v1.0.6         # dist/...-macOS-arm64.zip (Gods.app; DISKS=0 for a package without disk files)
+    bash package-mac.sh v1.0.7         # dist/...-macOS-arm64.zip (Gods.app; DISKS=0 for a package without disk files)
 
-Releases for macOS are built by GitHub Actions by hand (`gh workflow run mac.yml -f tag=v1.0.6`). GitHub's Mac machines have no graphics card, so the build is only started there as a smoke test.
+Releases for macOS are built by GitHub Actions by hand (`gh workflow run mac.yml -f tag=v1.0.7`). GitHub's Mac machines have no graphics card, so the build is only started there as a smoke test.
 
 ### Command line and environment
 - `--disk1=<file> --disk2=<file>`: the Atari ST disks to use instead of searching `originals`. `--amiga1=<file> --amiga2=<file>`: the Amiga ones (`--amiga1` alone for `Gods.lha`). If the Atari disks given this way can't be read, the game exits with code 3.

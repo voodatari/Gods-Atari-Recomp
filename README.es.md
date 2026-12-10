@@ -137,21 +137,21 @@ La primera vez, el juego crea `options.json` a partir de `data/options_default.j
 **Windows.** Hacen falta Git Bash, Python y Zig como compilador (`pip install ziglang`).
 
     bash mk.sh                         # build/gods.exe (la primera vez tarda unos minutos: compila libopenmpt)
-    bash package-windows.sh v1.0.6     # dist/Gods-Atari-Recomp-v1.0.6-Windows-x64.zip
+    bash package-windows.sh v1.0.7     # dist/Gods-Atari-Recomp-v1.0.7-Windows-x64.zip
 
 **Linux.** Hacen falta gcc/g++, pkg-config y los ficheros de desarrollo de SDL2 y OpenGL (Debian/Ubuntu: `sudo apt install build-essential pkg-config libsdl2-dev libgl-dev`).
 
     bash build-linux.sh                # build-linux/gods
-    bash package-linux.sh v1.0.6       # dist/...-Linux-x64.AppImage y .tar.xz (necesita curl, squashfs-tools y xz)
+    bash package-linux.sh v1.0.7       # dist/...-Linux-x64.AppImage y .tar.xz (necesita curl, squashfs-tools y xz)
 
 Las versiones de Linux las compila GitHub Actions (`.github/workflows/linux.yml`) en un contenedor de Ubuntu 22.04. El workflow se lanza al subir una etiqueta `v*` y añade los ficheros a esa release.
 
 **macOS (Apple Silicon).** Hacen falta las herramientas de línea de órdenes de Xcode y el framework de SDL2 en `mac-deps/SDL2.framework`.
 
     bash build-mac.sh                  # build-mac/gods
-    bash package-mac.sh v1.0.6         # dist/...-macOS-arm64.zip (Gods.app; DISKS=0 para un paquete sin ficheros de disco)
+    bash package-mac.sh v1.0.7         # dist/...-macOS-arm64.zip (Gods.app; DISKS=0 para un paquete sin ficheros de disco)
 
-Las versiones de macOS las compila GitHub Actions a mano (`gh workflow run mac.yml -f tag=v1.0.6`). Las máquinas Mac de GitHub no tienen tarjeta gráfica, así que allí solo se arranca como prueba de humo.
+Las versiones de macOS las compila GitHub Actions a mano (`gh workflow run mac.yml -f tag=v1.0.7`). Las máquinas Mac de GitHub no tienen tarjeta gráfica, así que allí solo se arranca como prueba de humo.
 
 ### Línea de órdenes y variables de entorno
 - `--disk1=<fichero> --disk2=<fichero>`: los discos de Atari ST que se usan en vez de buscarlos en `originals`. `--amiga1=<fichero> --amiga2=<fichero>`: los de Amiga (`--amiga1` solo, para `Gods.lha`). Si los discos de Atari dados así no se pueden leer, el juego sale con el código 3.
