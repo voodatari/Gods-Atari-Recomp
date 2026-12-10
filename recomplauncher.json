@@ -48,7 +48,7 @@
     }
   ],
   "start": {
-    "program": ["gods.exe", "AppRun"],
+    "program": ["gods.exe", "AppRun", "Gods.app"],
     "args": ["--disk1={input:disc1}", "--disk2={input:disc2}", "--amiga1={input:amiga1}", "--amiga2={input:amiga2}"]
   },
   "config": [
@@ -109,6 +109,7 @@
   },
   "system": {
     "windows": { "version": "10", "graphics": { "opengl": "3.3" } },
-    "linux": { "glibc": "2.35", "graphics": { "opengl": "3.3" } }
+    "linux": { "glibc": "2.35", "graphics": { "opengl": "3.3" } },
+    "macos": { "version": "11", "graphics": { "opengl": "3.3" } }
   }
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Arma Gods.app con lo que compila build-mac.sh y lo comprime para una release:  bash package-mac.sh v1.0.0
-#   dist/Gods-Atari-Recomp-<version>-macOS-arm64.zip: una carpeta con Gods.app y LEEME / README (como abrirlo y donde van los discos).
+#   dist/Gods-Atari-Recomp-<version>-macOS-arm64.zip: en la raiz Gods.app, recomplauncher.json y README-macOS.txt (como abrirlo y donde van los discos).
 # SDL2.framework va dentro (Contents/Frameworks). Firma local (ad hoc): sin cuenta de desarrollador de Apple, macOS lo bloquea al
 # descargarlo y hay que abrirlo con clic derecho > Abrir (o quitar la cuarentena); se explica en el README.
 # Repositorio PRIVADO: por defecto mete los discos de originals/ dentro del .app (Contents/Resources/originals, el juego los lee de ahi).
@@ -83,6 +83,9 @@ if [[ "$disks" == 1 ]]; then
 fi
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
-cp "$root/port/mac/README-macOS.txt" "$top/"
-ditto -c -k --sequesterRsrc --keepParent "$top" "$out_dir/$name.zip"
+cp "$root/port/mac/README-macOS.txt" "$build_dir/recomplauncher.json" "$top/"
+# sin carpeta de primer nivel, como el zip de Windows: Gods.app, recomplauncher.json (RecompLauncher arranca el Gods.app que nombra
+# start.program) y README-macOS.txt en la raiz
+rm -f "$out_dir/$name.zip"
+ditto -c -k --sequesterRsrc "$top" "$out_dir/$name.zip"
 printf 'Created %s\n' "$out_dir/$name.zip"

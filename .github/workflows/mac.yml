@@ -68,9 +68,13 @@ jobs:
 
       - name: Check the package
         run: |
-          cd "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/pkg" && cd "$RUNNER_TEMP/pkg"
           ditto -x -k "$GITHUB_WORKSPACE/dist/Gods-Atari-Recomp-${{ steps.ver.outputs.ver }}-macOS-arm64.zip" .
-          app="Gods-Atari-Recomp-${{ steps.ver.outputs.ver }}-macOS-arm64/Gods.app"
+          ls -la
+          # RecompLauncher: recomplauncher.json en la raiz y su start.program nombra Gods.app; requisitos del Mac en system.macos
+          test -f recomplauncher.json && test -f README-macOS.txt
+          python3 -c "import json; j=json.load(open('recomplauncher.json')); assert 'Gods.app' in j['start']['program'] and 'macos' in j['system']"
+          app="Gods.app"
           codesign --verify --deep --strict "$app"
           test -x "$app/Contents/MacOS/gods" && test -d "$app/Contents/Frameworks/SDL2.framework"
           test -f "$app/Contents/Resources/data/options_default.json" && test -f "$app/Contents/Resources/recomplauncher.json"
