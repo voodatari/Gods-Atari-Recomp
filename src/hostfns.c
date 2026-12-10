@@ -1228,22 +1228,22 @@ static int sfx_where(uint32_t ret, float *pan, float *gain)          /* devuelve
 /* Clics de los menus ($6000-$7000: titulo, contrasena, nombre de las puntuaciones): con el sonido del Atari el chip lo mezcla todo y la reverberacion se corta mientras suenan (main.c) */
 static uint64_t click_frame;
 /* Pitido del dinero en la tienda (efecto 29 desde $144D2: cada paso de $144B4, que resta 750 al marcador). El efecto empieza a volumen 12 y baja 1 cada 2 pasos del reproductor (50 por
- * segundo). El bucle de la tienda dura 3 VBL: a 50 Hz lo relanza cada 3 pasos y suena 12, 12, 11, 12, 12, 11... (los cortes del original, cada 60 ms). A 60 Hz lo relanzaba cada 2,5 pasos y
- * casi no bajaba nunca: un pitido continuo. Con el sonido del Atari, si el relanzamiento llega antes de 3 pasos queda pendiente y se hace en el paso que toca (host_snd_tick), como a 50 Hz.
- * GODS_SHOPBEEPOLD=1: como antes */
+ * segundo). En el ST real (Hatari con los mismos discos, traza de escrituras al YM) el bucle de la tienda tarda 4 VBL por la carga de la CPU: relanza el efecto cada 4 pasos y suena
+ * 12, 12, 11, 11, 12, 12, 11, 11... (un relanzamiento cada 80 ms). Aqui el bucle tarda 3 VBL (CPU sin limite) y a 60 Hz lo relanzaba cada 2,5 pasos: casi un pitido continuo. Con el
+ * sonido del Atari, si el relanzamiento llega antes de 4 pasos queda pendiente y se hace en el paso que toca (host_snd_tick). GODS_SHOPBEEPOLD=1: como antes */
 static unsigned snd_ticks, beep_last; static int beep_pending, beep_inside;
 static int beep_throttle(void)
 {
     static int old = -1; if (old < 0) old = getenv("GODS_SHOPBEEPOLD") != NULL;
     if (old || beep_inside || (d0 & 0xFFFF) != 29 || (rd32(a7) & 0xFFFFFF) != 0x144D2u || !(atari_bypass || sound_set != 1 || !amsnd_ready())) return 0;
     unsigned at = snd_ticks + 1;                    /* el reproductor lo atiende en su siguiente paso */
-    if (beep_last && at - beep_last < 3) { beep_pending = 1; return 1; }
+    if (beep_last && at - beep_last < 4) { beep_pending = 1; return 1; }
     beep_last = at; beep_pending = 0; return 0;
 }
 static void beep_tick(void)                         /* en cada paso del reproductor, antes de que corra */
 {
     snd_ticks++;
-    if (!beep_pending || snd_ticks - beep_last < 3) return;
+    if (!beep_pending || snd_ticks - beep_last < 4) return;
     beep_pending = 0; beep_last = snd_ticks;
     if (!(atari_bypass || sound_set != 1 || !amsnd_ready())) return;
     uint32_t s0 = d0, s1 = d1, ra = ret_addr, sr = get_sr();
