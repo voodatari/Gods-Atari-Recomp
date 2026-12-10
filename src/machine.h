@@ -38,6 +38,7 @@ int      machine_save_snapshot(const char *path);
 int      machine_save_state(const char *path);       /* solo nativo y solo desde el cambio de pagina del motor */
 extern int native_budget;
 extern const uint32_t *machine_rgb_plane;      /* plano ARGB opcional para machine_resolve_indexed: los pixeles con indice 0xFE salen de el (fondo en color real) */
+int machine_pal_conv(const uint16_t in[16], uint32_t out[16]);   /* paleta del ST en colores ensenados (devuelve 1) */
 extern int machine_palette_mode;               /* 0 = 4096 colores (original), 1 = 512 (ST), 2 = 24 bits */
 void machine_resolve_frame(void);
 const uint8_t *machine_line_indices(int y);

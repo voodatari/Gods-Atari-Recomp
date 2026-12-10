@@ -1539,7 +1539,7 @@ static void mark_draw_overlay(void)
 #define SD_COLS 4
 #define SD_ROWS 13
 static const char *sd_file[SD_N] = { "cbackscr.pi1", "cshop.pi1", NULL, "cpayoff.pi1" }, *sd_key[SD_N] = { "piedras", "tienda", "heroe", "final" };
-static uint8_t sd_bmp[SD_N][200][320]; static uint32_t sd_pal[SD_N][16]; static int sd_have = -1, sd_hero_ok; static uint32_t sd_hero_addr; static unsigned sd_hero_lum;
+static uint8_t sd_bmp[SD_N][200][320]; static uint32_t sd_pal[SD_N][16]; static uint16_t sd_praw[SD_N][16]; static int sd_have = -1, sd_hero_ok; static uint32_t sd_hero_addr; static unsigned sd_hero_lum;
 /* cielo del heroe ("color 17"): mascara de los pixeles de cielo de la imagen limpia (automatica: relleno desde el borde derecho y la fila de arriba por los colores del borde derecho;
  * retocable en el editor, tecla M, y guardada en hero_mask.txt) y, con la opcion, un degradado continuo que pasa por el color de cada franja en lugar de las franjas y su tramado */
 static uint8_t sd_sky[3][200][320]; static int sd_sky_dirty, sd_mask_mode, sd_paint = -1, sd_band_n[3], sd_band_c[3][16], sd_band_i[3][16], sd_fin_hor = 160, sd_shop_hor = 107;          /* tres cielos: 0 = heroe de la intro, 1 = cuadro final, 2 = tienda */
@@ -1573,7 +1573,7 @@ static void sd_load(void)
     for (int s = 0; s < SD_N; s++) {
         if (!sd_file[s]) continue;
         if (skin_st_file(sd_file[s], d, sizeof d) < 32034) { host_log("laterales: no se pudo leer %s", sd_file[s]); return; }
-        for (int c = 0; c < 16; c++) { unsigned v = (unsigned)((d[2 + 2 * c] << 8) | d[3 + 2 * c]), o = 0xFF000000u; for (int q = 8; q >= 0; q -= 4) { unsigned n = (v >> q) & 15; o = (o << 8) | (((n & 7) << 1 | (n >> 3)) * 17); } sd_pal[s][c] = o | 0xFF000000u; }
+        for (int c = 0; c < 16; c++) { unsigned v = (unsigned)((d[2 + 2 * c] << 8) | d[3 + 2 * c]), o = 0xFF000000u; sd_praw[s][c] = (uint16_t)v; for (int q = 8; q >= 0; q -= 4) { unsigned n = (v >> q) & 15; o = (o << 8) | (((n & 7) << 1 | (n >> 3)) * 17); } sd_pal[s][c] = o | 0xFF000000u; }
         for (int y = 0; y < 200; y++) for (int g = 0; g < 20; g++) {
             const uint8_t *p = d + 34 + y * 160 + g * 8; unsigned w[4]; for (int k = 0; k < 4; k++) w[k] = (unsigned)((p[2 * k] << 8) | p[2 * k + 1]);
             for (int i = 0; i < 16; i++) { int b = 15 - i; sd_bmp[s][y][g * 16 + i] = (uint8_t)(((w[0] >> b) & 1) | (((w[1] >> b) & 1) << 1) | (((w[2] >> b) & 1) << 2) | (((w[3] >> b) & 1) << 3)); }
@@ -1643,13 +1643,13 @@ static void sd_sky_auto(int k)
     while (n > 0) { n--; int x = st[n][0], y = st[n][1]; SD_PUSH(x + 1, y); SD_PUSH(x - 1, y); SD_PUSH(x, y + 1); SD_PUSH(x, y - 1); }
     /* huecos de cielo encerrados por el heroe (entre el hacha y el casco): trozos grandes (>= 40 pixeles) del color del cielo de su fila; los brillos del heroe son trozos pequenos */
     static uint8_t vis[200][320]; memset(vis, 0, sizeof vis);
-    for (int y0 = 0; y0 < 200 && k != 2; y0++) for (int x0 = 0; x0 < 320; x0++) {
+    for (int y0 = 0; y0 < 200; y0++) for (int x0 = 0; x0 < 320; x0++) {          /* tienda: tambien (todos los trozos; su indice solo es cielo en esas filas: el hueco bajo la viga del tejado, 21 pixeles, salia con el color que dejara el raster: verde en el mundo 2) */
         if (sd_sky[k][y0][x0] || vis[y0][x0] || !(rset[y0] >> sd_bmp[sd_skys(k)][y0][x0] & 1)) continue;
         int m = 0; st[m][0] = (int16_t)x0; st[m][1] = (int16_t)y0; m++; vis[y0][x0] = 1; int q = 0;
         while (q < m) { int x = st[q][0], y = st[q][1]; q++;
             static const int dx[4] = { 1, -1, 0, 0 }, dy[4] = { 0, 0, 1, -1 };
             for (int d = 0; d < 4; d++) { int X = x + dx[d], Y = y + dy[d]; if (X >= 0 && X < 320 && Y >= 0 && Y < 200 && !vis[Y][X] && !sd_sky[k][Y][X] && (rset[Y] >> sd_bmp[sd_skys(k)][Y][X] & 1)) { vis[Y][X] = 1; st[m][0] = (int16_t)X; st[m][1] = (int16_t)Y; m++; } } }
-        if (m >= 40) for (int i = 0; i < m; i++) sd_sky[k][st[i][1]][st[i][0]] = 1;
+        if (m >= (k == 2 ? 1 : 40)) for (int i = 0; i < m; i++) sd_sky[k][st[i][1]][st[i][0]] = 1;
     }
 #undef SD_PUSH
     if (k == 1) {          /* cuadro final: bajo el horizonte (las filas donde ya no hay cielo en casi todo el ancho) las montanas y la ciudad comparten colores con el cielo: se corta ahi */
@@ -1835,7 +1835,13 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
         int grad = kk >= 0 && sd_grad(s) && (kk == 1 || sd_band_n[kk] > 0), tint = edit && kk >= 0 && sd_mask_mode; uint32_t gc = grad && kk == 0 ? sd_sky_color(kk, y, col) : 0;
         double fb = 1.0;          /* cuadro final: brillo del color del cielo en esta linea respecto al maximo visto mientras se ensena (fundidos) */
         if (grad && kk >= 1 && !edit && sd_band_n[kk] > 0) { static unsigned ref[200]; static uint64_t lastf; static int lastk; if (frame_count > lastf + 8 || kk != lastk) memset(ref, 0, sizeof ref); lastf = frame_count; lastk = kk;
-            uint32_t sc = col[sd_band_i[kk][0]]; unsigned l = ((sc >> 16) & 255) + ((sc >> 8) & 255) + (sc & 255); if (l > ref[y]) ref[y] = l; fb = ref[y] ? (double)l / ref[y] : 0.0; }
+            uint32_t sc = col[sd_band_i[kk][0]]; unsigned l = ((sc >> 16) & 255) + ((sc >> 8) & 255) + (sc & 255); if (l > ref[y]) ref[y] = l; fb = ref[y] ? (double)l / ref[y] : 0.0;
+            /* con el modelo de fundidos, su brillo: el maximo visto solo valia al fundir a negro; al aparecer desde negro cada valor era el maximo y el cielo salia entero desde el primer
+             * paso con el resto aun oscuro (tienda al elegir nivel). GODS_SKYFADEOLD=1: como antes */
+            { static int old = -1; if (old < 0) old = getenv("GODS_SKYFADEOLD") != NULL; uint32_t rf[16];
+              if (!old && kk == 2 && machine_pal_conv(sd_praw[s], rf)) { unsigned bm = 0; double num = 0, den = 0; for (int i = 0; i < sd_band_n[kk]; i++) bm |= 1u << sd_band_i[kk][i];          /* lo que se ensena en esta linea respecto a la paleta limpia de la imagen (sin los colores del cielo, que lleva el raster) */
+                  for (int f = 0; f < 16; f++) { uint32_t a = col[ml[f]]; if (bm >> ml[f] & 1) continue; num += ((a >> 16) & 255) + ((a >> 8) & 255) + (a & 255); den += ((rf[f] >> 16) & 255) + ((rf[f] >> 8) & 255) + (rf[f] & 255); }
+                  if (den > 0) fb = num / den > 1 ? 1.0 : num / den; } } }
         const uint8_t *shown = edit ? NULL : machine_shown_indices(y);
         int tkbg = -1;          /* rotulo del cuadro final (lineas 192-199): a los lados, la barra (el valor mas frecuente de la linea) y no la imagen limpia; asi va de lado a lado como en el juego */
         if (!edit && s == SD_FINAL && y >= 192) { int cnt[16] = { 0 }; tkbg = 0; for (int x = 0; x < 320; x++) cnt[shown[x] & 13]++; for (int v = 1; v < 16; v++) if (cnt[v] > cnt[tkbg]) tkbg = v; }          /* sin el plano del texto (en una linea con mucho texto ganaba su color) */

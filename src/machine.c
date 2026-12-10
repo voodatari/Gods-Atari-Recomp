@@ -456,6 +456,13 @@ static void resolve(const uint8_t *src_idx, int S, uint32_t *dst)
         else for (int x = 0; x < SCR_W; x++) { uint32_t c = pc[in[x]]; for (int k = 0; k < S; k++) out[x * S + k] = c; }
     }
 }
+/* Colores (como se ensenan con el modo de paleta elegido) de una paleta del ST.
+ * Con ella el cielo en degradado de las pantallas fijas compara lo que se ensena con la paleta limpia de la imagen para sacar el brillo del fundido. */
+int machine_pal_conv(const uint16_t in[16], uint32_t out[16])
+{
+    for (int c = 0; c < 16; c++) out[c] = machine_palette_mode == 1 ? pal_rgb_st(in[c]) : pal_rgb(in[c]);
+    return 1;
+}
 static uint32_t xf_from[SCR_W * SCR_H]; static int xf_on; static double xf_t;          /* fundido cruzado entre dos paginas casi iguales (tras la carga: el casco con y sin "Loading game") */
 double machine_xfade(void) { return xf_on ? xf_t : -1.0; }          /* fundido cruzado en curso (0..1) o -1: las sombras de los textos se cruzan igual */
 void machine_resolve_frame(void)
