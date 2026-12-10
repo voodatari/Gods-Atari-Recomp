@@ -70,10 +70,18 @@ int video_open(int w, int h, int sw, int sh, const char *shaders_dir) {
     source_w = sw;
     source_h = sh;
     snprintf(shaders_dir_path, sizeof shaders_dir_path, "%s", shaders_dir ? shaders_dir : "");
+#ifdef GODS_GLCORE
+    /* macOS: solo hay OpenGL core (en Mac, 3.3 core da el 4.1); el area ampliada y los shaders externos van por su ruta core */
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+#else
     /* perfil de compatibilidad: el area ampliada (widegl.c) y los shaders de RetroArch usan OpenGL clasico */
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
+#endif
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     window = SDL_CreateWindow("Gods", hidden ? -32000 : SDL_WINDOWPOS_CENTERED, hidden ? -32000 : SDL_WINDOWPOS_CENTERED, w, h,
                               SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_OPENGL);

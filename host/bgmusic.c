@@ -203,6 +203,9 @@ static void load_vols(void)
 #ifdef _WIN32
     WIN32_FILE_ATTRIBUTE_DATA fa;
     if (GetFileAttributesExA(p, GetFileExInfoStandard, &fa)) ft = ((uint64_t)fa.ftLastWriteTime.dwHighDateTime << 32) | fa.ftLastWriteTime.dwLowDateTime;
+#elif defined(__APPLE__)
+    struct stat st;          /* macOS: la hora de modificacion se llama st_mtimespec */
+    if (!stat(p, &st)) ft = (uint64_t)st.st_mtimespec.tv_sec * 1000000000ull + (uint64_t)st.st_mtimespec.tv_nsec;
 #else
     struct stat st;
     if (!stat(p, &st)) ft = (uint64_t)st.st_mtim.tv_sec * 1000000000ull + (uint64_t)st.st_mtim.tv_nsec;

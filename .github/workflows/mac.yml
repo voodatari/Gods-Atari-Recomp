@@ -1,0 +1,103 @@
+name: macOS build
+
+# Compila el port para macOS en Apple Silicon (arm64) y crea Gods-Atari-Recomp-<version>-macOS-arm64.zip (Gods.app con SDL2 dentro).
+# Despues lo arranca con los discos de originals/ (solo en el repositorio privado) y guarda capturas y el registro como artefacto:
+# las maquinas de GitHub no tienen tarjeta grafica, asi que es una prueba de humo, no una prueba en hardware real.
+# Solo a mano (gh workflow run mac.yml): en un repositorio privado los minutos de macOS cuentan x10.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to upload to (empty: artifact only)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: SDL2 framework
+        run: |
+          curl -fL --retry 3 -o "$RUNNER_TEMP/SDL2.dmg" https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.dmg
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/sdlvol" "$RUNNER_TEMP/SDL2.dmg"
+          find "$RUNNER_TEMP/sdlvol" -maxdepth 4 -name '*.framework' -o -maxdepth 4 -name '*.xcframework' | head -20
+          src="$(find "$RUNNER_TEMP/sdlvol" -path '*macos*' -name SDL2.framework -maxdepth 4 | head -1)"
+          [ -n "$src" ] || src="$(find "$RUNNER_TEMP/sdlvol" -name SDL2.framework -maxdepth 3 | head -1)"
+          echo "framework: $src"
+          mkdir -p mac-deps && ditto "$src" mac-deps/SDL2.framework
+          hdiutil detach "$RUNNER_TEMP/sdlvol"
+          lipo -archs mac-deps/SDL2.framework/SDL2
+
+      - name: Version
+        id: ver
+        run: |
+          tag="${{ inputs.tag }}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "ver=${tag:-test}" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        run: bash build-mac.sh
+
+      - name: Check the binary
+        run: |
+          lipo -archs build-mac/gods
+          otool -L build-mac/gods
+          otool -l build-mac/gods | grep -A2 LC_RPATH
+          vtool -show-build build-mac/gods || true
+
+      # sin tarjeta grafica macOS dibuja con su OpenGL por software (Apple Software Renderer): ~1 fotograma por segundo, asi que
+      # solo se comprueba que arranca y dibuja (hasta el fotograma 200; el juego se cierra tras la ultima captura)
+      - name: Smoke test (boot with the disks, software OpenGL)
+        continue-on-error: true
+        run: bash .github/mac-smoke.sh title 260 GODS_SHOTFRAMES=100,200
+
+      # repositorio privado: Gods.app lleva los discos dentro (Contents/Resources/originals)
+      - name: Package
+        run: bash package-mac.sh "${{ steps.ver.outputs.ver }}"
+
+      - name: Check the package
+        run: |
+          cd "$RUNNER_TEMP"
+          ditto -x -k "$GITHUB_WORKSPACE/dist/Gods-Atari-Recomp-${{ steps.ver.outputs.ver }}-macOS-arm64.zip" .
+          app="Gods-Atari-Recomp-${{ steps.ver.outputs.ver }}-macOS-arm64/Gods.app"
+          codesign --verify --deep --strict "$app"
+          test -x "$app/Contents/MacOS/gods" && test -d "$app/Contents/Frameworks/SDL2.framework"
+          test -f "$app/Contents/Resources/data/options_default.json" && test -f "$app/Contents/Resources/recomplauncher.json"
+          test "$(ls "$app"/Contents/Resources/music/*.mp3 | wc -l)" -ge 8
+          ls -la "$app/Contents/Resources/originals"
+          test -n "$(ls -A "$app/Contents/Resources/originals")"
+          shasum -a 256 "$GITHUB_WORKSPACE/dist/"*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gods-mac
+          path: dist/*-macOS-arm64.zip
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gods-mac-smoke
+          path: shots/
+
+  release:
+    needs: mac
+    if: needs.mac.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gods-mac
+          path: dist
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.mac.outputs.tag }}" dist/* --clobber --repo "${{ github.repository }}"

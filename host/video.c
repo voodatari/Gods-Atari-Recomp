@@ -398,6 +398,45 @@ static GLuint builtin(int which) {
     return prog_builtin[which];
 }
 
+#ifdef GODS_GLCORE
+/* OpenGL core (Mac): no hay perfil de compatibilidad. Los shaders de RetroArch con las macros COMPAT_ (#if __VERSION__ >= 130)
+ * ya valen tal cual; los escritos a la antigua (crt-pi: attribute, varying, texture2D, gl_FragColor) se traducen aqui palabra por
+ * palabra: attribute -> in, varying -> out (vertices) / in (fragmentos), texture2D -> texture, gl_FragColor -> una salida propia.
+ * Las lineas de preprocesador se traducen igual (las ramas inactivas no importan) y la salida propia solo se declara si se usa
+ * fuera de ellas (si no, habria dos salidas de color). Devuelve un texto nuevo (malloc). */
+static int core_word(const char *s, size_t i, const char *w) {
+    size_t n = strlen(w);
+    if (strncmp(s + i, w, n))
+        return 0;
+    char a = i ? s[i - 1] : ' ', b = s[i + n];
+    return !(a == '_' || (a >= '0' && a <= '9') || (a >= 'a' && a <= 'z') || (a >= 'A' && a <= 'Z')) &&
+           !(b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z'));
+}
+static char *core_fix(const char *body, int vertex) {
+    size_t n = strlen(body), k = 0;
+    char *o = (char *)malloc(n * 2 + 64);
+    int line_pp = 0, at_start = 1, need_out = 0;
+    for (size_t i = 0; i < n;) {
+        char c = body[i];
+        if (c == '\n') { at_start = 1; line_pp = 0; o[k++] = c; i++; continue; }
+        if (at_start && c != ' ' && c != '\t') { line_pp = c == '#'; at_start = 0; }
+        const char *w = NULL, *r = NULL;
+        if (core_word(body, i, "attribute")) w = "attribute", r = vertex ? "in" : "attribute";
+        else if (core_word(body, i, "varying")) w = "varying", r = vertex ? "out" : "in";
+        else if (core_word(body, i, "texture2D")) w = "texture2D", r = "texture";
+        else if (core_word(body, i, "gl_FragColor")) { w = "gl_FragColor", r = "gods_FragColor"; if (!vertex && !line_pp) need_out = 1; }
+        if (w) { memcpy(o + k, r, strlen(r)); k += strlen(r); i += strlen(w); continue; }
+        o[k++] = c; i++;
+    }
+    o[k] = 0;
+    if (!need_out)
+        return o;
+    char *t = (char *)malloc(k + 64);
+    snprintf(t, k + 64, "out vec4 gods_FragColor;\n%s", o);
+    free(o);
+    return t;
+}
+#endif
 /* Loads an external RetroArch .glsl shader: reads its #pragma parameters (with their defaults) and compiles it as
  * vertex and fragment shader from the same file. Returns 0 on error. */
 static GLuint load_external(const char *path) {
@@ -432,8 +471,17 @@ static GLuint load_external(const char *path) {
     }
     size_t m = strlen(body) + 200;
     char *vs = (char *)malloc(m), *fs = (char *)malloc(m);
+#ifdef GODS_GLCORE
+    char *bv = core_fix(body, 1), *bf = core_fix(body, 0);
+    m = (strlen(bv) > strlen(bf) ? strlen(bv) : strlen(bf)) + 200;
+    free(vs), free(fs), vs = (char *)malloc(m), fs = (char *)malloc(m);
+    snprintf(vs, m, "#version 330 core\n#define VERTEX\n#define PARAMETER_UNIFORM\n%s", bv);
+    snprintf(fs, m, "#version 330 core\n#define FRAGMENT\n#define PARAMETER_UNIFORM\n%s", bf);
+    free(bv), free(bf);
+#else
     snprintf(vs, m, "#version 330 compatibility\n#define VERTEX\n#define PARAMETER_UNIFORM\n%s", body);
     snprintf(fs, m, "#version 330 compatibility\n#define FRAGMENT\n#define PARAMETER_UNIFORM\n%s", body);
+#endif
     GLuint p = make_program(vs, fs);
     free(vs);
     free(fs);

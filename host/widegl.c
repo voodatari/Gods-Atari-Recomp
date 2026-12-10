@@ -77,6 +77,24 @@ typedef ptrdiff_t GLsizeiptr_;
 #define GL_BGRA 0x80E1
 #endif
 #define GLFN(ret, name, args) typedef ret(APIENTRY *PFN_##name) args; static PFN_##name p_##name
+#ifdef GODS_GLCORE
+#define WG_VER "#version 330 core\n"          /* OpenGL core (Mac): sin gl_Vertex ni glBegin; los cuadros van en un bufer de vertices (quad) */
+#ifndef GL_ARRAY_BUFFER
+#define GL_ARRAY_BUFFER 0x8892
+#endif
+#ifndef GL_STREAM_DRAW
+#define GL_STREAM_DRAW 0x88E0
+#endif
+GLFN(void, glGenVertexArrays, (GLsizei, GLuint *));
+GLFN(void, glGenBuffers, (GLsizei, GLuint *));
+GLFN(void, glBindBuffer, (GLenum, GLuint));
+GLFN(void, glBufferData, (GLenum, GLsizeiptr_, const void *, GLenum));
+GLFN(void, glVertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void *));
+GLFN(void, glEnableVertexAttribArray, (GLuint));
+static GLuint wg_vao, wg_vbo;
+#else
+#define WG_VER "#version 330 compatibility\n"
+#endif
 GLFN(GLuint, glCreateShader, (GLenum));
 GLFN(void, glShaderSource, (GLuint, GLsizei, const GLchar_ **, const GLint *));
 GLFN(void, glCompileShader, (GLuint));
@@ -113,13 +131,21 @@ GLFN(void, glFramebufferRenderbuffer, (GLenum, GLenum, GLenum, GLuint));
 #endif
 
 static const char *VS =
+#ifdef GODS_GLCORE
+    WG_VER
+    "layout(location = 0) in vec2 aPos; layout(location = 1) in vec2 aUV; layout(location = 2) in float aOp;\n"
+    "uniform vec2 uView;\n"
+    "out vec2 vuv; out float vop;\n"
+    "void main() { vec2 p = aPos / uView * 2.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); vuv = aUV; vop = aOp; }\n";
+#else
     "#version 330 compatibility\n"
     "uniform vec2 uView;\n"
     "out vec2 vuv; out float vop;\n"
     "void main() { vec2 p = gl_Vertex.xy / uView * 2.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); vuv = gl_MultiTexCoord0.xy; vop = gl_Color.r; }\n";
+#endif
 /* uMode: 0 indices (el 0 es transparente salvo vop > 0.5), 1 capa del marcador (0xFF transparente), 2 indice constante uConst, 3 color directo (imagen del propio juego) */
 static const char *FS =
-    "#version 330 compatibility\n"
+    WG_VER
     "uniform sampler2D uTex; uniform sampler2D uPal; uniform int uMode; uniform int uConst; uniform float uS; uniform float uVH; uniform float uOff; uniform float uL191; uniform float uShA;\n"
     "in vec2 vuv; in float vop; out vec4 fragColor;\n"
     "void main() {\n"
@@ -140,7 +166,7 @@ static const char *FS =
 
 /* opcion "Aspecto CRT original con alta precision" (vcfg.src_mode, como en video_upload para la imagen de 4:3): la imagen compuesta (S x) se reduce a 1x antes de los filtros CRT; 1 media de cada bloque S x S, 2 su pixel central */
 static const char *FSA =
-    "#version 330 compatibility\n"
+    WG_VER
     "uniform sampler2D uSrc; uniform int uS; uniform int uAM; out vec4 fragColor;\n"
     "void main() { ivec2 o = ivec2(gl_FragCoord.xy) * uS;\n"
     "  if (uAM == 2) { fragColor = vec4(texelFetch(uSrc, o + ivec2(uS / 2), 0).rgb, 1.0); return; }\n"
@@ -190,6 +216,15 @@ int widegl_init(void)
     LOAD(glCreateShader); LOAD(glShaderSource); LOAD(glCompileShader); LOAD(glGetShaderiv); LOAD(glGetShaderInfoLog); LOAD(glCreateProgram); LOAD(glAttachShader); LOAD(glLinkProgram);
     LOAD(glGetProgramiv); LOAD(glGetProgramInfoLog); LOAD(glUseProgram); LOAD(glGetUniformLocation); LOAD(glUniform1i); LOAD(glUniform1f); LOAD(glUniform2f); LOAD(glActiveTexture);
     LOAD(glGenFramebuffers); LOAD(glBindFramebuffer); LOAD(glFramebufferTexture2D); LOAD(glCheckFramebufferStatus); LOAD(glBindVertexArray);
+#ifdef GODS_GLCORE
+    LOAD(glGenVertexArrays); LOAD(glGenBuffers); LOAD(glBindBuffer); LOAD(glBufferData); LOAD(glVertexAttribPointer); LOAD(glEnableVertexAttribArray);
+    p_glGenVertexArrays(1, &wg_vao); p_glBindVertexArray(wg_vao); p_glGenBuffers(1, &wg_vbo); p_glBindBuffer(GL_ARRAY_BUFFER, wg_vbo);          /* por vertice: posicion, coordenada de textura y "opaco" (vop) */
+    p_glBufferData(GL_ARRAY_BUFFER, 20 * sizeof(float), NULL, GL_STREAM_DRAW);
+    p_glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (const void *)0); p_glEnableVertexAttribArray(0);
+    p_glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (const void *)(2 * sizeof(float))); p_glEnableVertexAttribArray(1);
+    p_glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (const void *)(4 * sizeof(float))); p_glEnableVertexAttribArray(2);
+    p_glBindVertexArray(0);
+#endif
     p_glGenRenderbuffers = (PFN_glGenRenderbuffers)video_gl_proc("glGenRenderbuffers"); p_glBindRenderbuffer = (PFN_glBindRenderbuffer)video_gl_proc("glBindRenderbuffer");          /* opcionales: sin ellas no hay sombra de objeto sobre objeto */
     p_glRenderbufferStorage = (PFN_glRenderbufferStorage)video_gl_proc("glRenderbufferStorage"); p_glFramebufferRenderbuffer = (PFN_glFramebufferRenderbuffer)video_gl_proc("glFramebufferRenderbuffer");
     GLuint v = compile(GL_VERTEX_SHADER, VS), f = compile(GL_FRAGMENT_SHADER, FS);
@@ -238,6 +273,12 @@ static void fbo_size(int w, int h)
 
 static void quad(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, float op)
 {
+#ifdef GODS_GLCORE
+    const float v[20] = { x0, y0, u0, v0, op, x1, y0, u1, v0, op, x1, y1, u1, v1, op, x0, y1, u0, v1, op };          /* los cuatro vertices en el orden de GL_QUADS: el abanico da los mismos dos triangulos */
+    p_glBufferData(GL_ARRAY_BUFFER, sizeof v, v, GL_STREAM_DRAW);
+    glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
+    return;
+#endif
     glColor3f(op, 0, 0);
     glBegin(GL_QUADS);
     glTexCoord2f(u0, v0); glVertex2f(x0, y0);
@@ -285,7 +326,11 @@ static void begin(int W, int H, int S, int vh)
     p_glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, W, H);
     glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST);
+#ifdef GODS_GLCORE
+    p_glBindVertexArray(wg_vao); p_glBindBuffer(GL_ARRAY_BUFFER, wg_vbo);
+#else
     p_glBindVertexArray(0);
+#endif
     p_glUseProgram(prog);
     p_glUniform2f((GLint)u_view, (float)W, (float)H); p_glUniform1i((GLint)u_tex, 0); p_glUniform1i((GLint)u_pal, 1); p_glUniform1f((GLint)u_s, (float)S); p_glUniform1f((GLint)u_vh, (float)vh); p_glUniform1f((GLint)u_off, 0.0f);
     { static int o = -1; if (o < 0) o = getenv("GODS_L191OLD") != NULL; if (u_l191 != (GLuint)-1) p_glUniform1f((GLint)u_l191, o ? 191.0f : 190.0f); }          /* la linea 191 del juego ya lleva la paleta del rotulo (el color 4 pasa a su verde): con el area ampliada la ultima fila de la vista (las dos ultimas segun el zoom) caia en ella y salian pixeles verdes oscuros sobre el rotulo; se usa la 190 (GODS_L191OLD=1: como antes) */

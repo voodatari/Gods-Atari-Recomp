@@ -20,3 +20,7 @@ volcados/
 
 # ficheros de WORLD X generados (parten de los originales: no se versionan hasta que sean propios)
 data/worldx/
+/build-mac/
+/build-sdl-*/
+/mac-deps/
+/build-mac-chk/

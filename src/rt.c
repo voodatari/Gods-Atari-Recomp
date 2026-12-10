@@ -2,6 +2,10 @@
  * El juego corre en una FIBRA (hilo cooperativo): cada rutina recompilada es una funcion C normal y, cuando tiene que ceder el control
  * (BUDGET_CHECK en un salto hacia atras agotado el presupuesto, STOP), llama a yield_to_host(). Las interrupciones se ejecutan
  * como subrutinas en el contexto del anfitrion, entre cesiones, apilando el marco SR/PC igual que el 68000. */
+#ifdef __APPLE__
+#define _XOPEN_SOURCE 600          /* macOS: getcontext / makecontext / swapcontext solo se declaran con _XOPEN_SOURCE (obsoletas, pero siguen) */
+#define _DARWIN_C_SOURCE           /* y sin perder el resto de funciones del sistema */
+#endif
 #include "cpu.h"
 #include "native.h"
 #include "machine.h"
@@ -28,6 +32,10 @@ uint32_t get_sr(void) { return sr_sys | get_ccr(); }
 
 /* pila C que se abandona al saltar a otra direccion: ver cpu_jump() */
 #include <setjmp.h>
+#ifdef __APPLE__
+#define setjmp _setjmp             /* macOS: setjmp / longjmp guardan y restauran la mascara de senales (una llamada al sistema cada vez) */
+#define longjmp _longjmp
+#endif
 static jmp_buf fib_jb;
 static uint32_t fib_pc;
 

@@ -11,6 +11,30 @@
 #include <time.h>
 #include <unistd.h>
 #endif
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#include <stdlib.h>
+/* macOS: dentro de Gods.app el programa esta en Contents/MacOS y lo que trae el juego (data, shaders, music, laterals.txt) en
+ * Contents/Resources, que es de solo lectura; opciones, partidas, registros y los discos van a ~/Library/Application Support/Gods
+ * (como la AppImage de Linux con sus carpetas del usuario). Fuera de un .app (pruebas desde el terminal), todo junto al programa. */
+static int mac_bundle = -1;
+static const char *mac_support_dir(void) {
+    static char d[700];
+    if (!d[0]) {
+        const char *h = getenv("HOME");
+        snprintf(d, sizeof d, "%s/Library/Application Support/Gods", h && h[0] ? h : ".");
+        char t[760];
+        snprintf(t, sizeof t, "%s/Library/Application Support", h && h[0] ? h : ".");
+        port_mkdir(t);
+        port_mkdir(d);
+        snprintf(t, sizeof t, "%s/saves", d);
+        port_mkdir(t);
+        snprintf(t, sizeof t, "%s/originals", d);
+        port_mkdir(t);
+    }
+    return d;
+}
+#endif
 
 /* Seconds on a high-resolution monotonic clock. */
 double now_s(void) {
@@ -144,6 +168,20 @@ const char *app_dir(void) {
             n--;
         p[n] = 0;
         snprintf(dir, sizeof dir, "%s", p);
+#elif defined(__APPLE__)
+        char raw[1024], real[PATH_MAX];
+        uint32_t sz = sizeof raw;
+        if (_NSGetExecutablePath(raw, &sz) == 0 && realpath(raw, real)) {
+            snprintf(dir, sizeof dir, "%s", real);
+            char *slash = strrchr(dir, '/');
+            if (slash)
+                *slash = 0;
+        } else
+            snprintf(dir, sizeof dir, ".");
+        size_t L = strlen(dir), M = strlen("/Contents/MacOS");
+        mac_bundle = L > M && !strcmp(dir + L - M, "/Contents/MacOS");
+        if (mac_bundle)
+            snprintf(dir + L - strlen("MacOS"), sizeof dir - (L - strlen("MacOS")), "Resources");
 #else
         ssize_t n = readlink("/proc/self/exe", dir, sizeof dir - 1);
         if (n > 0) {
@@ -168,6 +206,15 @@ const char *originals_dir(void) {
     static char dir[900];
     if (!dir[0]) {
         const char *dd = getenv("GODS_DATA_DIR");
+#ifdef __APPLE__
+        if (!dd || !dd[0])          /* como el AppRun de Linux: con RecompLauncher, su carpeta; en el .app, Application Support */
+            dd = getenv("RECOMPLAUNCHER_DATA");
+        if ((!dd || !dd[0]) && (app_dir(), mac_bundle == 1)) {
+            char inb[900];          /* la compilacion personal (repositorio privado, package-mac.sh con DISKS=1) lleva los discos dentro del .app */
+            snprintf(inb, sizeof inb, "%s/originals", app_dir());
+            dd = dir_exists(inb) ? app_dir() : mac_support_dir();
+        }
+#endif
         snprintf(dir, sizeof dir, "%s/originals", dd && dd[0] ? dd : app_dir());
         for (char *c = dir; *c; c++)
             if (*c == 0x5C)
@@ -189,6 +236,10 @@ const char *user_dir(void) {
             port_mkdir(dir);
         } else
             snprintf(dir, sizeof dir, "%s", app_dir());
+#ifdef __APPLE__
+        if ((!e || !e[0]) && (app_dir(), mac_bundle == 1))
+            snprintf(dir, sizeof dir, "%s", mac_support_dir());
+#endif
     }
     return dir;
 }

@@ -7,6 +7,12 @@
 #define VIDEO_H
 #include "host.h"
 
+/* GODS_GLCORE: OpenGL "core" (3.3+) sin el perfil de compatibilidad, que macOS no tiene. Solo en Mac (y en la compilacion
+ * de pruebas de Windows con SDL, tools/mk-sdl.sh, para probar esa ruta aqui); Windows y Linux siguen con la de siempre. */
+#if defined(__APPLE__) && !defined(GODS_GLCORE)
+#define GODS_GLCORE 1
+#endif
+
 #define NPARAM 6
 typedef struct VidParams {
     float p_scan, p_mask, p_curv, p_bright, p_vig, p_bloom;
