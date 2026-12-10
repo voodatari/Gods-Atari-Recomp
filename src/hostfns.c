@@ -1227,6 +1227,30 @@ static int sfx_where(uint32_t ret, float *pan, float *gain)          /* devuelve
 }
 /* Clics de los menus ($6000-$7000: titulo, contrasena, nombre de las puntuaciones): con el sonido del Atari el chip lo mezcla todo y la reverberacion se corta mientras suenan (main.c) */
 static uint64_t click_frame;
+/* Pitido del dinero en la tienda (efecto 29 desde $144D2: cada paso de $144B4, que resta 750 al marcador). El efecto empieza a volumen 12 y baja 1 cada 2 pasos del reproductor (50 por
+ * segundo). El bucle de la tienda dura 3 VBL: a 50 Hz lo relanza cada 3 pasos y suena 12, 12, 11, 12, 12, 11... (los cortes del original, cada 60 ms). A 60 Hz lo relanzaba cada 2,5 pasos y
+ * casi no bajaba nunca: un pitido continuo. Con el sonido del Atari, si el relanzamiento llega antes de 3 pasos queda pendiente y se hace en el paso que toca (host_snd_tick), como a 50 Hz.
+ * GODS_SHOPBEEPOLD=1: como antes */
+static unsigned snd_ticks, beep_last; static int beep_pending, beep_inside;
+static int beep_throttle(void)
+{
+    static int old = -1; if (old < 0) old = getenv("GODS_SHOPBEEPOLD") != NULL;
+    if (old || beep_inside || (d0 & 0xFFFF) != 29 || (rd32(a7) & 0xFFFFFF) != 0x144D2u || !(atari_bypass || sound_set != 1 || !amsnd_ready())) return 0;
+    unsigned at = snd_ticks + 1;                    /* el reproductor lo atiende en su siguiente paso */
+    if (beep_last && at - beep_last < 3) { beep_pending = 1; return 1; }
+    beep_last = at; beep_pending = 0; return 0;
+}
+static void beep_tick(void)                         /* en cada paso del reproductor, antes de que corra */
+{
+    snd_ticks++;
+    if (!beep_pending || snd_ticks - beep_last < 3) return;
+    beep_pending = 0; beep_last = snd_ticks;
+    if (!(atari_bypass || sound_set != 1 || !amsnd_ready())) return;
+    uint32_t s0 = d0, s1 = d1, ra = ret_addr, sr = get_sr();
+    d0 = 29; d1 = (d1 & ~0xFFu) | 1; beep_inside = 1;
+    PUSH32(0x144D2u); call_dynamic(0x2006Cu);       /* la misma peticion que hace $144B4 (la rutina guarda y repone los registros) */
+    beep_inside = 0; d0 = s0; d1 = s1; ret_addr = ra; set_sr(sr);
+}
 int host_ym_send_ok(void) { return host_in_engine() && (click_frame == 0 || frame_count > click_frame + 30); }          /* fuera del motor (intro) tampoco */
 uint32_t host_sfx_hook(void)
 {
@@ -1243,6 +1267,7 @@ uint32_t host_sfx_hook(void)
             else if (a >= 0x1AF62 && a < 0x1AF62 + 8 * 200 && (a - 0x1AF62) % 8 == 0) fprintf(stderr, "[obj%d %d,%d]", (int)((a - 0x1AF62) / 8), (int16_t)rd16(a), (int16_t)rd16(a + 2));
             else if (a < 0x100000 - 4) fprintf(stderr, "[%d,%d]", (int16_t)rd16(a), (int16_t)rd16(a + 2)); }
         fprintf(stderr, "%c", 10); } }
+    if (beep_throttle()) return 1;
     if (atari_bypass || sound_set != 1 || !amsnd_ready()) return 0;          /* sin el motor de Amiga (faltan los discos) suena el efecto del Atari */
     uint32_t id = d0 & 0xFFFF;
     /* "Parar todos los sonidos" del Atari que en Amiga no existen: la salida del nivel ($3798; Amiga $32D8 llama a $134E6, que solo para los efectos en bucle 19, 23, 52, 58, 60 y 66) y el final de la
@@ -1353,6 +1378,7 @@ uint32_t host_snd_tick(void)
     if (getenv("GODS_SNDLOG") && n % 100 == 0) fprintf(stderr, "[f%llu] snd_tick n=%u hz60=%d%c", (unsigned long long)frame_count, n, machine_hz60(), 10);
     if (machine_hz60() && ++n % 6 == 0) return 0x17278;
     n += machine_hz60() ? 0 : 1;
+    beep_tick();
     return 0;
 }
 
