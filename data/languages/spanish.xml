@@ -179,7 +179,7 @@
   <string id="menu.skin_tiles">Gráficos de los tiles</string>
   <string id="menu.skin_tiles.hint">Qué tiles se dibujan en los fondos: los del Atari (los del juego) o los de la versión de Amiga, que trae más y distintos (bolas al final de las escaleras, otras decoraciones). Los de Amiga se leen de la imagen de disco de Amiga (originals/Disk.2). Necesita el movimiento suave.</string>
   <string id="menu.logo_hd">Logo mejorado</string>
-  <string id="menu.logo_hd.hint">El logo grande de GODS de la pantalla del título con más tonos de dorado. Apagado: el logo original.</string>
+  <string id="menu.logo_hd.hint">El logo grande de GODS (intro y pantalla del título) con más tonos de dorado. Apagado: el logo original.</string>
   <string id="val.skin.0">Atari</string>
   <string id="val.skin.1">Amiga</string>
   <string id="menu.skin_map">Mapa de decorado</string>

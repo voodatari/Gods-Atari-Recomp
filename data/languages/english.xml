@@ -179,7 +179,7 @@
   <string id="menu.skin_tiles">Tile graphics</string>
   <string id="menu.skin_tiles.hint">Which tiles are drawn in the backgrounds: the Atari ones (the game's) or those of the Amiga version, which has more and different ones (balls at the end of the ladders, other decorations). The Amiga ones are read from the Amiga disk image (originals/Disk.2). Needs smooth motion.</string>
   <string id="menu.logo_hd">Enhanced logo</string>
-  <string id="menu.logo_hd.hint">The big GODS logo on the title screen with more shades of gold. Off: the original logo.</string>
+  <string id="menu.logo_hd.hint">The big GODS logo (intro and title screen) with more shades of gold. Off: the original logo.</string>
   <string id="val.skin.0">Atari</string>
   <string id="val.skin.1">Amiga</string>
   <string id="menu.skin_map">Decoration map</string>

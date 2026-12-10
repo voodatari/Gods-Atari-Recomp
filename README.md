@@ -81,7 +81,7 @@ The game logic is the original 68000 code, recompiled. These are the changes aro
 - **Real-time shadows** for the hero, enemies, explosions, items, texts and logo, with adjustable opacity. The shadows painted into the original sprites are removed so they are not doubled ("Remove painted shadows"), every item on the floor casts one, and in a pile each item shades the ones behind it.
 - **Screen filters**: smooth bilinear filtering, CRT shaders (built in and external, such as fakelottes), the original CRT aspect ratio, and integer-scaled score panels.
 - **Atari or Amiga graphics.** Switch between the ST tiles and sprites and the Amiga ones (with the Amiga disks).
-- **Enhanced logo**: the big GODS logo of the title screen with more shades of gold.
+- **Enhanced logo**: the big GODS logo (intro and title screen) with more shades of gold.
 - **Side panels for the still screens** (title, shop, intro hero, final picture) so they also fill a 16:9 screen.
 - Widened views of the score screen, the shop and the level-code screen, with the shopkeeper centred.
 

@@ -81,7 +81,7 @@ La lógica del juego es el código 68000 original, recompilado. Estos son los ca
 - **Sombras en tiempo real** del héroe, enemigos, explosiones, objetos, textos y logotipo, con opacidad ajustable. Se quitan las sombras pintadas en los sprites originales para que no salgan dobles («Quitar sombras pintadas»), todos los objetos del suelo echan la suya y, si se amontonan, cada uno sombrea a los que tiene detrás.
 - **Filtros de pantalla**: filtrado bilineal suave, shaders CRT (propios y externos, como fakelottes), el aspecto de un monitor CRT original y marcadores de puntuación a escala entera.
 - **Gráficos de Atari o de Amiga.** Cambia entre los tiles y sprites del ST y los de Amiga (con los discos de Amiga).
-- **Logo mejorado**: el logo grande de GODS de la pantalla del título con más tonos de dorado.
+- **Logo mejorado**: el logo grande de GODS (intro y pantalla del título) con más tonos de dorado.
 - **Laterales para las pantallas fijas** (título, tienda, héroe de la intro, cuadro final), para que también llenen una pantalla 16:9.
 - Vistas ampliadas de la pantalla de puntuación, de la tienda y del código de nivel, con el tendero centrado.
 
