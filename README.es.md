@@ -36,7 +36,10 @@ El launcher guarda las partidas y las opciones en su propia carpeta para el jueg
 3. Arranca el juego. Si falta un disco o no se reconoce, el juego muestra una pantalla que explica qué hace falta.
 
 ### Ficheros de disco que reconoce el juego
-Cada fichero se reconoce por su nombre o por su CRC32 (basta uno de los dos).
+Los ficheros de Atari ST se reconocen solo por su CRC32, nunca por el nombre, así que el juego solo arranca con el código y
+los gráficos de estas versiones (todos idénticos a los de la versión de Pera Putnik). Un `.stx` vale también si la imagen de
+sectores que sale de él tiene uno de los CRC32 de abajo. Los de Amiga se reconocen por su CRC32 o comprobando que los datos
+que usa el juego son los mismos.
 
 | Disco | Fichero | Tamaño | CRC32 |
 |---|---|---|---|

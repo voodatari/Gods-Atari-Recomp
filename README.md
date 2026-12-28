@@ -36,7 +36,10 @@ The launcher keeps your saves and options in its own folder for the game.
 3. Start the game. If a disk is missing or not recognised, the game shows a screen that explains what is needed.
 
 ### Disk files the game recognises
-Each file is recognised by its name or by its CRC32 (either is enough).
+The Atari ST files are recognised only by their CRC32, never by their name, so the game only starts with the code and
+graphics of these releases (all identical to Pera Putnik's version). A `.stx` is also accepted when the sector image made
+from it has one of the CRC32s below. The Amiga files are recognised by their CRC32, or by checking that the data the game
+uses from them is the same.
 
 | Disk | File | Size | CRC32 |
 |---|---|---|---|
