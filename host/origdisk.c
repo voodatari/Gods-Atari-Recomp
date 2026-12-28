@@ -1,7 +1,7 @@
 /* origdisk.c - busca las imagenes de disco originales del juego en la carpeta "originals" en los formatos en que se suelen conservar y las deja en memoria.
  *
  * Atari ST (obligatorio): GO1 y GO2 (imagenes de sectores, 80 pistas x 2 caras x 10 sectores) o las imagenes TOSEC "Gods (1991)(Renegade)(Disk 1 of 2)" y "(Disk 2 of 2)"
- *   en Pasti (.stx) o en .st, sueltas o dentro de su .zip. Se reconocen por el nombre o por el CRC32 (ATARI_CRC); el .stx se pasa a imagen de sectores.
+ *   en Pasti (.stx) o en .st, sueltas o dentro de su .zip. Se reconocen solo por el CRC32 (ATARI_CRC), nunca por el nombre; el .stx se pasa a imagen de sectores.
  *   Lista exacta de imagenes, nombres y CRC32: docs/DOCUMENTACION.md, apartado 1.1.
  * Amiga (opcional, sonido, musica y piel "Amiga"): Disk.1 y Disk.2 (los del paquete WHDLoad; tambien en la subcarpeta Amiga, el sitio de antes), el paquete WHDLoad entero (.lha, comprimido lh5) o imagenes .adf
  *   (sueltas o dentro de un .zip; p. ej. las TOSEC "Gods v1.00 (1991-03-28)(Renegade)(Disk N of 2)" y sus variantes). Una imagen vale si los datos que usa el port son los mismos
@@ -280,12 +280,13 @@ static int amiga_usable(const uint8_t *d, size_t n, int disk)
     return an == 257024 && crc32_buf(all, an) == 0xCB9D77DAu;
 }
 
-typedef struct { int amiga; uint8_t *img[3]; size_t len[3]; const char *src; int want; } Found;          /* want: disco que se espera del fichero dado por argumento (si no se reconoce por nombre ni CRC32) */
+typedef struct { int amiga; uint8_t *img[3]; size_t len[3]; const char *src; } Found;
 static void take(Found *fd, int disk, const uint8_t *d, size_t n, const char *what)
 {
     if (disk < 1 || disk > 2 || fd->img[disk]) return;
     fd->img[disk] = (uint8_t *)malloc(n); if (!fd->img[disk]) return;
     memcpy(fd->img[disk], d, n); fd->len[disk] = n;
+    if (what && !strcmp(what, fd->src)) what = NULL;          /* (fichero suelto: su nombre una sola vez) */
     snprintf(od_info[fd->amiga][disk - 1], sizeof od_info[0][0], "%s%s%s", fd->src, what && *what ? " : " : "", what ? what : "");
 }
 /* Imagenes conocidas por su CRC32 (lista completa en docs/DOCUMENTACION.md, "Imagenes de disco"): devuelve el disco (1, 2) o 0. Atari: GO1/GO2 (imagen de sectores
@@ -297,27 +298,22 @@ static const uint32_t AMIGA_CRC[2][15] = {
     { 0x932D8D6Du, 0x6601EB30u, 0x73D6CB8Fu, 0xCDDCCB9Fu, 0x1BF9962Du, 0x1E9CD4ACu, 0x9D9A3E5Eu, 0xE136E7C1u, 0x225417C2u, 0x18311284u, 0xF0D8FEFAu, 0xAD64D2C0u, 0x060E2695u, 0x889930A2u, 0xE8851F3Bu } };
 static const uint32_t AMIGA_BAD[3] = { 0x183AAC00u, 0x5758299Au, 0xEF90D485u };
 static int crc_disk(const uint32_t *tab, int per, uint32_t c) { for (int k = 0; k < 2; k++) for (int i = 0; i < per; i++) if (tab[k * per + i] && tab[k * per + i] == c) return k + 1; return 0; }
-/* Atari: nombre TOSEC "Gods (1991)(Renegade)(Disk N of 2)" (o GO1 / GO2) o CRC32 */
-static int atari_tosec_disk(const char *name)
-{
-    const char *b = base_name(name), *pre = "Gods (1991)(Renegade)(Disk ";
-    if ((b[0] == 'G' || b[0] == 'g') && (b[1] == 'O' || b[1] == 'o') && (b[2] == '1' || b[2] == '2') && (!b[3] || b[3] == '.')) return b[2] - '0';
-    if (strncmp(b, pre, strlen(pre))) return 0;
-    char c = b[strlen(pre)]; return (c == '1' || c == '2') && !strncmp(b + strlen(pre) + 1, " of 2)", 6) ? c - '0' : 0;
-}
+/* Atari: solo por CRC32, nunca por el nombre ni por el hueco en que llega (un volcado distinto con el mismo directorio traeria otros datos). Un .stx vale si
+ * su CRC32 o el de la imagen de sectores que sale de el esta en ATARI_CRC; una imagen de sectores (.st, GO1 / GO2), si el suyo lo esta. */
 static int atari_entry(const char *name, const uint8_t *d, size_t n, void *ctx)
 {
     Found *fd = (Found *)ctx;
     if (ends_with(name, ".zip")) return zip_each(d, n, atari_entry, ctx);
-    int byname = atari_tosec_disk(name), disk = 0;
     if (ends_with(name, ".stx")) {
-        uint32_t c = crc32_buf(d, n); disk = crc_disk(&ATARI_CRC[0][0], 3, c); if (!disk) disk = byname; if (!disk) disk = fd->want;
-        if (!disk) return 0;
-        size_t sn; uint8_t *st = stx_to_st(d, n, &sn); if (!st) return 0;
-        if (dir_disk(st, sn) == disk) take(fd, disk, st, sn, base_name(name));
-        free(st);
-    } else if (n == 819200) {          /* imagen de sectores (.st, o GO1 / GO2 dentro de un .zip): por el nombre o por el CRC32 */
-        disk = crc_disk(&ATARI_CRC[0][0], 3, crc32_buf(d, n)); if (!disk) disk = byname; if (!disk) disk = fd->want;
+        int disk = crc_disk(&ATARI_CRC[0][0], 3, crc32_buf(d, n));
+        size_t sn; uint8_t *st = stx_to_st(d, n, &sn);
+        if (st) {
+            if (!disk) disk = crc_disk(&ATARI_CRC[0][0], 3, crc32_buf(st, sn));
+            if (disk && dir_disk(st, sn) == disk) take(fd, disk, st, sn, base_name(name));
+            free(st);
+        }
+    } else if (n == 819200) {
+        int disk = crc_disk(&ATARI_CRC[0][0], 3, crc32_buf(d, n));
         if (disk && dir_disk(d, n) == disk) take(fd, disk, d, n, base_name(name));
     }
     return fd->img[1] && fd->img[2];
@@ -353,8 +349,8 @@ static void scan_dir(const char *dir, EntryFn fn, Found *fd)
 }
 
 /* Discos dados por argumento (--disk1= --disk2= del Atari, --amiga1= --amiga2= de Amiga; RecompLauncher pasa asi los que elige el jugador): con ellos
- * no se mira la carpeta originals. Cada fichero se abre como los de la carpeta (.zip, .stx, .st, GO1/GO2; .lha, .adf, Disk.N) y dice que disco es
- * por su nombre, su CRC32 o su directorio; si no lo dice, se toma como el disco de su argumento. */
+ * no se mira la carpeta originals. Cada fichero se abre como los de la carpeta (.zip, .stx, .st, GO1/GO2; .lha, .adf, Disk.N) y se reconoce igual que alli:
+ * Atari solo por su CRC32, Amiga por su CRC32 o por los datos que usa el port. El hueco en que llega no cuenta. */
 static const char *od_arg[2][2];
 void origdisk_set_args(const char *a1, const char *a2, const char *m1, const char *m2) { od_arg[0][0] = a1; od_arg[0][1] = a2; od_arg[1][0] = m1; od_arg[1][1] = m2; }
 int origdisk_atari_args(void) { return od_arg[0][0] || od_arg[0][1]; }
@@ -364,9 +360,8 @@ static void od_from_args(int amiga, EntryFn fn, Found *fd)
         const char *p = od_arg[amiga][k - 1]; if (!p || !*p) continue;
         size_t n; uint8_t *d = od_read_file(p, &n);
         if (!d) { if (getenv("GODS_DISKLOG")) fprintf(stderr, "no se puede leer %s%c", p, 10); continue; }
-        fd->src = base_name(p); fd->want = amiga ? 0 : k; fn(base_name(p), d, n, fd); free(d);
+        fd->src = base_name(p); fn(base_name(p), d, n, fd); free(d);
     }
-    fd->want = 0;
 }
 
 /* Discos del Atari: originals/GO1 y GO2, o las imagenes TOSEC. Devuelve 1 si estan los dos (en *d1 y *d2, memoria del llamador desde aqui). */
@@ -378,7 +373,7 @@ int origdisk_atari(uint8_t **d1, size_t *n1, uint8_t **d2, size_t *n2)
     else for (int k = 1; k <= 2; k++) {
         char p[900]; snprintf(p, sizeof p, "%s/GO%d", dir, k);
         size_t n; uint8_t *d = od_read_file(p, &n);
-        if (d) { fd.img[k] = d; fd.len[k] = n; snprintf(od_info[0][k - 1], sizeof od_info[0][0], "GO%d", k); }
+        if (d) { fd.src = base_name(p); atari_entry(fd.src, d, n, &fd); free(d); }          /* (tambien por CRC32: un GO1 / GO2 de otra version no vale) */
     }
     if (!(fd.img[1] && fd.img[2]) && !origdisk_atari_args()) scan_dir(dir, atari_entry, &fd);
     if (getenv("GODS_DISKLOG")) for (int k = 1; k <= 2; k++) fprintf(stderr, "Atari disco %d: %s (CRC32 de la imagen de sectores %08X)%c", k, fd.img[k] ? od_info[0][k - 1] : "(no)", fd.img[k] ? (unsigned)crc32_buf(fd.img[k], fd.len[k]) : 0u, 10);

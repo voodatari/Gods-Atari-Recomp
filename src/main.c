@@ -257,8 +257,7 @@ int main(int argc, char **argv)
         extern void origdisk_set_args(const char *, const char *, const char *, const char *); extern int origdisk_atari_args(void);
         origdisk_set_args(arg_disk[0], arg_disk[1], arg_disk[2], arg_disk[3]);
         { char p1[700], p2[700]; snprintf(p1, sizeof p1, "%s/GO1", originals_dir()); snprintf(p2, sizeof p2, "%s/GO2", originals_dir());
-          if (!origdisk_atari_args() && file_exists(p1) && file_exists(p2)) { snprintf(found[0], 700, "%s", p1); snprintf(found[1], 700, "%s", p2); boot1 = found[0]; boot2 = found[1]; }
-          else {                                          /* si no, las imagenes TOSEC (.stx o su .zip) u otra combinacion: host/origdisk.c */
+          {                                               /* GO1 / GO2, las imagenes TOSEC (.stx o su .zip) u otra combinacion, siempre reconocidas por su CRC32: host/origdisk.c */
               extern int origdisk_atari(uint8_t **, size_t *, uint8_t **, size_t *); extern void tos_set_disk(int, uint8_t *, uint32_t);
               uint8_t *i1, *i2; size_t n1, n2;
               if (origdisk_atari(&i1, &n1, &i2, &n2)) { tos_set_disk(0, i1, (uint32_t)n1); tos_set_disk(1, i2, (uint32_t)n2); snprintf(found[0], 700, "%s", p1); snprintf(found[1], 700, "%s", p2); boot1 = found[0]; boot2 = found[1]; }

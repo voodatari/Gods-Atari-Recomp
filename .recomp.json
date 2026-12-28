@@ -13,28 +13,28 @@
     {
       "region": "Europe",
       "files": [
-        { "name": "Gods (1991)(Renegade)(Disk 1 of 2).stx", "sha1": "7b7fc60624b14a2e322082a35a64444552dc0595", "crc32": "e3f52f99", "size": 872604 },
-        { "name": "Gods (1991)(Renegade)(Disk 2 of 2).stx", "sha1": "099cd6e184a1f196c9716d8287f197af014c144c", "crc32": "85c273ee", "size": 866290 },
-        { "name": "Disk 1 as a .st sector image", "sha1": "1e405b90e8e24ef8340ec2f4268191ef181f19ac", "crc32": "8380ed44", "size": 819200 },
-        { "name": "Disk 2 as a .st sector image", "sha1": "5d5e8ef6316212029e013970b259be3b99cfb788", "crc32": "6c40e49e", "size": 819200 }
+        { "name": "Gods (1991)(Renegade)(Disk 1 of 2).stx", "sha1": "7b7fc60624b14a2e322082a35a64444552dc0595" },
+        { "name": "Gods (1991)(Renegade)(Disk 2 of 2).stx", "sha1": "099cd6e184a1f196c9716d8287f197af014c144c" },
+        { "name": "Disk 1 as a .st sector image", "sha1": "1e405b90e8e24ef8340ec2f4268191ef181f19ac" },
+        { "name": "Disk 2 as a .st sector image", "sha1": "5d5e8ef6316212029e013970b259be3b99cfb788" }
       ]
     },
     {
       "revision": "Pera Putnik's hard-disk version",
       "files": [
-        { "name": "GO1", "sha1": "ee994f55c53bfd53fcc6fb66b14d8f65f8b5a950", "crc32": "19e36da6", "size": 819200 },
-        { "name": "GO2", "sha1": "5d5e8ef6316212029e013970b259be3b99cfb788", "crc32": "6c40e49e", "size": 819200 }
+        { "name": "GO1", "sha1": "ee994f55c53bfd53fcc6fb66b14d8f65f8b5a950" },
+        { "name": "GO2", "sha1": "5d5e8ef6316212029e013970b259be3b99cfb788" }
       ]
     }
   ],
-  "optional": [
+  "x-optional": [
     {
       "system": "Amiga",
       "adds": "The Amiga sound, music and graphics. TOSEC .adf images with the same game data work too.",
       "files": [
-        { "name": "Gods.lha", "sha1": "52f4f425355195656e49e8d15d1a8bbfde09f758", "crc32": "3b3899e6", "size": 1237230 },
-        { "name": "Disk.1", "sha1": "43c095878bc9020fc9949dbe38bd9efad7151f2a", "crc32": "ded5a6f0", "size": 772608 },
-        { "name": "Disk.2", "sha1": "6d743848899e8ae7f26508e20957cec009431802", "crc32": "932d8d6d", "size": 743936 }
+        { "name": "Gods.lha", "sha1": "52f4f425355195656e49e8d15d1a8bbfde09f758" },
+        { "name": "Disk.1", "sha1": "43c095878bc9020fc9949dbe38bd9efad7151f2a" },
+        { "name": "Disk.2", "sha1": "6d743848899e8ae7f26508e20957cec009431802" }
       ]
     }
   ],
