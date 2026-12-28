@@ -1,0 +1,48 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Gods",
+  "wikidata": "Q1486269",
+  "system": "Atari ST",
+  "type": "recomp",
+  "project": "Gods Atari Recomp",
+  "status": "released",
+  "targets": ["Windows", "Linux", "macOS"],
+  "approach": "The Atari ST 68000 code statically recompiled to C on a small runtime of the machine; 60 fps interpolation, widened 16:9 play area, optional Amiga sound.",
+  "started": "2026-11-08",
+  "original": [
+    {
+      "region": "Europe",
+      "files": [
+        { "name": "Gods (1991)(Renegade)(Disk 1 of 2).stx", "sha1": "7b7fc60624b14a2e322082a35a64444552dc0595" },
+        { "name": "Gods (1991)(Renegade)(Disk 2 of 2).stx", "sha1": "099cd6e184a1f196c9716d8287f197af014c144c" },
+        { "name": "Disk 1 as a .st sector image", "sha1": "1e405b90e8e24ef8340ec2f4268191ef181f19ac" },
+        { "name": "Disk 2 as a .st sector image", "sha1": "5d5e8ef6316212029e013970b259be3b99cfb788" }
+      ]
+    },
+    {
+      "revision": "Pera Putnik's hard-disk version",
+      "files": [
+        { "name": "GO1", "sha1": "ee994f55c53bfd53fcc6fb66b14d8f65f8b5a950" },
+        { "name": "GO2", "sha1": "5d5e8ef6316212029e013970b259be3b99cfb788" }
+      ]
+    }
+  ],
+  "x-optional": [
+    {
+      "system": "Amiga",
+      "adds": "The Amiga sound, music and graphics. TOSEC .adf images with the same game data work too.",
+      "files": [
+        { "name": "Gods.lha", "sha1": "52f4f425355195656e49e8d15d1a8bbfde09f758" },
+        { "name": "Disk.1", "sha1": "43c095878bc9020fc9949dbe38bd9efad7151f2a" },
+        { "name": "Disk.2", "sha1": "6d743848899e8ae7f26508e20957cec009431802" }
+      ]
+    }
+  ],
+  "launchers": [{ "path": "recomplauncher.json" }],
+  "maintainers": [{ "name": "voodatari", "link": "https://github.com/voodatari" }],
+  "help": ["Testing the Linux and macOS builds"],
+  "links": [
+    { "label": "itch.io", "url": "https://voodatari.itch.io/gods-atari-recomp" }
+  ],
+  "notes": "Both Atari ST disks are needed. The Amiga disks are optional and add the Amiga sound, music and graphics."
+}
