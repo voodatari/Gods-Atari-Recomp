@@ -31,7 +31,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config libsdl2-dev libgl-dev \
-            squashfs-tools zstd xz-utils curl ca-certificates file
+            squashfs-tools zstd xz-utils curl ca-certificates file zsync
 
       - name: Version
         id: ver
@@ -53,6 +53,8 @@ jobs:
           "$GITHUB_WORKSPACE/dist/$name.AppImage" --appimage-extract >/dev/null
           test -x squashfs-root/AppRun && test -x squashfs-root/gods && test -f squashfs-root/usr/lib/libSDL2-2.0.so.0
           test -f squashfs-root/recomplauncher.json && test -f squashfs-root/data/options_default.json
+          test "$("$GITHUB_WORKSPACE/dist/$name.AppImage" --appimage-updateinformation)" = "gh-releases-zsync|voodatari|Gods-Atari-Recomp|latest|Gods-Atari-Recomp-*-Linux-x64.AppImage.zsync"
+          grep -aqx "URL: $name.AppImage" "$GITHUB_WORKSPACE/dist/$name.AppImage.zsync"
           test -z "$(find squashfs-root \( -iname GO1 -o -iname GO2 -o -iname 'Disk.*' -o -iname '*.stx' -o -iname '*.adf' -o -iname '*.sav' \) -print)"
           if LD_LIBRARY_PATH=squashfs-root/usr/lib ldd squashfs-root/gods | grep -i "not found"; then exit 1; fi
           tar -tJf "$GITHUB_WORKSPACE/dist/$name.tar.xz" | grep -qx "$name/recomplauncher.json"

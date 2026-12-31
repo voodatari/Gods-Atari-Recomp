@@ -2,7 +2,8 @@
 # Empaqueta build-linux/ (build-linux.sh) para una release, con SDL2 dentro:  bash package-linux.sh v1.0.0
 #   dist/Gods-Atari-Recomp-<version>-Linux-x64.AppImage  y  dist/Gods-Atari-Recomp-<version>-Linux-x64.tar.xz (la misma carpeta, sin
 #   AppImage: se arranca con AppRun). recomplauncher.json va en la raiz de ambos. Necesita curl, squashfs-tools y xz. Como en el
-# port de Dogs of War: appimagetool 1.9.1 y runtime verificados por SHA-256.
+# port de Dogs of War: appimagetool 1.9.1 y runtime verificados por SHA-256. La AppImage dice donde estan sus actualizaciones y
+# el .AppImage.zsync que sale a su lado va tambien en la release (necesita zsyncmake).
 set -euo pipefail
 ver="${1:?uso: bash package-linux.sh v1.0.0}"
 
@@ -14,6 +15,9 @@ tool_url="https://github.com/AppImage/appimagetool/releases/download/1.9.1/appim
 tool_sha256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
 runtime_url="https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64"
 runtime_sha256="617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46"
+
+update_info="gh-releases-zsync|voodatari|Gods-Atari-Recomp|latest|Gods-Atari-Recomp-*-Linux-x64.AppImage.zsync"
+command -v zsyncmake >/dev/null || { printf 'zsyncmake is missing (package zsync)\n' >&2; exit 1; }
 
 # la version del menu (src/version.h) tiene que ser la de la etiqueta
 grep -q "GODS_VERSION \"${ver#v}\"" "$root/src/version.h" || { printf 'src/version.h does not say %s\n' "${ver#v}" >&2; exit 1; }
@@ -68,9 +72,11 @@ if [[ -n "$(find "$appdir" \( -iname 'GO1' -o -iname 'GO2' -o -iname 'Disk.*' -o
     exit 1
 fi
 
-env APPIMAGE_EXTRACT_AND_RUN=1 "$cache_dir/appimagetool-x86_64.AppImage" --no-appstream --comp zstd \
-    --runtime-file "$cache_dir/runtime-x86_64" "$appdir" "$stage/$name.AppImage"
+# appimagetool deja el .zsync en la carpeta actual
+(cd "$stage" && env APPIMAGE_EXTRACT_AND_RUN=1 "$cache_dir/appimagetool-x86_64.AppImage" --no-appstream --comp zstd \
+    --updateinformation "$update_info" --runtime-file "$cache_dir/runtime-x86_64" "$appdir" "$name.AppImage")
 install -m 755 "$stage/$name.AppImage" "$out_dir/$name.AppImage"
+install -m 644 "$stage/$name.AppImage.zsync" "$out_dir/$name.AppImage.zsync"
 printf 'Created %s\n' "$out_dir/$name.AppImage"
 
 # el mismo contenido como carpeta comprimida, sin AppImage (una sola carpeta arriba; se arranca con AppRun)
