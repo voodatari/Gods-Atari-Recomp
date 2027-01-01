@@ -641,6 +641,197 @@ static void plate(double x, double y, double w, double h, double c, long top, lo
     if (stroke != UI2D_NONE) upoly(q, 8, UI2D_NONE, stroke, sw);
 }
 
+/* The name of the game as on its title screen, drawn from shapes: straight edges and 45 degree cuts, a dark rim thicker
+ * below and to the right, a bevel lit from the upper left and a banded gold face. Coordinates in pixels of that logo
+ * (letters from y = 4 to y = 50, x = 11 to 209). */
+typedef struct {
+    int n;
+    double xy[26];
+} Shape;
+static const Shape LOGO[4] = {
+    {10, {31.5, 4, 43.5, 16, 31.5, 28, 41, 37.5, 41, 24, 55, 24, 55, 50, 29.5, 50, 11, 31.5, 11, 24.5}},
+    {8, {78.5, 6, 88.5, 6, 107, 24.5, 107, 31.5, 88.5, 50, 78.5, 50, 60, 31.5, 60, 24.5}},
+    {6, {113, 6, 141.5, 6, 160, 24.5, 160, 31.5, 141.5, 50, 113, 50}},
+    {13, {183.5, 6, 209, 6, 209, 20, 193.5, 20, 191.5, 22, 203, 33.5, 203, 40.5, 193.5, 50, 165, 50, 165, 36, 182.5, 36, 170, 23.5, 170, 19.5}}};
+static const Shape LOGO_HOLE[2] = {
+    {6, {83.5, 23.5, 87, 27, 87, 29, 83.5, 32.5, 80, 29, 80, 27}},          /* O */
+    {6, {130, 20, 132.5, 20, 140, 27.5, 140, 28.5, 132.5, 36, 130, 36}}};    /* D */
+#define LOGO_SS 3 /* drawn this many times larger and averaged */
+#define LOGO_BEVEL 1.8
+/* edge i of the shape: the unit normal pointing out of the letter (into the hole, for a hole) */
+static void logo_normal(const Shape *s, int i, int hole, double *nx, double *ny) {
+    double area = 0;
+    for (int k = 0; k < s->n; k++) {
+        int j = (k + 1) % s->n;
+        area += s->xy[2 * k] * s->xy[2 * j + 1] - s->xy[2 * j] * s->xy[2 * k + 1];
+    }
+    int j = (i + 1) % s->n;
+    double dx = s->xy[2 * j] - s->xy[2 * i], dy = s->xy[2 * j + 1] - s->xy[2 * i + 1], len = sqrt(dx * dx + dy * dy);
+    double sign = (area > 0) != (hole != 0) ? 1 : -1;
+    *nx = sign * dy / len;
+    *ny = -sign * dx / len;
+}
+/* the shape with every edge moved into the letter by the width of the rim (more where it faces down and right) plus
+ * `more`, in canvas pixels (k per logo pixel) */
+static void logo_inset(const Shape *s, int hole, double more, double k, double *out) {
+    for (int i = 0; i < s->n; i++) {
+        int h = (i + s->n - 1) % s->n;
+        double px[2], py[2], dx[2], dy[2];
+        for (int e = 0; e < 2; e++) {
+            int a = e ? i : h, b = (a + 1) % s->n;
+            double nx, ny, face;
+            logo_normal(s, a, hole, &nx, &ny);
+            face = 0.55 * nx + 0.83 * ny;
+            double d = 1.4 + 1.6 * (face > 0 ? face : 0) + more;
+            px[e] = s->xy[2 * a] - nx * d;
+            py[e] = s->xy[2 * a + 1] - ny * d;
+            dx[e] = s->xy[2 * b] - s->xy[2 * a];
+            dy[e] = s->xy[2 * b + 1] - s->xy[2 * a + 1];
+        }
+        double cross = dx[0] * dy[1] - dy[0] * dx[1], x = px[1], y = py[1];
+        if (fabs(cross) > 1e-6) {
+            double t = ((px[1] - px[0]) * dy[1] - (py[1] - py[0]) * dx[1]) / cross;
+            x = px[0] + dx[0] * t;
+            y = py[0] + dy[0] * t;
+        }
+        out[2 * i] = (x - 10) * k;
+        out[2 * i + 1] = (y - 3) * k;
+    }
+}
+static void logo_fill(Ui2d *c, const Shape *s, double k, long col) {
+    double v[26];
+    for (int i = 0; i < s->n; i++) {
+        v[2 * i] = (s->xy[2 * i] - 10) * k;
+        v[2 * i + 1] = (s->xy[2 * i + 1] - 3) * k;
+    }
+    ui2d_polygon(c, v, s->n, col, UI2D_NONE, 0);
+}
+/* the colour of the gold face at height y of the logo */
+static void logo_gold(double y, int *c) {
+    static const struct { double y; long c; } st[] = {
+        {9, 0x884400}, {11, 0xaa6600}, {13, 0xcc8822}, {15, 0xdb9c00}, {17, 0xfdb500}, {18.5, 0xe4c235}, {20, 0xf6d65c},
+        {22, 0xfdefbf}, {23.5, 0xf4f2e6}, {25, 0xeecc44}, {27.5, 0xfeb500}, {30, 0xd39600}, {33, 0xab7119}, {37, 0x884400},
+        {40, 0xaa6600}, {43, 0xcc8822}, {46, 0xeecc44}};
+    int n = (int)(sizeof st / sizeof *st), i = 1;
+    while (i < n - 1 && y > st[i].y) i++;
+    double t = (y - st[i - 1].y) / (st[i].y - st[i - 1].y);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    for (int j = 0; j < 3; j++) {
+        int a = (st[i - 1].c >> (16 - 8 * j)) & 255, b = (st[i].c >> (16 - 8 * j)) & 255;
+        c[j] = (int)(a + (b - a) * t + 0.5);
+    }
+}
+/* the logo at s pixels per logo pixel: RGBA premultiplied by its alpha, 200 s x 49 s pixels; the last sizes are kept */
+static const uint8_t *logo_image(double s, int *pw, int *ph) {
+    static struct { uint8_t *px; int w, h; double s; } kept[3];
+    static int next;
+    for (int i = 0; i < 3; i++)
+        if (kept[i].px && kept[i].s == s) {
+            *pw = kept[i].w;
+            *ph = kept[i].h;
+            return kept[i].px;
+        }
+    int w = (int)ceil(200 * s), h = (int)ceil(49 * s), W = w * LOGO_SS, H = h * LOGO_SS;
+    double k = s * LOGO_SS;
+    Ui2d *col = ui2d_new(W, H), *shape = ui2d_new(W, H), *face = ui2d_new(W, H);
+    uint8_t *out = (uint8_t *)malloc((size_t)w * h * 4);
+    if (!col || !shape || !face || !out) {
+        ui2d_free(col);
+        ui2d_free(shape);
+        ui2d_free(face);
+        free(out);
+        return NULL;
+    }
+    ui2d_rect_fill(col, 0, 0, W, H, 0x440000, 255); /* the rim: what the bevel and the face leave */
+    static const long lit[8] = {0xaa6600, 0x9a5200, 0xf6dc6a, 0x884400, 0xdc9c1c, 0xf4c428, 0xeecc44, 0xd99a22}; /* by where an edge faces: right, down right, down... */
+    for (int l = 0; l < 6; l++) { /* the four letters, then the two holes */
+        int hole = l >= 4;
+        const Shape *sh = hole ? &LOGO_HOLE[l - 4] : &LOGO[l];
+        double a[26], b[26];
+        logo_fill(shape, sh, k, hole ? 0x000000 : 0xffffff);
+        logo_inset(sh, hole, 0, k, a);
+        logo_inset(sh, hole, LOGO_BEVEL, k, b);
+        ui2d_polygon(col, a, sh->n, hole ? 0x440000 : 0xcc8822, UI2D_NONE, 0);
+        for (int i = 0; i < sh->n; i++) {
+            int j = (i + 1) % sh->n;
+            double nx, ny, q[8] = {a[2 * i], a[2 * i + 1], a[2 * j], a[2 * j + 1], b[2 * j], b[2 * j + 1], b[2 * i], b[2 * i + 1]};
+            logo_normal(sh, i, hole, &nx, &ny);
+            ui2d_polygon(col, q, 4, lit[((int)lround(atan2(ny, nx) / (M_PI / 4)) + 8) % 8], UI2D_NONE, 0);
+        }
+        ui2d_polygon(face, b, sh->n, hole ? 0x000000 : 0xffffff, UI2D_NONE, 0);
+    }
+    const uint8_t *pc = ui2d_px(col, NULL, NULL), *ps = ui2d_px(shape, NULL, NULL), *pf = ui2d_px(face, NULL, NULL);
+    /* the glints on some corners */
+    static const double glint[][2] = {{31.5, 9}, {43.5, 27}, {79.5, 9}, {88, 31}, {83.5, 46}, {115, 9}, {184.5, 9}, {43.5, 39.5}};
+    uint8_t *spark = (uint8_t *)calloc((size_t)W, H);
+    for (int g = 0; spark && g < (int)(sizeof glint / sizeof *glint); g++) {
+        double gx = (glint[g][0] - 10) * k, gy = (glint[g][1] - 3) * k, r = 2.4 * k;
+        for (int y = (int)(gy - r); y <= (int)(gy + r); y++)
+            for (int x = (int)(gx - r); x <= (int)(gx + r); x++) {
+                if (x < 0 || y < 0 || x >= W || y >= H) continue;
+                double v = 1 - (sqrt(fabs(x - gx)) + sqrt(fabs(y - gy))) / sqrt(r); /* a four-pointed star */
+                if (v > 0) spark[(size_t)y * W + x] = (uint8_t)(255 * (v * 2.2 > 1 ? 1 : v * 2.2));
+            }
+    }
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            int sum[4] = {0, 0, 0, 0};
+            for (int j = 0; j < LOGO_SS; j++)
+                for (int i = 0; i < LOGO_SS; i++) {
+                    size_t at = (size_t)(y * LOGO_SS + j) * W + x * LOGO_SS + i;
+                    int m = ps[at * 4], f = pf[at * 4], g = spark ? spark[at] : 0, gold[3];
+                    logo_gold(3 + (y * LOGO_SS + j + 0.5) / k, gold);
+                    for (int c = 0; c < 3; c++) {
+                        int v = (pc[at * 4 + c] * (255 - f) + gold[c] * f) / 255;
+                        v = (v * (255 - g) + 255 * g) / 255;
+                        sum[c] += v * m / 255;
+                    }
+                    sum[3] += m;
+                }
+            for (int c = 0; c < 4; c++)
+                out[((size_t)y * w + x) * 4 + c] = (uint8_t)((sum[c] + LOGO_SS * LOGO_SS / 2) / (LOGO_SS * LOGO_SS));
+        }
+    free(spark);
+    ui2d_free(col);
+    ui2d_free(shape);
+    ui2d_free(face);
+    free(kept[next].px);
+    kept[next].px = out;
+    kept[next].w = w;
+    kept[next].h = h;
+    kept[next].s = s;
+    next = (next + 1) % 3;
+    *pw = w;
+    *ph = h;
+    return out;
+}
+/* draws it with its left edge at x and its middle at ymid, `high` units tall, over a shadow; returns its width in units */
+static double logo_draw(double x, double ymid, double high) {
+    double unit = high / 46, s = unit * dk;
+    int w = 0, h = 0, cw = 0, ch = 0;
+    const uint8_t *src = logo_image(s, &w, &h);
+    if (src && !warming) {
+        uint8_t *dst = ui2d_px(du, &cw, &ch);
+        int ox = (int)lround(dox + x * dk - s), oy = (int)lround(doy + ymid * dk - 24 * s), sh = (int)ceil(3 * dk);
+        for (int pass = 0; pass < 2; pass++)
+            for (int yy = 0; yy < h; yy++) {
+                int dy = oy + yy + (pass ? 0 : sh);
+                if (dy < 0 || dy >= ch) continue;
+                for (int xx = 0; xx < w; xx++) {
+                    const uint8_t *q = src + ((size_t)yy * w + xx) * 4;
+                    int a = q[3], dx = ox + xx + (pass ? 0 : sh);
+                    if (!a || dx < 0 || dx >= cw) continue;
+                    uint8_t *d = dst + ((size_t)dy * cw + dx) * 4;
+                    for (int c = 0; c < 3; c++) {
+                        int v = d[c] * (255 - a) / 255 + (pass ? q[c] : 6 * a / 255);
+                        d[c] = (uint8_t)(v > 255 ? 255 : v);
+                    }
+                    if (a > d[3]) d[3] = (uint8_t)a;
+                }
+            }
+    }
+    return 198 * unit;
+}
 /* grain on the slab (x0, y0)-(x1, y1), in pixels: four octaves of value noise, darker towards the edges */
 static void grain(Ui2d *b, int x0, int y0, int x1, int y1, double scale) {
     int w = 0, h = 0;
@@ -853,7 +1044,7 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
 
     /* header */
     {
-        double w = utext_grad("GODS", 104, 52, 62, FACE_TITLE, 0xfff2c0, 0xf0b440, 0x8f5a18);
+        double w = logo_draw(104, 52, 50);
         diamond(104 + w + 22, 52, 6, C_BRONZE, C_GOLD);
         const char *sub = tr(m->title), *dash = strstr(sub, " - ");          /* "GODS - Options": the name is already there */
         utext(dash ? dash + 3 : sub, 104 + w + 44, 52, 24, FACE_HEAD, C_TEXT, 0, 420);
