@@ -1,7 +1,7 @@
 ﻿# time of start and end loop points in seconds.
 
 world1 = 24.345253, 180.364539
-world2 = 
+world2 = 23.101562, 189.652452
 world3 = 
 world4 = 
 boss1 =  
