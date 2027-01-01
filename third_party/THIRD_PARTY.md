@@ -99,6 +99,9 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
-## Fonts of the GODS interface (experiment)
+## Fonts of the GODS interface
 
-Cinzel (Bold, Black) and Marcellus, SIL Open Font License 1.1: `fonts/OFL-Cinzel.txt`, `fonts/OFL-Marcellus.txt`. Embedded in `port/ui2d_fonts_gods.c` with `fonts/make_fonts_gods.py`.
+Cinzel (Bold, Black) and Marcellus, embedded in `port/ui2d_fonts_gods.c` with `fonts/make_fonts_gods.py`, under the SIL Open Font License 1.1 (text above; also in `fonts/OFL-Cinzel.txt` and `fonts/OFL-Marcellus.txt`).
+
+- Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)
+- Copyright (c) 2012, Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Names "Marcellus"
