@@ -843,52 +843,58 @@ static void run_atari_request(void)
     int id = atari_req_id, prio = atari_req_prio; atari_req_id = -1;
     atari_bypass = 1; call_game(0x2006C, (uint32_t)id, (uint32_t)prio, d2); atari_bypass = 0;      /* el efecto del Atari de verdad, sin desviarlo al motor de Amiga */
 }
-/* Sonido del menu del port con el sonido del Atari: el efecto 19, el del cursor del menu del titulo. Lo genera la rutina de sonido del juego ($2006C lo pide y
- * $2032C es su paso de cada fotograma), asi que se sintetiza una vez: se guarda la memoria, se corre la rutina aparte recogiendo lo que escribe en el chip y se
- * repone todo. La partida no se entera */
-#define ACLICK_MAX (AUDIO_FS * 3 / 5)
+/* Sonidos del menu del port con el sonido del Atari: los del menu del titulo, el efecto 19 al mover el cursor y el 29 al disparar sobre una opcion. Los genera
+ * la rutina de sonido del juego ($2006C los pide y $2032C es su paso de cada fotograma), asi que se sintetizan una vez: se guarda la memoria, se corre la rutina
+ * aparte recogiendo lo que escribe en el chip y se repone todo. La partida no se entera. Van a la mitad de volumen que en el juego (pedido por el usuario) */
+#define ACLICK_MAX (AUDIO_FS * 3 / 2)
+#define ACLICK_GAIN 0.5f
 void machine_ym_hold(void); int machine_ym_held(void *out, int max); void machine_ym_release(void);
-static float aclick[2 * ACLICK_MAX]; static int aclick_n;
+static float aclick[2][2 * ACLICK_MAX]; static int aclick_n[2];
 static void render_atari_click(void)
 {
+    static const int ID[2] = { 19, 29 }, PRIO[2] = { 1, 2 };
     static uint64_t next; static int tries;
-    if (aclick_n || tries >= 20 || frame_count < next || rd16(0x2006C) != 0x48E7) return;          /* 0x48E7 = la rutina de sonido ya esta cargada */
+    if ((aclick_n[0] && aclick_n[1]) || tries >= 20 || frame_count < next || rd16(0x2006C) != 0x48E7) return;          /* 0x48E7 = la rutina de sonido ya esta cargada */
     if (ym_declicking()) return;          /* fin de la musica de la intro: su bajada suave la hace el sintetizador (y este es otro con el que comparte estado) */
     next = frame_count + 100; tries++;
-    uint8_t *keep = (uint8_t *)malloc(RAMSZ); YM *y = ym_new(AUDIO_FS);
-    if (!keep || !y) { free(keep); return; }
+    uint8_t *keep = (uint8_t *)malloc(RAMSZ);
+    if (!keep) return;
     memcpy(keep, ram, RAMSZ);
     int32_t budget = cpu_budget; cpu_budget = 0x3FFFFFFF;          /* sin cambios al anfitrion ni interrupciones en medio */
     machine_ym_hold();
     static YmEvent ev[512]; static float mono[AUDIO_FS / 20];
     const double per = 1.0 / (machine_hz60() ? 60.0 : 50.0);
-    int n = 0, peak_at = 0;
-    atari_bypass = 1;
-    call_game(0x2006C, 0, 0, d2);          /* fuera lo que estuviera sonando */
-    call_game(0x2032C, 0, 0, d2); machine_ym_held(ev, 512);
-    call_game(0x2006C, 19, 1, d2);
-    atari_bypass = 0;
-    while (n < ACLICK_MAX) {
-        call_game(0x2032C, 0, 0, d2);
-        int nev = machine_ym_held(ev, 512), len = ym_samples_for(y, per);
-        for (int i = 0; i < nev; i++) ev[i].ph = 0;
-        if (len > AUDIO_FS / 20) len = AUDIO_FS / 20;
-        ym_render(y, len, ev, nev, mono);
-        for (int i = 0; i < len && n < ACLICK_MAX; i++, n++) {
-            aclick[2 * n] = aclick[2 * n + 1] = mono[i] * 40000.0f / 30000.0f;          /* a la escala de la mezcla de Amiga */
-            if (mono[i] > 0.001f || mono[i] < -0.001f) peak_at = n;
+    for (int w = 0; w < 2; w++) {
+        YM *y = ym_new(AUDIO_FS); if (!y) break;
+        int n = 0, peak_at = 0;
+        atari_bypass = 1;
+        call_game(0x2006C, 0, 0, d2);          /* fuera lo que estuviera sonando */
+        call_game(0x2032C, 0, 0, d2); machine_ym_held(ev, 512);
+        call_game(0x2006C, (uint32_t)ID[w], (uint32_t)PRIO[w], d2);
+        atari_bypass = 0;
+        while (n < ACLICK_MAX) {
+            call_game(0x2032C, 0, 0, d2);
+            int nev = machine_ym_held(ev, 512), len = ym_samples_for(y, per);
+            for (int i = 0; i < nev; i++) ev[i].ph = 0;
+            if (len > AUDIO_FS / 20) len = AUDIO_FS / 20;
+            ym_render(y, len, ev, nev, mono);
+            for (int i = 0; i < len && n < ACLICK_MAX; i++, n++) {
+                aclick[w][2 * n] = aclick[w][2 * n + 1] = mono[i] * ACLICK_GAIN * 40000.0f / 30000.0f;          /* a la escala de la mezcla de Amiga */
+                if (mono[i] > 0.001f || mono[i] < -0.001f) peak_at = n;
+            }
         }
+        aclick_n[w] = peak_at ? peak_at + 1 : 0;          /* sin la cola muda; si no ha sonado nada se vuelve a intentar mas tarde */
+        free(y);
+        if (getenv("GODS_CLICKLOG")) fprintf(stderr, "[f%llu] sonido del menu (Atari) %d: %d muestras%c", (unsigned long long)frame_count, ID[w], aclick_n[w], 10);
     }
     machine_ym_release();
     cpu_budget = budget;
-    memcpy(ram, keep, RAMSZ); free(keep); free(y);
-    aclick_n = peak_at ? peak_at + 1 : 0;          /* sin la cola muda; si no ha sonado nada se vuelve a intentar mas tarde */
-    if (getenv("GODS_CLICKLOG")) fprintf(stderr, "[f%llu] sonido del menu (Atari): %d muestras%c", (unsigned long long)frame_count, aclick_n, 10);
+    memcpy(ram, keep, RAMSZ); free(keep);
 }
-const float *host_atari_menu_click(int *frames)
+const float *host_atari_menu_click(int which, int *frames)          /* 0 = mover, 1 = disparo */
 {
-    if (!aclick_n) return NULL;
-    *frames = aclick_n; return aclick;
+    if (!aclick_n[which]) return NULL;
+    *frames = aclick_n[which]; return aclick[which];
 }
 
 /* Guardar partida: se pide desde el menu y se hace en el siguiente cambio de pagina del motor (ver machine_save_state) */

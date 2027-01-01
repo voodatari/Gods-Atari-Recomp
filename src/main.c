@@ -148,14 +148,14 @@ static int ym_send(const float *mono, const float *ygn, int n, float lv)
 }
 #endif
 #ifdef NATIVE
-/* Sonido del menu del port: el de los menus del juego original (efecto 22 del motor de Amiga o 19 del Atari), mezclado encima de lo que suene */
+/* Sonidos del menu del port: los de los menus del juego original (al mover y al disparar; motor de Amiga o Atari), mezclados encima de lo que suene */
 static const float *click_pcm; static int click_len, click_pos;
-void menu_click_play(void)
+void menu_click_play(int which)          /* 0 = mover, 1 = disparo */
 {
-    extern const float *amsnd_menu_click(int *frames), *host_atari_menu_click(int *frames);
+    extern const float *amsnd_menu_click(int which, int *frames), *host_atari_menu_click(int which, int *frames);
     extern int sound_set;
-    click_pcm = sound_set == 1 ? amsnd_menu_click(&click_len) : NULL;
-    if (!click_pcm) click_pcm = host_atari_menu_click(&click_len);
+    click_pcm = sound_set == 1 ? amsnd_menu_click(which, &click_len) : NULL;
+    if (!click_pcm) click_pcm = host_atari_menu_click(which, &click_len);
     click_pos = 0;
 }
 static int click_mix(float *out, int n)

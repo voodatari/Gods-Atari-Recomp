@@ -127,8 +127,8 @@ static uint8_t *read_all(const char *path, size_t *n)
     uint8_t *b = (uint8_t *)malloc((size_t)l); if (b && fread(b, 1, (size_t)l, f) != (size_t)l) { free(b); b = NULL; }
     fclose(f); *n = (size_t)l; return b;
 }
-/* Fichero entero a 44100 Hz estereo, sin silencio en las puntas y preparado para repetirse: las ultimas XF muestras se funden con las XF primeras (al llegar al final se sigue en XF) */
-static int16_t *decode_file(const char *path, int *frames)
+/* Fichero entero a 44100 Hz estereo, sin silencio en las puntas (trim = lo quitado al principio). La repeticion se funde al mezclar (bgm_mix) */
+static int16_t *decode_file(const char *path, int *frames, int *trim)
 {
     size_t n = 0; uint8_t *f = read_all(path, &n); if (!f || n < 16) { free(f); return NULL; }
     Dec d = { 0 }; int ok = 0;
@@ -145,16 +145,13 @@ static int16_t *decode_file(const char *path, int *frames)
     if (len < 4 * XF) { free(buf); return NULL; }
     int16_t *o = (int16_t *)malloc((size_t)len * 4); if (!o) { free(buf); return NULL; }
     memcpy(o, buf + (size_t)a * 2, (size_t)len * 4); free(buf);
-    for (int i = 0; i < XF; i++) {                                /* union: la cola entra en el principio */
-        float t = (float)i / XF; size_t e = (size_t)(len - XF + i) * 2, s = (size_t)i * 2;
-        for (int k = 0; k < 2; k++) { float v = o[e + k] * (1.0f - t) + o[s + k] * t; o[e + k] = (int16_t)lrintf(v); }
-    }
+    *trim = a;
     *frames = len; return o;
 }
 
 /* ---------------------------------------------------------------------------------------------- pistas */
 #define NT 8                                                     /* 0..3 = world1..4, 4..7 = boss1..4 */
-typedef struct { volatile int state; int16_t *pcm; int frames; long pos; char path[700]; } Track;   /* state: 0 nada, 1 decodificando, 2 lista, 3 no hay o no se pudo leer */
+typedef struct { volatile int state; int16_t *pcm; int frames; long pos; char path[700]; int trim; } Track;          /* trim: silencio quitado al principio (muestras), para los puntos de bucle */   /* state: 0 nada, 1 decodificando, 2 lista, 3 no hay o no se pudo leer */
 static Track tr[NT];
 static const char *EXT[] = { ".mp3", ".ogg", ".wav" };
 static void track_dir(char *out, size_t n) { if (bgm_dir[0]) snprintf(out, n, "%s", bgm_dir); else snprintf(out, n, "%s/music", user_dir()); }          /* (la carpeta que se abre y donde el usuario pone las suyas) */
@@ -175,7 +172,7 @@ static int find_file(int t, char *out, size_t n)
 }
 static void *dec_thread(void *p)
 {
-    Track *t = (Track *)p; int fr = 0; int16_t *pcm = decode_file(t->path, &fr);
+    Track *t = (Track *)p; int fr = 0; int16_t *pcm = decode_file(t->path, &fr, &t->trim);
     if (pcm) { t->pcm = pcm; t->frames = fr; t->pos = 0; host_log("Musica de fondo: %s (%.1f s)", t->path, fr / (double)FS); __atomic_store_n(&t->state, 2, __ATOMIC_SEQ_CST); }
     else { host_log("Musica de fondo: no se pudo leer %s", t->path); __atomic_store_n(&t->state, 3, __ATOMIC_SEQ_CST); }
     return 0;
@@ -192,13 +189,9 @@ static void release(int t) { if (tr[t].state == 2) { free(tr[t].pcm); tr[t].pcm 
 static int rescan;
 void bgm_rescan(void) { rescan = 1; }
 
-/* ---------------------------------------------------------------------------------------------- volumen de cada pista */
-/* volumes.txt en la carpeta de la musica: "world1 = -3.5" (dB; 0 = como viene el fichero). Se relee si cambia, aunque se este jugando. */
-static float tgain[NT] = { 1, 1, 1, 1, 1, 1, 1, 1 };
-static uint64_t vol_ft; static long vol_chk;                 /* fecha del fichero de volumenes */
-static void load_vols(void)
+/* fecha de un fichero (0 si no esta): para releer lo que se cambia mientras se juega */
+static uint64_t file_time(const char *p)
 {
-    char p[760]; track_file("volumes.txt", p, sizeof p);
     uint64_t ft = 0;
 #ifdef _WIN32
     WIN32_FILE_ATTRIBUTE_DATA fa;
@@ -210,6 +203,17 @@ static void load_vols(void)
     struct stat st;
     if (!stat(p, &st)) ft = (uint64_t)st.st_mtim.tv_sec * 1000000000ull + (uint64_t)st.st_mtim.tv_nsec;
 #endif
+    return ft;
+}
+
+/* ---------------------------------------------------------------------------------------------- volumen de cada pista */
+/* volumes.txt en la carpeta de la musica: "world1 = -3.5" (dB; 0 = como viene el fichero). Se relee si cambia, aunque se este jugando. */
+static float tgain[NT] = { 1, 1, 1, 1, 1, 1, 1, 1 };
+static uint64_t vol_ft; static long vol_chk;                 /* fecha del fichero de volumenes */
+static void load_vols(void)
+{
+    char p[760]; track_file("volumes.txt", p, sizeof p);
+    uint64_t ft = file_time(p);
     if (ft == vol_ft) return;
     vol_ft = ft; for (int t = 0; t < NT; t++) tgain[t] = 1;
     FILE *f = fopen(p, "r"); if (!f) return;
@@ -224,6 +228,45 @@ static void load_vols(void)
         tgain[w + k - 1] = powf(10.0f, db / 20.0f);
     }
     fclose(f);
+}
+
+/* ---------------------------------------------------------------------------------------------- puntos de bucle */
+/* looppoints.txt en la carpeta de la musica: "world1 = 24.345253, 180.364539" (segundos del fichero: donde empieza el bucle y donde acaba). La pista suena desde el
+ * principio y, al llegar al final del bucle, vuelve a su inicio. Con un solo numero el bucle llega hasta el final de la pista; sin numeros (o sin linea) se repite
+ * entera. Se relee si cambia, aunque se este jugando. */
+#define LXF 882                                                  /* fundido en la union de un bucle marcado (20 ms) */
+static double loop_a[NT], loop_b[NT];                            /* segundos; loop_a < 0 = sin puntos; loop_b <= 0 = hasta el final */
+static uint64_t loop_ft = 1;
+static void load_loops(void)
+{
+    char p[760]; track_file("looppoints.txt", p, sizeof p);
+    uint64_t ft = file_time(p);
+    if (ft == loop_ft) return;
+    loop_ft = ft; for (int t = 0; t < NT; t++) { loop_a[t] = -1; loop_b[t] = 0; }
+    FILE *f = fopen(p, "r"); if (!f) return;
+    char ln[256];
+    while (fgets(ln, sizeof ln, f)) {
+        char *s = ln; while (*s == ' ' || *s == '\t' || (uint8_t)*s >= 0x80) s++;          /* (salta tambien la marca BOM) */
+        int w = -1, k = 0; double a = -1, b = 0; int got = 0;
+        if (!strncmp(s, "world", 5)) { got = sscanf(s, "world%d = %lf , %lf", &k, &a, &b); w = 0; }
+        else if (!strncmp(s, "boss", 4)) { got = sscanf(s, "boss%d = %lf , %lf", &k, &a, &b); w = 4; }
+        if (got < 2 || k < 1 || k > 4 || a < 0) continue;
+        loop_a[w + k - 1] = a; loop_b[w + k - 1] = got >= 3 ? b : 0;
+    }
+    fclose(f);
+}
+/* El bucle de una pista en muestras: se vuelve a `ls` al llegar a `le`, fundiendo las `xf` ultimas con las anteriores a `ls`. Sin puntos validos, la pista entera con sus XF
+ * ultimas muestras fundidas con las XF primeras */
+static void loop_of(int t, long *ls, long *le, long *xf)
+{
+    long len = tr[t].frames;
+    *ls = XF; *le = len; *xf = XF;
+    if (loop_a[t] < 0) return;
+    long s = (long)(loop_a[t] * FS + 0.5) - tr[t].trim, e = loop_b[t] > 0 ? (long)(loop_b[t] * FS + 0.5) - tr[t].trim : len;
+    if (s < 0) s = 0;
+    if (e > len) e = len;
+    if (e - s < 4 * LXF) return;          /* puntos sin sentido para esta pista */
+    *ls = s; *le = e; *xf = s < LXF ? s : LXF;
 }
 
 /* ---------------------------------------------------------------------------------------------- reproduccion */
@@ -268,8 +311,8 @@ static int wanted(void)
 int bgm_mix(float *out, int n)
 {
     static int env = -1; if (env < 0) { env = 0; if (getenv("GODS_BGM")) bgm_on = atoi(getenv("GODS_BGM")); if (getenv("GODS_BGMDIR")) snprintf(bgm_dir, sizeof bgm_dir, "%s", getenv("GODS_BGMDIR")); if (getenv("GODS_BGMVOL")) bgm_volume = (float)atof(getenv("GODS_BGMVOL")); }          /* pruebas sin menu */
-    if (rescan) { rescan = 0; for (int t = 0; t < NT; t++) if (t != cur && tr[t].state != 1) release(t); world_loaded = -1; vol_chk = 0; }
-    if (bgm_on && (vol_chk -= n) <= 0) { vol_chk = FS; load_vols(); }                  /* una vez por segundo */
+    if (rescan) { rescan = 0; loop_ft = 1; for (int t = 0; t < NT; t++) if (t != cur && tr[t].state != 1) release(t); world_loaded = -1; vol_chk = 0; }
+    if (bgm_on && (vol_chk -= n) <= 0) { vol_chk = FS; load_vols(); load_loops(); }                  /* una vez por segundo */
     int w = bgm_on ? rw(0x352) : 0;
     if (w >= 1 && w <= 4 && w - 1 != world_loaded && host_in_engine()) {           /* mundo nuevo: se preparan su pista y la del guardian; las demas se sueltan */
         for (int t = 0; t < NT; t++) if (t != cur && t != w - 1 && t != w + 3 && tr[t].state != 1) release(t);
@@ -291,11 +334,16 @@ int bgm_mix(float *out, int n)
     if (cur < 0 || tr[cur].state != 2) return 0;
     Track *t = &tr[cur]; float vol = (bgm_volume < 0 ? 0 : bgm_volume > 1 ? 1 : bgm_volume) * tgain[cur];
     float dn = 1.0f / ((quick ? 0.4f : 1.5f) * FS), up = 1.0f / (0.5f * FS); int fading = want != cur;
+    long ls, le, xf; loop_of(cur, &ls, &le, &xf);
     for (int i = 0; i < n; i++) {
         if (fading) { gain -= dn; if (gain <= 0) { gain = 0; break; } } else if (gain < 1) { gain += up; if (gain > 1) gain = 1; }
-        if (t->pos >= t->frames) t->pos = XF;                    /* repeticion: la cola ya lleva fundido el principio */
-        float g = gain * gain * vol / 32768.0f;
-        out[2 * i] += t->pcm[(size_t)t->pos * 2] * g; out[2 * i + 1] += t->pcm[(size_t)t->pos * 2 + 1] * g;
+        if (t->pos >= le) { if (getenv("GODS_BGMLOG")) fprintf(stderr, "[f%llu] musica de fondo: bucle, de %.3f s a %.3f s%c", (unsigned long long)frame_count, (t->pos + t->trim) / (double)FS, (ls + t->trim) / (double)FS, 10); t->pos = ls; }
+        float g = gain * gain * vol / 32768.0f, l = t->pcm[(size_t)t->pos * 2], r = t->pcm[(size_t)t->pos * 2 + 1];
+        if (t->pos >= le - xf) {          /* union: la cola entra en lo que precede al inicio del bucle */
+            float u = (float)(t->pos - (le - xf)) / (float)xf; size_t q = (size_t)(ls - (le - t->pos)) * 2;
+            l += (t->pcm[q] - l) * u; r += (t->pcm[q + 1] - r) * u;
+        }
+        out[2 * i] += l * g; out[2 * i + 1] += r * g;
         t->pos++;
     }
     if (fading && gain <= 0) { if (getenv("GODS_BGMLOG")) fprintf(stderr, "[f%llu] musica de fondo: apagada (rapido %d)%c", (unsigned long long)frame_count, quick, 10); cur = want; gain = 0; }

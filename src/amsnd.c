@@ -248,30 +248,34 @@ void amsnd_set_world(int w, int stage)
     for (int i = 0; i < NINST; i++) apply_bank(inst[i].mem, bank);
     g_bank = bank;
 }
-/* Sonido del menu del port: el efecto 22, el del cursor del menu del titulo. Se sintetiza una sola vez al arrancar el motor, en la ultima copia (que despues
- * se deja como recien iniciada), y se mezcla aparte: asi suena con el menu abierto sin mover los efectos de la partida, que estan en pausa */
-#define CLICK_MAX (AUDIO_FS * 3 / 5)
-static float click_buf[2 * CLICK_MAX]; static int click_n;
+/* Sonidos del menu del port: los del menu del titulo, el efecto 22 al mover el cursor y el 33 al disparar sobre una opcion. Se sintetizan una sola vez al arrancar
+ * el motor, en la ultima copia (que despues se deja como recien iniciada), y se mezclan aparte: asi suenan con el menu abierto sin mover los efectos de la partida,
+ * que estan en pausa */
+#define CLICK_MAX (AUDIO_FS * 3 / 2)
+static float click_buf[2][2 * CLICK_MAX]; static int click_n[2];
 static int idle(int i);
 static void synth_inst(int i, int n, float *out);
 static void render_click(void)
 {
+    static const int ID[2] = { 22, 33 };
     const int step = AUDIO_FS / 50, k = NINST - 1;
-    use(k); am_call(am_01FAF6, 22, 100);
-    int n = 0;
-    while (n + step <= CLICK_MAX) {
-        use(k); am_call(am_01FCB8, 0, 0); synth_inst(k, step, click_buf + 2 * n); n += step;
-        if (idle(k) && !(cur->intreq & 0x0780)) break;
+    for (int w = 0; w < 2; w++) {
+        use(k); am_call(am_01FAF6, (uint32_t)ID[w], 100);
+        int n = 0; float *buf = click_buf[w];
+        while (n + step <= CLICK_MAX) {
+            use(k); am_call(am_01FCB8, 0, 0); synth_inst(k, step, buf + 2 * n); n += step;
+            if (idle(k) && !(cur->intreq & 0x0780)) break;
+        }
+        for (int i = 0; i < n; i++) { float v = (buf[2 * i] + buf[2 * i + 1]) * 0.707f; buf[2 * i] = buf[2 * i + 1] = v; }          /* centrado (en el Amiga sale por un lado) */
+        click_n[w] = n;
+        uint8_t *m = inst[k].mem; memcpy(m, inst[0].mem, RAMSZ); inst[k] = inst[0]; inst[k].mem = m;
     }
-    for (int i = 0; i < n; i++) { float v = (click_buf[2 * i] + click_buf[2 * i + 1]) * 0.707f; click_buf[2 * i] = click_buf[2 * i + 1] = v; }          /* centrado (en el Amiga sale por un lado) */
-    click_n = n;
-    uint8_t *m = inst[k].mem; memcpy(m, inst[0].mem, RAMSZ); inst[k] = inst[0]; inst[k].mem = m;
 }
 int amsnd_init(void);
-const float *amsnd_menu_click(int *frames)
+const float *amsnd_menu_click(int which, int *frames)          /* 0 = mover, 1 = disparo */
 {
-    if (!amsnd_init() || !click_n) return NULL;
-    *frames = click_n; return click_buf;
+    if (!amsnd_init() || !click_n[which]) return NULL;
+    *frames = click_n[which]; return click_buf[which];
 }
 int amsnd_init(void)
 {

@@ -77,9 +77,10 @@ int amsnd_init(void);
 void host_atari_sfx_request(int id, int prio);
 int host_in_engine(void);
 void audio_frame_menu(double gain, int mute, int music);
-void menu_click_play(void);
+void menu_click_play(int which);
 static int menu_music;          /* opcion "menu_music": la musica sigue sonando con el menu abierto */
 static void menu_move(const char *dir);          /* mover el cursor del menu, con su sonido */
+static void menu_select(void);
 void audio_frame_ex(double gain, int mute);
 extern int host_force_raster;
 extern int host_rapid_fire, host_start_world, host_start_part, host_start_weapons, host_copy_punish, host_cheat_lives, host_cheat_energy, host_cheat_money;
@@ -1273,7 +1274,8 @@ static void menu_rebuild(void)
 }
 
 /* ================================================================================================ abrir y cerrar el menu */
-static void menu_move(const char *dir) { menu_nav(menu_cur, dir); menu_click_play(); }
+static void menu_move(const char *dir) { menu_nav(menu_cur, dir); menu_click_play(0); }
+static void menu_select(void) { menu_activate(menu_cur); menu_click_play(1); }          /* disparo / Intro sobre una opcion */
 static int kbd_state = 0;                       /* bits del joystick que dan las teclas (flechas, fuego) */
 
 static void open_menu(void)
@@ -1359,7 +1361,7 @@ static void key_in_menu(const VEvent *ev)
     else if (vk == VK_DOWN) menu_move("down");
     else if (vk == VK_LEFT) menu_move("left");
     else if (vk == VK_RIGHT) menu_move("right");
-    else if (vk == VK_RETURN || vk == 0x10D || vk == VK_SPACE || vk == VK_RCONTROL || vk == VK_LCONTROL) menu_activate(menu_cur);
+    else if (vk == VK_RETURN || vk == 0x10D || vk == VK_SPACE || vk == VK_RCONTROL || vk == VK_LCONTROL) menu_select();
     else if (vk == VK_ESCAPE || vk == VK_BACK) menu_back();
     else if (vk == VK_F11) { fullscreen = !fullscreen; video_set_fullscreen(fullscreen); }
 }
@@ -2169,7 +2171,7 @@ static void pad_menu_navigation(const PadRead *pr, int npads, double now)
                 if (!(menu_prev_dirs[i] & dirs[d].bit)) { menu_move(dirs[d].name); menu_repeat_at[i] = now + 0.40; }
                 else if (now >= menu_repeat_at[i]) { menu_move(dirs[d].name); menu_repeat_at[i] = now + 0.09; }
             }
-        if (((cur & J_FIRE) && !(menu_prev_dirs[i] & J_FIRE)) || ((cur & 0x100) && !(menu_prev_dirs[i] & 0x100))) menu_activate(menu_cur);
+        if (((cur & J_FIRE) && !(menu_prev_dirs[i] & J_FIRE)) || ((cur & 0x100) && !(menu_prev_dirs[i] & 0x100))) menu_select();
         if ((raw & XB_B) && !(prev_raw[i] & XB_B)) menu_back();
         if ((raw & XB_LB) && !(prev_raw[i] & XB_LB)) menu_move("tabprev");
         if ((raw & XB_RB) && !(prev_raw[i] & XB_RB)) menu_move("tabnext");
