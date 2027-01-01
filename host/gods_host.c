@@ -2572,16 +2572,25 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
             { static int pl_ = -1; if (pl_ < 0) pl_ = getenv("GODS_PRESWR") != NULL; if (pl_) fprintf(stderr, "[f%ld] presentador: wr=%d modo=%d lgc=%d vw=%d%c", game_frames, wr, host_wide_mode, host_wide, host_vw, 10); }
             wplan.ovpx = NULL; wplan.hudpx = NULL; wplan.ov1x = 0;
             if (wr > 0 && wplan.ov) {                                             /* capa de texto (puntuacion, codigo de nivel): indices a 1x con transparencia -> ARGB con la paleta de la imagen, a escala Sx */
-                static uint8_t ix[320 * 192], oix[SCR_W * SCR_H * MAXS * MAXS]; static uint32_t ovb[SCR_W * SCR_H * MAXS * MAXS];
+                static uint8_t ix[320 * 192]; static uint32_t ovb[SCR_W * SCR_H * MAXS * MAXS];
                 if (scene_text_overlay(ix)) {
                     { static int ho = -1; if (ho < 0) ho = getenv("GODS_HUDOLD") != NULL; const Scene *hm = wplan.main;          /* marcador (vidas, inventario, energia, puntos): en las pantallas de texto la pagina lo trae en su sitio de 4:3 y la capa de texto se amplia y centra: salia desplazado y mas grande. Sus partes (las del ultimo paso) se quitan de la capa y van al marcador, con su posicion y tamano de juego y lo que hay ahora en la pagina (GODS_HUDOLD=1: como antes) */
                       extern int scene_overlay_score;
                       if (!ho && scene_overlay_score && hm && hm->hudn) {          /* solo la puntuacion: la capa del codigo de nivel son letras y nada del marcador ("FIRE TO CONTINUE": la F pisa la caja del arma y perdia la esquina) */ static uint8_t hcp[SC_W * SC_H]; memcpy(hcp, hm->hud, sizeof hcp);
                         for (int n = 0; n < hm->hudn; n++) for (int y = hm->hudc[n].y0; y < hm->hudc[n].y1 && y < 192; y++) for (int x = hm->hudc[n].x0; x < hm->hudc[n].x1 && x < 320; x++) { uint8_t v = ix[y * 320 + x]; if (v != 0xFF) { hcp[y * SC_W + x] = (uint8_t)(v & 15); ix[y * 320 + x] = 0xFF; } }
                         wplan.hudpx = hcp; wplan.nohud = 0; } }
-                    for (int y = 0; y < SCR_H * Sx; y++) { uint8_t *o = &oix[(size_t)y * SCR_W * Sx]; int sy = y / Sx; for (int x = 0; x < SCR_W * Sx; x++) { uint8_t v = sy < 192 ? ix[sy * 320 + x / Sx] : 0xFF; o[x] = v == 0xFF ? 0 : (uint8_t)(v & 15); } }
-                    const uint32_t *rp = machine_rgb_plane; machine_rgb_plane = NULL; machine_resolve_indexed(oix, Sx, ovb); machine_rgb_plane = rp;
-                    for (int y = 0; y < 192 * Sx; y++) { uint32_t *o = &ovb[(size_t)y * SCR_W * Sx]; int sy = y / Sx; for (int x = 0; x < SCR_W * Sx; x++) o[x] = ix[sy * 320 + x / Sx] == 0xFF ? 0u : (o[x] | 0xFF000000u); }
+                    /* Los colores se calculan a 1x y se amplia despues, solo las filas con letras: hacerlo todo a escala Sx (576.000 puntos) costaba 6 ms por fotograma y con "GAME OVER" en
+                     * pantalla se perdian refrescos (el rotulo inferior avanzaba a saltos) */
+                    static uint8_t oix[SCR_W * SCR_H]; static uint32_t oc[SCR_W * SCR_H];
+                    for (int y = 0; y < SCR_H; y++) for (int x = 0; x < SCR_W; x++) { uint8_t v = y < 192 ? ix[y * 320 + x] : 0xFF; oix[y * SCR_W + x] = v == 0xFF ? 0 : (uint8_t)(v & 15); }
+                    const uint32_t *rp = machine_rgb_plane; machine_rgb_plane = NULL; machine_resolve_indexed(oix, 1, oc); machine_rgb_plane = rp;
+                    for (int y = 0; y < 192; y++) {
+                        uint32_t *o = &ovb[(size_t)y * Sx * SCR_W * Sx]; const uint8_t *in = &ix[y * 320]; int x = 0;
+                        while (x < 320 && in[x] == 0xFF) x++;
+                        if (x == 320) { memset(o, 0, (size_t)SCR_W * Sx * Sx * 4); continue; }
+                        for (x = 0; x < 320; x++) { uint32_t c = in[x] == 0xFF ? 0u : (oc[y * SCR_W + x] | 0xFF000000u); for (int k = 0; k < Sx; k++) o[x * Sx + k] = c; }
+                        for (int k = 1; k < Sx; k++) memcpy(o + (size_t)k * SCR_W * Sx, o, (size_t)SCR_W * Sx * 4);
+                    }
                     wplan.ovpx = ovb;
                     { extern int scene_gameover_text; wplan.ov1x = scene_gameover_text && !host_score_screen && !host_pass_screen; }          /* GAME OVER: centrado, al tamano de los sprites del nivel (como lo dibujaba el juego), no al de la pantalla de 4:3 */
                 }
