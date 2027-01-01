@@ -369,12 +369,38 @@ static unsigned finish(int W, int H, int S, int *outw, int *outh)
     return avg_tex;
 }
 
+/* Fotogramas en los que el presentador mantiene la ultima imagen: se redibuja solo el rotulo inferior sobre la composicion, que el fbo conserva (con la paleta con la que se compuso), para que no se pare */
+static int held_ok, held_w, held_h;          /* el fbo tiene una composicion con rotulo (widegl_render) de este tamano */
+unsigned widegl_retick(const uint8_t *tick, int tickw, int vw, int vh, int S, int *outw, int *outh)
+{
+    int W = vw * S, H = (vh + 8) * S;
+    if (!held_ok || held_w != W || held_h != H || fbo_w != W || fbo_h != H) return 0;
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, W, H);
+    glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST);
+#ifdef GODS_GLCORE
+    p_glBindVertexArray(wg_vao); p_glBindBuffer(GL_ARRAY_BUFFER, wg_vbo);
+#else
+    p_glBindVertexArray(0);
+#endif
+    p_glUseProgram(prog);
+    p_glUniform1i((GLint)u_mode, 1);
+    tbind(1, tex_pal); tbind(0, tex_tick);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, tickw * S, 8 * S, 0, GL_RED, GL_UNSIGNED_BYTE, tick);
+    quad(0, (float)(vh * S), (float)W, (float)H, 0, 0, 1, 1, 0);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    p_glUseProgram(0);
+    return finish(W, H, S, outw, outh);
+}
+
 /* pinta la imagen del plan (area ampliada, ancho logico vw) y devuelve la textura y su tamano */
 unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
 {
     if (!widegl_init()) return 0;
     int S = pl->S, W = vw * S, H = (vh + 8) * S;
     begin(W, H, S, vh);
+    held_ok = 1; held_w = W; held_h = H;
     { static int old = -1; if (old < 0) old = getenv("GODS_OLDRASTER") != NULL; p_glUniform1f((GLint)u_off, old ? (pl->raw && !pl->score ? (float)pl->roy : (float)host_att_dy) : -1.0f); }          /* el degradado del raster (el color 1 cambia con la linea de pantalla: el cielo) abarca TODA la altura de la ventana, como en la pantalla de 1x; GODS_OLDRASTER=1: anclado a la ventana original, que dejaba plano casi todo y mostraba los tiles bajo ella con la ultima banda */
     p_glUniform1i((GLint)u_mode, 2); p_glUniform1i((GLint)u_const, 0);
     quad(0, 0, (float)W, (float)H, 0, 0, 1, 1, 0);                                   /* color 0 de la paleta de cada linea (lo que queda sin mapa) */
@@ -565,6 +591,7 @@ unsigned widegl_render_rawpw(const uint32_t *px, int pw, int S, int vw, int vh, 
     if (!widegl_init()) return 0;
     int W = vw * S, H = (vh + 8) * S;
     begin(W, H, S, vh);
+    held_ok = 0;
     p_glUniform1i((GLint)u_mode, 2); p_glUniform1i((GLint)u_const, 0);
     p_glUniform1i((GLint)u_mode, 3);
     glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);

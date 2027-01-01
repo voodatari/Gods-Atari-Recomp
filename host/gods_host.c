@@ -72,6 +72,7 @@ int widegl_max_tex(void);
 const uint8_t *machine_shown_indices(int y);
 unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *w, int *h);
 unsigned widegl_render_raw(const uint32_t *px, int S, int vw, int vh, int *w, int *h);
+unsigned widegl_retick(const uint8_t *tick, int tickw, int vw, int vh, int S, int *w, int *h);
 unsigned widegl_render_rawpw(const uint32_t *px, int pw, int S, int vw, int vh, int *w, int *h);
 extern int audio_lowpass;
 extern int amsnd_positional, amsnd_reverb, amsnd_reverb_shots;
@@ -2606,7 +2607,10 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
             }
             else if (wr) tx = widegl_render(&wplan, host_pvw, host_pvh, &tw, &th);
             else if (host_wide_mode == 0 && wide_was && last_tx && nzero < 6) {          /* el presentador no tiene imagen de nivel solo un instante (efectos de la muerte, cambios de zona): se mantiene la ultima en vez de la imagen del juego de 4:3 con bordes */
-                nzero++; video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph); shown = 1; ran = 0; goto uploaded;
+                nzero++;
+                { int tkw = 0; const uint8_t *tl = scene_ticker_wide(vtime + acc - scene_present_delay(1.0 / rate), Sx, &tkw);          /* el rotulo sigue avanzando sobre la imagen mantenida (se quedaba parado 3 fotogramas en el fundido de las muertes) */
+                  if (tl) { unsigned t2 = widegl_retick(tl, tkw, last_pw, last_ph, Sx, &tw, &th); if (t2) { last_tx = t2; last_tw = tw; last_th = th; } } }
+                video_set_ext_source(last_tx, last_tw, last_th, last_pw, last_ph); shown = 1; ran = 0; goto uploaded;
             }
             else {
                 if (host_wide_mode == 0 && !(ram[0x508] | ram[0x509])) {          /* en juego (no en la tienda) sin imagen de nivel ampliada (vuelta de la tienda mientras el juego carga y dibuja el nivel): negro, no la imagen del juego en pequeno y centrada */

@@ -83,4 +83,5 @@ void scene_interp(const Scene *a, const Scene *b, double f, int S, uint8_t *out)
 int scene_present(double td, int S, uint8_t *out);      /* imagen del instante td (tiempo de juego); 0 si no hay escena valida y reciente */
 int scene_dump_ring(const char *path);          /* diagnostico */
 void scene_ticker_push(double t);                /* despues de cada VBL emulado: guarda las lineas 192-199 (rotulo inferior) */
+const uint8_t *scene_ticker_wide(double td, int Sc, int *tickw);   /* lineas del rotulo del area ampliada para el instante td (imagen mantenida) */
 #endif

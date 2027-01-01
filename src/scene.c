@@ -1379,6 +1379,7 @@ static void ticker_rows_ex(double tt, int S, uint8_t *out, int yoff)
 
 static void ticker_rows(double tt, int S, uint8_t *out) { ticker_rows_ex(tt, S, out, 192 * S); }
 /* el rotulo del area ampliada (vw x S de ancho, 8 S de alto): las tiras anchas (scene_ticker_push: el rotulo del juego centrado y, a su izquierda, lo que ya salio de el) */
+static uint8_t tk_shown_bg[8];          /* fondo de cada linea del ultimo rotulo ampliado compuesto */
 static void ticker_rows_wide(double tt, int S, uint8_t *out, int vw)
 {
     int W = vw * S;
@@ -1386,6 +1387,7 @@ static void ticker_rows_wide(double tt, int S, uint8_t *out, int vw)
     int k = tk_n - 1;
     while (k > 0 && tk[k].t > tt) k--;
     const TickRow *a = &tk[k], *b = k + 1 < tk_n ? &tk[k + 1] : NULL;
+    for (int y = 0; y < 8; y++) tk_shown_bg[y] = (uint8_t)(a->wvw == vw ? a->bg[y] : tick_bg(a->px + y * SC_W));
     if (a->wvw != vw) { for (int Y = 0; Y < 8 * S; Y++) { int bg = tick_bg(a->px + (Y / S) * SC_W); for (int X = 0; X < W; X++) { int ax = X / S - (vw - 320) / 2; out[(size_t)Y * W + X] = ax < 0 || ax >= SC_W ? (uint8_t)bg : a->px[(Y / S) * SC_W + ax]; } } return; }
     double f = 0; int sh = 0;
     if (b && b->wvw == vw && b->t - a->t < 0.1 && b->t > a->t) { f = (tt - a->t) / (b->t - a->t); if (f < 0) f = 0; if (f > 1) f = 1; sh = b->ws; }
@@ -1603,6 +1605,22 @@ int scene_present_wide(double td, int Sc, WidePlan *pl)
     { static int zrun; if (r == 0) zrun++; else { if (r == 1 && zrun >= 10 && host_wide_mode == 0 && ramp_t0 < 0) { ramp_t0 = td; pal_scale(0); } zrun = 0; } }          /* tras un rato sin imagen de nivel (vuelta de la tienda: negro) la primera escena entra con el fundido propio de 12 fotogramas */
     if ((r == 1 || r == 2) && pl->bg && Sc > 0) { mk_ox = pl->bg->ids_c0 * 32.0 - pl->bgx / (double)Sc; mk_oy = pl->bg->ids_r0 * 16.0 - pl->bgy / (double)Sc; mk_ok = 1; }
     return r;
+}
+/* solo las lineas del rotulo para el instante td (fotogramas en los que se mantiene la ultima imagen: gods_host.c las dibuja sobre ella) */
+const uint8_t *scene_ticker_wide(double td, int Sc, int *tickw)
+{
+    static uint8_t *tk_; static int cap; int vw = host_vw;
+    if (tk_n < 1 || Sc <= 0) return NULL;
+    if (cap < vw * Sc * 8 * Sc) { free(tk_); cap = vw * Sc * 8 * Sc; tk_ = (uint8_t *)malloc((size_t)cap); }
+    uint8_t bg0[8]; memcpy(bg0, tk_shown_bg, 8);
+    ticker_rows_wide(td + 2.0 * scene_frame_dur, Sc, tk_, vw);
+    for (int y = 0; y < 8; y++) if (tk_shown_bg[y] != bg0[y]) {          /* el juego ya ha borrado su barra y la imagen mantenida aun no: el texto sigue sobre el fondo que se esta viendo (si no, la franja se ponia negra antes que el resto) */
+        uint8_t nb = tk_shown_bg[y]; uint8_t *o = tk_ + (size_t)y * Sc * vw * Sc;
+        for (int i = 0; i < Sc * vw * Sc; i++) if (o[i] == nb) o[i] = bg0[y]; else if (o[i] == (uint8_t)(nb | 2)) o[i] = (uint8_t)(bg0[y] | 2);
+    }
+    memcpy(tk_shown_bg, bg0, 8);
+    { int pvw = host_pvw > 0 && host_pvw < vw ? host_pvw : vw; tick_crop(tk_, Sc, vw, pvw); *tickw = pvw; }
+    return tk_;
 }
 static int host_after_score_now(void) { extern int host_after_score; return host_after_score; }
 /* Fin de la parte (el heroe sale por la puerta): la ultima escena de antes de la puerta, quieta, con su camara y sus sprites (palancas, objetos...) menos el heroe y, en la puntuacion, su
