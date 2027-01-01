@@ -481,9 +481,10 @@ int menu_signature(Menu *m, int w, int h, char *out, size_t n) {
 /* ---- drawing (ui2d into an RGBA image) ---- */
 /* The layout of the Xenon 2 port's menu in the clothes of GODS: a carved stone slab with a bronze frame, Greek key
  * friezes, gold lettering (Cinzel for headings, Marcellus for the text). Everything is laid out on a canvas of
- * UW x UH units and scaled to the picture. */
-#define UW 1200
+ * uw x UH units and scaled to the picture. */
 #define UH 740
+#define PANEL_ALPHA 212          /* the game shows through the stone */
+#define DIM_ALPHA 100
 #define ROW_TOP 170
 #define ROW_STEP 43
 #define CARD_STEP 58
@@ -498,6 +499,7 @@ enum { FACE_BODY = 0, FACE_HEAD = 1, FACE_TITLE = 3 };
 #define C_STONE 0x1b1712
 
 static double dk, dox, doy; /* canvas units to pixels */
+static double uw = 1000;     /* width of the menu in units: about 0.78 of the picture, as the old menu was 0.72 */
 static Ui2d *du;
 
 static int text_w(Ui2dFont f, const char *s) { return (int)ceil(ui2d_text_w(f, s)); }
@@ -638,7 +640,7 @@ static void grain(Ui2d *b, int x0, int y0, int x1, int y1, double scale) {
     for (int y = y0 < 0 ? 0 : y0; y < y1 && y < h; y++)
         for (int x = x0 < 0 ? 0 : x0; x < x1 && x < w; x++) {
             uint8_t *d = px + ((size_t)y * w + x) * 4;
-            if (d[3] < 242) continue; /* outside the rounded corners */
+            if (d[3] < PANEL_ALPHA) continue; /* outside the rounded corners */
             double ux = (x - x0) / scale, uy = (y - y0) / scale, n = 0, amp = 1, f = 1.0 / 90;
             for (int o = 0; o < 4; o++, amp *= 0.55, f *= 2.7) {
                 double gx = ux * f, gy = uy * f * 1.4;
@@ -658,7 +660,7 @@ static void grain(Ui2d *b, int x0, int y0, int x1, int y1, double scale) {
 /* a stone slab with its bronze frame and corner keys: (x, y, w, h) in units, drawn with the current dk / dox / doy */
 static void slab(Ui2d *b, double x, double y, double w, double h) {
     du = b;
-    ui2d_rrect_fill_alpha(b, dox + x * dk, doy + y * dk, w * dk, h * dk, 16 * dk, C_STONE, 242);
+    ui2d_rrect_fill_alpha(b, dox + x * dk, doy + y * dk, w * dk, h * dk, 16 * dk, C_STONE, PANEL_ALPHA);
     grain(b, (int)(dox + x * dk), (int)(doy + y * dk), (int)(dox + (x + w) * dk), (int)(doy + (y + h) * dk), dk);
     urrect(x + 1, y + 1, w - 2, h - 2, 16, UI2D_NONE, 0x5c4019, 5);
     urrect(x + 1, y + 1, w - 2, h - 2, 16, UI2D_NONE, 0xb8893c, 1.6);
@@ -689,8 +691,8 @@ void menu_gold_title(Ui2d *u, double cx, double cy, double em) {
 /* the empty menu: dimmed game, the slab and the header's column. Kept, as it is the same on every page and the stone
  * takes a while */
 static void make_slab(Ui2d *b, int W, int H) {
-    ui2d_rect_fill(b, 0, 0, W, H, 0, 130);
-    slab(b, 2, 2, UW - 4, UH - 4);
+    ui2d_rect_fill(b, 0, 0, W, H, 0, DIM_ALPHA);
+    slab(b, 2, 2, uw - 4, UH - 4);
     /* a fluted column: the emblem of the header */
     ugradrect(38, 24, 48, 7, 0xffe29a, 0xb98a3a);
     ugradrect(43, 31, 38, 6, 0xd9ab52, 0x8a642a);
@@ -704,12 +706,71 @@ void menu_badge(Menu *m, const char *text) {
     snprintf(badge, sizeof badge, "%s", text ? text : "");
 }
 
+/* The profiles: centred plates, the list and the button under it centred between the line with the current profile and
+ * the explanation */
+static void draw_cards(Menu *m, int lo, int ns, int n, int row_top, int hint_top) {
+    int list[64], count = 0, cur = 0;
+    for (int i = lo; i < ns && count < 64; i++)
+        if (m->it[i].kind == MK_SEP) {
+            if (m->it[i].label[0] || m->it[i].dynlabel) {
+                const char *t = tr(m->it[i].dynlabel ? m->it[i].dynlabel() : m->it[i].label);
+                utext(t, uw / 2, row_top + 18, 19, FACE_HEAD, C_GOLD, 1, uw - 140);
+            }
+        } else {
+            if (i == m->cur) cur = count;
+            list[count++] = i;
+        }
+    int top = row_top + 40, bottom = hint_top - 14, step = CARD_STEP, npin = n - ns, gap = npin ? 16 : 0;
+    int fit = (bottom - top - gap - npin * step) / step;
+    if (fit < 1) fit = 1;
+    int shown = count < fit ? count : fit, first = 0;
+    for (int k = 0; k < count; k++)
+        if (list[k] == m->top) first = k;
+    if (cur < first) first = cur;
+    if (cur >= first + shown) first = cur - shown + 1;
+    if (first > count - shown) first = count - shown;
+    if (m->tabfocus || first < 0) first = 0;
+    if (count) m->top = list[first];
+    int y = top + (bottom - top - gap - (shown + npin) * step) / 2;
+    double cw = uw - 300 < 560 ? uw - 300 : 560, cx = (uw - cw) / 2;
+    for (int k = 0; k < shown + npin; k++) {
+        if (k == shown) y += gap;
+        int i = k < shown ? list[first + k] : ns + (k - shown);
+        const MItem *it = &m->it[i];
+        int sel = i == m->cur && !m->tabfocus, act = it->active && it->active();
+        char label[128], vt[200];
+        tr_label(it->dynlabel ? it->dynlabel() : it->label, label, sizeof label);
+        value_text(it, vt, sizeof vt);
+        if (sel)
+            plate(cx, y + 3, cw, step - 8, 10, 0x7a3a18, 0x35160a, C_GOLD, 2.6);
+        else
+            plate(cx, y + 3, cw, step - 8, 10, 0x342a1c, 0x1c160e, it->pinned ? 0xb8893c : 0x6a512a, 1.4);
+        double mid = y + 3 + (step - 8) / 2.0;
+        utext(label, uw / 2, mid, it->pinned ? 22 : 25, FACE_HEAD, sel ? 0xffffff : act || it->pinned ? C_GOLD : C_TEXT, 1, cw - 90);
+        if (act) {
+            diamond(cx + 28, mid, 9, C_GOLD, 0x5a3a12);
+            diamond(cx + cw - 28, mid, 9, C_GOLD, 0x5a3a12);
+        }
+        if (vt[0])
+            utext(vt, cx + cw + 16, mid, 20, FACE_BODY, C_GOLD, 0, uw - 40 - cx - cw - 16);
+        y += step;
+    }
+    if (count > shown) { /* the rail */
+        double len = shown * step - 8, ry = top + (bottom - top - gap - (shown + npin) * step) / 2 + 3;
+        urect(uw - 29, ry, 5, len, 0x2e2414, 255);
+        urect(uw - 29, ry + len * first / count, 5, len * shown / count, C_GOLD, 255);
+    }
+}
+
 /* Draws the menu into a new RGBA image of W x H (the size of the picture area). Where the image is transparent the
  * game shows through. */
 uint8_t *menu_draw(Menu *m, int W, int H) {
-    dk = (double)W / UW < (double)H / UH ? (double)W / UW : (double)H / UH;
-    dk *= 0.975;
-    dox = floor((W - UW * dk) / 2);
+    dk = (double)H / UH * 0.96;
+    uw = W * 0.78 / dk;
+    uw = uw < 800 ? 800 : uw > 1200 ? 1200 : uw;
+    if (uw * dk > W * 0.975)
+        dk = W * 0.975 / uw;
+    dox = floor((W - uw * dk) / 2);
     doy = floor((H - UH * dk) / 2);
     Ui2d *u = ui2d_new(W, H);
     if (!u)
@@ -754,29 +815,35 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
         const char *sub = tr(m->title), *dash = strstr(sub, " - ");          /* "GODS - Options": the name is already there */
         utext(dash ? dash + 3 : sub, 104 + w + 44, 52, 24, FACE_HEAD, C_TEXT, 0, 420);
         if (badge[0] && !cards)
-            utext(badge, 1096, 50, 19, FACE_BODY, C_MUTED, 2, 420);
-        urrect(1122, 32, 36, 36, 18, 0x2a1e0e, 0xc99a45, 1.8);
-        urect(1133, 42, 5, 16, C_GOLD, 255);
-        urect(1142, 42, 5, 16, C_GOLD, 255);
+            utext(badge, uw - 104, 50, 19, FACE_BODY, C_MUTED, 2, uw - 104 - (104 + w + 60 + 150));
+        urrect(uw - 78, 32, 36, 36, 18, 0x2a1e0e, 0xc99a45, 1.8);
+        urect(uw - 67, 42, 5, 16, C_GOLD, 255);
+        urect(uw - 58, 42, 5, 16, C_GOLD, 255);
     }
-    /* tabs */
+    /* tabs: each as wide as its name */
     if (m->ntabs) {
         int nt = m->ntabs < 16 ? m->ntabs : 16;
-        double tw = 1128.0 / nt, em = 22;
-        for (int t = 0; t < nt; t++)
-            while (em > 12 && ui2d_text_w(font(em, FACE_HEAD), tr(tab_item(m, t)->label)) > (tw - 14) * dk)
-                em -= 1;
+        double em = 22, names[16], total = 0, avail = uw - 72;
+        for (;; em -= 1) {
+            total = 0;
+            for (int t = 0; t < nt; t++)
+                total += names[t] = ui2d_text_w(font(em, FACE_HEAD), tr(tab_item(m, t)->label)) / dk;
+            if (total + nt * 16 <= avail || em <= 11)
+                break;
+        }
+        double x = 36, pad = (avail - total) / nt;
         for (int t = 0; t < nt; t++) {
-            double x = 36 + t * tw;
+            double tw = names[t] + pad;
             int cur_t = t == m->tab;
             if (cur_t) {
                 plate(x + 2, 94, tw - 4, 47, 9, m->tabfocus ? 0x9a6c26 : 0x5e4219, m->tabfocus ? 0x5a3a12 : 0x2a1c0b, 0xb8893c, 1.4);
                 urect(x + 10, 136, tw - 20, 4, C_GOLD, 255);
             }
-            utext(tr(tab_item(m, t)->label), x + tw / 2, 117, em, FACE_HEAD, cur_t ? (m->tabfocus ? 0xffffff : C_GOLD_HI) : C_MUTED, 1, tw - 8);
+            utext(tr(tab_item(m, t)->label), x + tw / 2, 117, em, FACE_HEAD, cur_t ? (m->tabfocus ? 0xffffff : C_GOLD_HI) : C_MUTED, 1, tw - 6);
+            x += tw;
         }
     }
-    meander(36, 1164, m->ntabs ? 146 : 92, 10, 0x8a672e);
+    meander(36, uw - 36, m->ntabs ? 146 : 92, 10, 0x8a672e);
     int row_top = m->ntabs ? ROW_TOP : 116;
 
     /* the explanation under the rows: how tall depends on the tab (a tab with a picture gives it what is left) */
@@ -787,7 +854,7 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
         for (int i = lo; i <= n; i++) {
             const char *hid = i < n ? m->it[i].hint : tab_item(m, m->tab)->hint;
             if (!hid) continue;
-            int k = wrap(font(hint_em, FACE_BODY), tr(hid), (int)(1100 * dk), tl, 12);
+            int k = wrap(font(hint_em, FACE_BODY), tr(hid), (int)((uw - 100) * dk), tl, 12);
             if (k > need) need = k;
         }
         hint_top = 700 - (need > 4 ? 4 : need) * hint_lh - 12;
@@ -816,9 +883,12 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
     }
     if (m->top > lo && NOT_SELECTABLE(m->it[m->top - 1].kind) && m->cur - m->top < rows - 1)
         m->top--;
-    double left = 36, right = has_img ? 420 : 1164;
+    int columns = has_img && uw >= 1000;          /* the picture beside the options if there is room, else below them */
+    double left = 36, right = columns ? 36 + (uw - 72) * 0.34 : uw - 36, value_x = uw - 180, arrow = uw >= 1000 ? 142 : 122;
     int y = row_top;
-    for (int i = m->top; i < n; i++) {
+    if (cards)
+        draw_cards(m, lo, ns, n, row_top, (int)hint_top);
+    for (int i = cards ? n : m->top; i < n; i++) {
         if (i < ns && i >= m->top + rows) { /* no more room: on to the pinned rows */
             i = ns - 1;
             continue;
@@ -836,8 +906,8 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
         double mid = y + (step - 3) / 2.0;
         if (it->kind == MK_IMAGE) {
             char lp[560];
-            int bx = (int)(dox + 436 * dk), by = (int)(doy + row_top * dk);
-            blit_image(u, localized_path(it->path ? it->path : "", lp, sizeof lp), bx, by, (int)(728 * dk), (int)((hint_top - 8 - row_top) * dk));
+            double ix = columns ? right + 14 : 36, iy = columns ? row_top : y + 4;
+            blit_image(u, localized_path(it->path ? it->path : "", lp, sizeof lp), (int)(dox + ix * dk), (int)(doy + iy * dk), (int)((uw - 36 - ix) * dk), (int)((hint_top - 8 - iy) * dk));
             break;
         }
         if (it->kind == MK_SEP && !text[0]) {
@@ -859,23 +929,6 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
         int act = it->active && it->active();
         char vt[200];
         value_text(it, vt, sizeof vt);
-        if (cards) { /* the profiles: centred plates */
-            double cx = 290, cw = 620;
-            if (sel)
-                plate(cx, y + 3, cw, step - 8, 10, 0x7a3a18, 0x35160a, C_GOLD, 2.6);
-            else
-                plate(cx, y + 3, cw, step - 8, 10, 0x342a1c, 0x1c160e, it->pinned ? 0xb8893c : 0x6a512a, 1.4);
-            mid = y + 3 + (step - 8) / 2.0;
-            utext(text, UW / 2.0, mid, it->pinned ? 22 : 25, FACE_HEAD, sel ? 0xffffff : act || it->pinned ? C_GOLD : C_TEXT, 1, cw - 90);
-            if (act) {
-                diamond(cx + 28, mid, 9, C_GOLD, 0x5a3a12);
-                diamond(cx + cw - 28, mid, 9, C_GOLD, 0x5a3a12);
-            }
-            if (vt[0])
-                utext(vt, cx + cw + 20, mid, 20, FACE_BODY, C_GOLD, 0, 1160 - cx - cw - 20);
-            y += step;
-            continue;
-        }
         if (it->pinned)
             plate(left, y + 1, right - left, step - 5, 8, sel ? 0x7a3a18 : 0x2a2114, sel ? 0x35160a : 0x1a140c, 0xb8893c, 1.4);
         else if (sel) {
@@ -891,17 +944,17 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
         if (it->center) {
             utext(text, (left + right) / 2, mid, 23, FACE_HEAD, sel ? 0xffffff : C_GOLD, 1, right - left - 40);
             if (vt[0]) utext(vt, right - 24, mid, 20, FACE_BODY, C_GOLD, 2, 300);
-        } else if (!has_img) {
-            utext(text, lx, mid, 23, FACE_BODY, lc, 0, vt[0] ? 830 - lx : right - lx - 20);
+        } else if (!columns) {
+            utext(text, lx, mid, 23, FACE_BODY, lc, 0, vt[0] ? value_x - arrow - 20 - lx : right - lx - 20);
             if (vt[0]) {
-                double vx = 990;
+                double vx = value_x;
                 long vc = off ? C_OFF : sel ? C_GOLD_HI : 0xd0ab62;
                 if (sel && it->kind != MK_ACTION) {
-                    double a[6] = {vx - 142, mid, vx - 132, mid - 7, vx - 132, mid + 7}, b[6] = {vx + 142, mid, vx + 132, mid - 7, vx + 132, mid + 7};
+                    double a[6] = {vx - arrow, mid, vx - arrow + 10, mid - 7, vx - arrow + 10, mid + 7}, b[6] = {vx + arrow, mid, vx + arrow - 10, mid - 7, vx + arrow - 10, mid + 7};
                     upoly(a, 3, C_GOLD, UI2D_NONE, 0);
                     upoly(b, 3, C_GOLD, UI2D_NONE, 0);
                 }
-                utext(vt, vx, mid, 22, FACE_BODY, vc, 1, 252);
+                utext(vt, vx, mid, 22, FACE_BODY, vc, 1, 2 * arrow - 32);
             }
         } else { /* the narrow column next to the picture */
             double vw = 0;
@@ -911,18 +964,18 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
         y += step;
     }
     /* how far down the list: a bronze rail */
-    if (ns - lo > rows) {
-        double top = row_top, len = rows * step - 6, total = ns - lo, x = has_img ? 425 : 1171;
+    if (!cards && ns - lo > rows) {
+        double top = row_top, len = rows * step - 6, total = ns - lo, x = columns ? right + 5 : uw - 29;
         urect(x, top, 5, len, 0x2e2414, 255);
         urect(x, top + len * (m->top - lo) / total, 5, len * rows / total, C_GOLD, 255);
     }
 
     /* explanation, message and the keys */
-    meander(36, 1164, hint_top - 6, 7, 0x5e461f);
+    meander(36, uw - 36, hint_top - 6, 7, 0x5e461f);
     double by = hint_top + 20;
     int k0 = 0;
     if (m->status[0] && now_s() - m->status_t < 5.0) {
-        utext(m->status, 48, by, 19, FACE_BODY, C_GOLD_HI, 0, 1100);
+        utext(m->status, 48, by, 19, FACE_BODY, C_GOLD_HI, 0, uw - 100);
         k0 = 1;
     }
     static char lines[12][200], lines2[12][200];
@@ -942,8 +995,8 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
         int nl = 0, nl2 = 0;
         for (; em >= 11; em -= 1) {
             lh = em * 1.17;
-            nl = wrap(font(em, FACE_BODY), htxt, (int)(1100 * dk), lines, 12);
-            nl2 = vtxt ? wrap(font(em, FACE_BODY), vtxt, (int)(1100 * dk), lines2, 12) : 0;
+            nl = wrap(font(em, FACE_BODY), htxt, (int)((uw - 100) * dk), lines, 12);
+            nl2 = vtxt ? wrap(font(em, FACE_BODY), vtxt, (int)((uw - 100) * dk), lines2, 12) : 0;
             gap = vtxt ? 8 : 0;
             if ((k0 + nl + nl2) * lh + gap <= room)
                 break;
@@ -951,13 +1004,13 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
         for (int k = 0; k < nl; k++)
             utext(lines[k], 48, by + (k0 + k) * lh, em, FACE_BODY, 0xc4b596, 0, 0);
         if (vtxt) {
-            urect(48, by + (k0 + nl) * lh - lh / 2 + gap / 2, 1100, 1, C_BRONZE_DK, 255);
+            urect(48, by + (k0 + nl) * lh - lh / 2 + gap / 2, uw - 100, 1, C_BRONZE_DK, 255);
             for (int k = 0; k < nl2; k++)
                 utext(lines2[k], 48, by + (k0 + nl + k) * lh + gap, em, FACE_BODY, C_GOLD_HI, 0, 0);
         }
     }
-    utext(tr(m->ntabs ? "footer.tabs" : "footer.plain"), 40, 716, 16, FACE_BODY, 0xc9a25a, 0, 1045);
-    utext("v" GODS_VERSION, 1160, 716, 17, FACE_HEAD, C_MUTED, 2, 0);
+    utext(tr(m->ntabs ? "footer.tabs" : "footer.plain"), 40, 716, 16, FACE_BODY, 0xc9a25a, 0, uw - 155);
+    utext("v" GODS_VERSION, uw - 40, 716, 17, FACE_HEAD, C_MUTED, 2, 0);
     return ui2d_take(u, &W, &H);
 }
 
