@@ -1,5 +1,5 @@
 /*
- * padmap_ui2d.c - Portable (ui2d) backend of the pad picture (see padmap_backend.h). It draws at 3x with the small
+ * padmap_ui2d.c - Portable (ui2d) backend of the pad picture (see padmap_backend.h). It draws with the small
  * open 2D library (source/port/ui2d.c) so that every operating system draws exactly the same picture; the pixels that
  * ui2d left untouched are transparent.
  */
@@ -7,9 +7,8 @@
 #include "ui2d.h"
 #include <math.h>
 
-#define SS 3
-/* the canvas covers that area of units at 3x so the edges look smooth when the menu scales the picture down */
-static double ox, oy, cw, ch;
+/* the canvas covers that area of units at SS pixels per unit */
+static double ox, oy, SS = 1;
 static Ui2d *cu;
 
 /* GODS interface: the greys and navy blues of the picture become stone, bronze and parchment; the strong colours of the
@@ -32,12 +31,12 @@ static long warm(long c) {
     return ((long)r << 16) | ((long)g << 8) | b;
 }
 
-void pmb_begin(double x0, double y0, double w, double h) {
+void pmb_begin(double x0, double y0, double w, double h, int pw, int ph) {
+    (void)h;
     ox = x0;
     oy = y0;
-    cw = w;
-    ch = h;
-    cu = ui2d_new((int)lround(w * SS), (int)lround(h * SS));
+    SS = pw / w;
+    cu = ui2d_new(pw, ph);
 }
 
 uint8_t *pmb_end(int *pw, int *ph) {

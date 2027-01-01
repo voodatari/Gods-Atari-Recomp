@@ -8,6 +8,7 @@
 
 /* changes whenever something the picture shows changes (button assignments, twin-stick, language) */
 unsigned padmap_signature(void);
-/* the picture: RGBA, malloc'd, supersampled; transparent where nothing is drawn */
-uint8_t *padmap_render(int *w, int *h);
+/* the picture drawn to fit a box of bw x bh pixels, at the size it is shown: RGBA, malloc'd, premultiplied by its alpha;
+ * transparent where nothing is drawn */
+uint8_t *padmap_render(int bw, int bh, int *w, int *h);
 #endif

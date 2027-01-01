@@ -5,8 +5,7 @@
  * stb_truetype with a bundled font) and nothing else changes.
  *
  * Coordinates and sizes are in the picture's own units (the canvas is 740 x 450 units starting at y = 112); the backend
- * decides the resolution it draws at (the GDI one draws at 3x so the edges come out smooth when the menu scales the
- * picture down). Colours are 0xRRGGBB, or PMB_NONE for "not painted". Texts are the program's 8-bit strings (as
+ * draws on a canvas of the pixel size asked for. Colours are 0xRRGGBB, or PMB_NONE for "not painted". Texts are the program's 8-bit strings (as
  * returned by tr()).
  */
 #ifndef PADMAP_BACKEND_H
@@ -15,8 +14,8 @@
 
 #define PMB_NONE (-1L)
 
-/* a new canvas covering that area of units, transparent */
-void pmb_begin(double x0, double y0, double w, double h);
+/* a new transparent canvas of pw x ph pixels covering that area of units */
+void pmb_begin(double x0, double y0, double w, double h, int pw, int ph);
 /* the finished canvas as RGBA (malloc'd, transparent where nothing was drawn); *pw x *ph pixels */
 uint8_t *pmb_end(int *pw, int *ph);
 

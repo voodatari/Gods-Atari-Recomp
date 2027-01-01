@@ -108,23 +108,24 @@ typedef struct {
     uint8_t *rgba;
     int w, h, tried;
     unsigned sig;
+    int box_w, box_h; /* "@padmap": the box it was drawn for */
     uint8_t *fit[2]; /* the picture resized to fw x fh over the panel colour (see blit_image): two sizes are kept, the */
     int fw[2], fh[2], fnext; /* menu is not as wide over a 4:3 screen as over the widened level */
 } ImgCache;
 static ImgCache image_cache[4];
-/* Keep the English and translated controller illustrations warm across language changes. */
+/* the controller illustration of the last languages and screen sizes shown */
 #define PADMAP_CACHE_SIZE 4
 static ImgCache padmap_cache[PADMAP_CACHE_SIZE];
 static unsigned padmap_cache_next;
 /* ---- pictures in the menu ---- */
 /* The picture of an image item, loaded once. The path "@padmap" is the picture of the pad: it is drawn by the program
  * (padmap.c) and made again whenever what it shows changes. */
-static ImgCache *get_image(const char *path) {
+static ImgCache *get_image(const char *path, int bw, int bh) {
     /* the picture of the pad is drawn by the program (padmap.c) and made again when what it shows changes */
     if (!strcmp(path, "@padmap")) {
         unsigned sg = padmap_signature();
         for (int i = 0; i < PADMAP_CACHE_SIZE; i++)
-            if (padmap_cache[i].tried && padmap_cache[i].sig == sg)
+            if (padmap_cache[i].tried && padmap_cache[i].sig == sg && padmap_cache[i].box_w == bw && padmap_cache[i].box_h == bh)
                 return &padmap_cache[i];
         int slot = -1;
         for (int i = 0; i < PADMAP_CACHE_SIZE; i++)
@@ -143,7 +144,9 @@ static ImgCache *get_image(const char *path) {
         snprintf(pm->path, sizeof pm->path, "%s", path);
         pm->sig = sg;
         pm->tried = 1;
-        pm->rgba = padmap_render(&pm->w, &pm->h);
+        pm->box_w = bw;
+        pm->box_h = bh;
+        pm->rgba = padmap_render(bw, bh, &pm->w, &pm->h);
         return pm;
     }
     for (int i = 0; i < 4; i++)
@@ -174,20 +177,23 @@ static const char *localized_path(const char *path, char *out, size_t n) {
  * and of the exact panel colour (they would be keyed by the overlay's translucency), so those two colours must not
  * carry information in a picture. The resized picture is cached per size: the menu redraws it on every navigation. */
 static void blit_image(Ui2d *u, const char *path, int x0, int y0, int bw, int bh) {
-    ImgCache *c = get_image(path);
-    if (!c || !c->rgba || bw < 8 || bh < 8)
+    if (bw < 8 || bh < 8)
         return;
+    ImgCache *c = get_image(path, bw, bh);
+    if (!c || !c->rgba)
+        return;
+    int drawn = !strcmp(path, "@padmap"); /* drawn for this box: laid over as it is (premultiplied) */
     double sc = (double)bw / c->w;
     if ((double)bh / c->h < sc)
         sc = (double)bh / c->h;
-    int dw = (int)(c->w * sc), dh = (int)(c->h * sc);
+    int dw = drawn ? c->w : (int)(c->w * sc), dh = drawn ? c->h : (int)(c->h * sc);
     if (dw < 1 || dh < 1)
         return;
     int k = -1;
     for (int i = 0; i < 2; i++)
         if (c->fit[i] && c->fw[i] == dw && c->fh[i] == dh)
             k = i;
-    if (k < 0) {
+    if (!drawn && k < 0) {
         k = c->fnext;
         c->fnext ^= 1;
         free(c->fit[k]);
@@ -244,12 +250,15 @@ static void blit_image(Ui2d *u, const char *path, int x0, int y0, int bw, int bh
         int yy = oy + y;
         if (yy < 0 || yy >= h)
             continue;
-        const uint8_t *q = c->fit[k] + (size_t)y * dw * 4;
+        const uint8_t *q = (drawn ? c->rgba : c->fit[k]) + (size_t)y * dw * 4;
         uint8_t *d = px + ((size_t)yy * w + ox) * 4;
         for (int x = 0; x < dw; x++, q += 4, d += 4) {
             int a = q[3];
             if (!a) continue;
-            for (int i = 0; i < 3; i++) d[i] = (uint8_t)((d[i] * (255 - a) + q[i] * a) / 255);
+            for (int i = 0; i < 3; i++) {
+                int v = drawn ? d[i] * (255 - a) / 255 + q[i] : (d[i] * (255 - a) + q[i] * a) / 255;
+                d[i] = (uint8_t)(v > 255 ? 255 : v);
+            }
             if (a > d[3]) d[3] = (uint8_t)a;
         }
     }
@@ -1073,41 +1082,14 @@ static void warm_tabs(Menu *m, int w, int h, int every) {
 }
 
 /* Pre-renders a menu of w x h while the game loads, so that the first visit of any screen does not stall (a long first
- * draw also cut the sound): the controls tab in every language (as in the Dogs of War port, for its pad picture) and,
- * in the current language, every option if `every` (else one draw per tab). The menu is left as it was. */
+ * draw also cut the sound): in the current language, every option if `every` (else one draw per tab). The menu is left
+ * as it was. */
 void menu_warmup(Menu *m, int w, int h, int every) {
     if (!m)
         return;
     warming = 1;
     int old_tab = m->tab, old_cur = m->cur, old_top = m->top, old_focus = m->tabfocus;
-    int controls_tab = -1;
-    for (int i = 0, t = 0; i < m->n; i++)
-        if (m->it[i].kind == MK_TAB) {
-            if (!strcmp(m->it[i].label, "tab.controls")) {
-                controls_tab = t;
-                break;
-            }
-            t++;
-        }
-    if (controls_tab >= 0 && every) {
-        int old_language = lang_index();
-        int languages = lang_count() < PADMAP_CACHE_SIZE ? lang_count() : PADMAP_CACHE_SIZE;
-        for (int pass = 0; pass < languages; pass++) {
-            if (pass == old_language)
-                continue;
-            lang_set(lang_code(pass));
-            m->tab = controls_tab;
-            m->tabfocus = 0;
-            int lo, end;
-            tab_range(m, &lo, &end);
-            m->top = lo;
-            m->cur = first_sel(m);
-            free(menu_draw(m, w, h));
-        }
-        if (old_language >= 0 && old_language < lang_count())
-            lang_set(lang_code(old_language));
-    }
-    warm_tabs(m, w, h, every); /* the current language last, so its pictures are the newest */
+    warm_tabs(m, w, h, every);
     m->tab = old_tab;
     m->cur = old_cur;
     m->top = old_top;

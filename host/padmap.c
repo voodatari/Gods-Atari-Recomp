@@ -337,8 +337,13 @@ unsigned padmap_signature(void) {
     return h;
 }
 
-uint8_t *padmap_render(int *w, int *h) {
-    pmb_begin(0, VY0, VW, VH);
+uint8_t *padmap_render(int bw, int bh, int *w, int *h) {
+    double sc = (double)bw / VW < (double)bh / VH ? (double)bw / VW : (double)bh / VH;
+    int dw = (int)(VW * sc), dh = (int)(VH * sc);
+    int over = sc < 1 ? 3 : 1;          /* a small picture is drawn at 3x and reduced, or its letters lose the gaps between words */
+    if (dw < 1 || dh < 1)
+        return NULL;
+    pmb_begin(0, VY0, VW, VH, dw * over, dh * over);
     draw_pad();
     /* leader lines: a dark edge first, then the colour */
     for (int pass = 0; pass < 2; pass++)
@@ -360,5 +365,23 @@ uint8_t *padmap_render(int *w, int *h) {
     }
     for (int i = 0; i < NSL; i++)
         draw_slot(&SL[i]);
-    return pmb_end(w, h);
+    uint8_t *px = pmb_end(w, h);
+    if (px && over > 1) {          /* each pixel the mean of over x over, in place (the colours are premultiplied, so they add up) */
+        size_t row = (size_t)dw * over * 4;
+        for (int y = 0; y < dh; y++)
+            for (int x = 0; x < dw; x++) {
+                const uint8_t *s = px + (size_t)y * over * row + (size_t)x * over * 4;
+                uint8_t *d = px + ((size_t)y * dw + x) * 4;
+                for (int c = 0; c < 4; c++) {
+                    int sum = 0;
+                    for (int j = 0; j < over; j++)
+                        for (int i = 0; i < over; i++)
+                            sum += s[(size_t)j * row + i * 4 + c];
+                    d[c] = (uint8_t)((sum + over * over / 2) / (over * over));
+                }
+            }
+        *w = dw;
+        *h = dh;
+    }
+    return px;
 }
