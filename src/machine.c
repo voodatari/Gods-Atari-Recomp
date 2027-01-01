@@ -402,7 +402,12 @@ static void resolve(const uint8_t *src_idx, int S, uint32_t *dst)
 {
     static uint32_t col[SCR_H][16];
     int forced = 0;          /* (el fundido propio del presentador ya no cambia la paleta: machine_pal_gain) */
-    const uint16_t (*line_pal_)[16] = hold_on && !src_idx ? (const uint16_t (*)[16])hold_pal : machine_pal_override && (!fd_act || forced) ? machine_pal_override : line_pal;
+    /* La paleta del historial (machine_pal_override) va unos fotogramas por detras, como la imagen ampliada. El fundido filtrado se ensena con la de ahora: al acabar no se vuelve a la atrasada hasta que
+     * haya alcanzado a la de ahora (todavia tenia los ultimos escalones: tras llegar a negro el nivel volvia a verse 3 fotogramas, y desde negro bajaba un escalon). GODS_PALCATCHOLD=1: como antes */
+    static int detras; static uint64_t detras_f;
+    if (fd_act) { static int old = -1; if (old < 0) old = getenv("GODS_PALCATCHOLD") != NULL; detras = !old; detras_f = frame_count; }
+    else if (detras && (!machine_pal_override || !memcmp(machine_pal_override[100], line_pal[100], sizeof line_pal[100]) || frame_count - detras_f > 30)) detras = 0;
+    const uint16_t (*line_pal_)[16] = hold_on && !src_idx ? (const uint16_t (*)[16])hold_pal : machine_pal_override && ((!fd_act && !detras) || forced) ? machine_pal_override : line_pal;
     unsigned rmask = st_same() ? st_mask : 0;          /* colores del raster: se pintan con su valor estable por el brillo que tenga el resto (abajo) */          /* durante un fundido filtrado, la paleta de ahora (el filtro va con ella) */
     { static int init; if (!init) { init = 1; if (getenv("GODS_PALMODE")) machine_palette_mode = atoi(getenv("GODS_PALMODE")); } }
     if (st_dim && (rmask & 2) && fd_act && fd_allzero(fd_S) && !ras_fades_to((const uint16_t (*)[16])line_pal, 1)) st_follow = 1;
