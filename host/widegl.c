@@ -411,14 +411,13 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
         }
     }
     if (pl->raw && pl->rawpx && !pl->score) {                                         /* fuera del bucle de nivel: la imagen del propio juego (320 x 192) sobre el mapa, sin las partes del marcador que se colocan en las esquinas */
-        static uint32_t *rb; static size_t rb_cap;
-        size_t n = (size_t)320 * S * 192 * S; if (rb_cap < n) { free(rb); rb = (uint32_t *)malloc(n * 4); rb_cap = n; }
+        static uint32_t rb[320 * 192];          /* a 1x: la tarjeta amplia al vecino mas cercano (componer y subir a escala S costaba milisegundos por fotograma) */
         const Scene *hm = pl->main;
-        for (int y = 0; y < 192 * S; y++) {
-            const uint8_t *h = hm->hud + (size_t)(y / S) * SC_W, *g = pl->fg ? pl->fg + (size_t)(y / S) * 320 : NULL; const uint32_t *src = pl->rawpx + (size_t)y * 320 * S; uint32_t *dst = rb + (size_t)y * 320 * S;
-            for (int x = 0; x < 320 * S; x++) dst[x] = g ? (g[x / S] ? src[x] | 0xFF000000u : 0u) : (hm->hudn && h[x / S] != 0xFF) ? 0u : (src[x] | 0xFF000000u);
+        for (int y = 0; y < 192; y++) {
+            const uint8_t *h = hm->hud + (size_t)y * SC_W, *g = pl->fg ? pl->fg + (size_t)y * 320 : NULL; const uint32_t *src = pl->rawpx + (size_t)y * 320; uint32_t *dst = rb + (size_t)y * 320;
+            for (int x = 0; x < 320; x++) dst[x] = g ? (g[x] ? src[x] | 0xFF000000u : 0u) : (hm->hudn && h[x] != 0xFF) ? 0u : (src[x] | 0xFF000000u);
         }
-        tbind(0, tex_raw); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 320 * S, 192 * S, 0, GL_BGRA, GL_UNSIGNED_BYTE, rb);
+        tbind(0, tex_raw); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 320, 192, 0, GL_BGRA, GL_UNSIGNED_BYTE, rb);
         p_glUniform1i((GLint)u_mode, 4);
         if (pl->score) {                                                              /* pantalla de puntuacion: solo lo que dibuja el juego sobre el nivel (texto, iconos, marcador), con el tamano y el sitio que tendria a 1x: de alto, toda la ventana, y centrado */
             float z = (float)vh / 192.0f, x0 = ((float)vw - 320.0f * z) * 0.5f * S;
@@ -510,7 +509,7 @@ unsigned widegl_render(const WidePlan *pl, int vw, int vh, int *outw, int *outh)
     }
     glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glStencilMask(0xFF);
     if (pl->ovpx) {                                                                   /* capa de texto de la puntuacion / del codigo de nivel (320 x 192 a 1x, transparente): escalada a todo el alto de la ventana y centrada, encima de todo */
-        tbind(0, tex_raw); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 320 * S, 192 * S, 0, GL_BGRA, GL_UNSIGNED_BYTE, pl->ovpx);
+        tbind(0, tex_raw); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 320, 192, 0, GL_BGRA, GL_UNSIGNED_BYTE, pl->ovpx);
         p_glUniform1i((GLint)u_mode, 4);
         float z = (float)(vh + 8) / 200.0f, x0 = ((float)vw - 320.0f * z) * 0.5f * S, y0 = ((float)vh - 192.0f * z) * 0.5f * S;          /* zoom de verdad (alto + rotulo = 200 * zoom): a zoom 3, texto a 3x */
         if (pl->ov1x) { z = 1.0f; x0 = floorf(((float)vw - 320.0f) * 0.5f) * S; y0 = floorf(((float)vh - 192.0f) * 0.5f) * S; }          /* GAME OVER (scene.c): a escala del nivel */
