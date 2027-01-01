@@ -1582,6 +1582,7 @@ extern int host_level_running(void);
 int scene_present_wide(double td, int Sc, WidePlan *pl)
 {
     bg_view_set(!host_level_running() && bg_snap_differs());                  /* el bucle esta parado y la RAM ya es otro nivel: se dibuja el de la copia */
+    { static double lt; if (td - lt > 0.5) hold_t0 = ramp_t0 = -1; lt = td; }          /* hace rato que no se compone la imagen ampliada (tienda): la espera en negro o el fundido que estuviera a medias ya no valen. Al empezar el mundo 3 en la tienda quedaba la espera de la carga, que al salir daba un fundido, negro y otro fundido */
     int r = scene_present_wide_in(td, Sc, pl);
     { static int zrun; if (r == 0) zrun++; else { if (r == 1 && zrun >= 10 && host_wide_mode == 0 && ramp_t0 < 0) { ramp_t0 = td; pal_scale(0); } zrun = 0; } }          /* tras un rato sin imagen de nivel (vuelta de la tienda: negro) la primera escena entra con el fundido propio de 12 fotogramas */
     if ((r == 1 || r == 2) && pl->bg && Sc > 0) { mk_ox = pl->bg->ids_c0 * 32.0 - pl->bgx / (double)Sc; mk_oy = pl->bg->ids_r0 * 16.0 - pl->bgy / (double)Sc; mk_ok = 1; }
