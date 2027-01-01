@@ -20,6 +20,7 @@
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb_truetype.h"
 #include "ui2d_fonts.h"
+#include "ui2d_fonts_gods.h"
 
 /* 5 subscanlines per pixel row; the coverage weight of one fully covered sample */
 #define SUBS   5
@@ -658,8 +659,16 @@ typedef struct Face {
 
 static Face faces[F_MAX];
 static int face_ring = 0;
-static stbtt_fontinfo info_reg, info_bold;
-static int info_reg_ok = 0, info_bold_ok = 0;
+/* GODS interface: "bold" chooses the face: 0 body (Marcellus), 1 and 2 headings (Cinzel Bold), 3 title (Cinzel Black).
+ * Glyphs a face does not have come from the Noto Sans that the program already carried. */
+#define NFACE 4
+static stbtt_fontinfo info_face[NFACE], info_noto[2];
+static int info_face_ok[NFACE], info_noto_ok[2];
+static stbtt_fontinfo *noto_info(int bold) {
+    if (!info_noto_ok[bold])
+        info_noto_ok[bold] = stbtt_InitFont(&info_noto[bold], bold ? ui2d_ttf_bold : ui2d_ttf_regular, 0);
+    return info_noto_ok[bold] ? &info_noto[bold] : NULL;
+}
 
 static void face_evict(Face *f) {
     for (int i = 0; i < G_HASH; i++)
@@ -682,21 +691,16 @@ static Ui2dFont font_make(double px, int bold, int gdi) {
         px = 6;
     if (px > 160)
         px = 160;
-    bold = bold ? (bold >= 2 ? 2 : 1) : 0;
+    bold = bold < 0 ? 0 : bold >= NFACE ? NFACE - 1 : bold;
     px = (double)lround(px); /* the same size always lands in the same cache entry */
     for (int i = 0; i < F_MAX; i++)
         if (faces[i].valid && faces[i].px == px && faces[i].bold == bold && faces[i].gdi == gdi)
             return &faces[i];
-    int base_ok = bold ? info_bold_ok : info_reg_ok;
-    if (!base_ok) {
-        const unsigned char *data = bold ? ui2d_ttf_bold : ui2d_ttf_regular;
-        if (stbtt_InitFont(bold ? &info_bold : &info_reg, data, 0)) {
-            if (bold)
-                info_bold_ok = 1;
-            else
-                info_reg_ok = 1;
-        } else
+    if (!info_face_ok[bold]) {
+        const unsigned char *data = bold == 0 ? ui2d_ttf_body : bold == 3 ? ui2d_ttf_title : ui2d_ttf_head;
+        if (!stbtt_InitFont(&info_face[bold], data, 0))
             return NULL;
+        info_face_ok[bold] = 1;
     }
     Face *f = NULL;
     for (int i = 0; i < F_MAX; i++)
@@ -712,7 +716,7 @@ static Ui2dFont font_make(double px, int bold, int gdi) {
     f->bold = bold;
     f->gdi = gdi;
     f->valid = 1;
-    f->info = bold ? info_bold : info_reg;
+    f->info = info_face[bold];
     if (gdi) {
         /* what CreateFontA(-px, ..., "Segoe UI") gave the Windows build: em = px. Noto Sans is wider than Segoe UI in
          * lower case, so it matches the text width at about 0.935 of that em (measured against GetTextExtentPoint32 on
@@ -720,7 +724,7 @@ static Ui2dFont font_make(double px, int bold, int gdi) {
          * title, all in capitals, where Noto Bold is narrower than Segoe UI Bold, hence its 1.0. The cell is Segoe's
          * own (tmHeight 1.33 px, baseline 1.075 px down, as measured at the sizes the menu uses) so the line spacing
          * the menu layout was tuned with stays */
-        f->scale = (float)stbtt_ScaleForMappingEmToPixels(&f->info, px * (bold ? 1.0 : 0.935));
+        f->scale = (float)stbtt_ScaleForMappingEmToPixels(&f->info, px);
         f->height = (int)lround(px * 1.33);
         f->asc = (float)lround(px * 1.075);
         f->desc = (float)f->height - f->asc;
@@ -806,8 +810,17 @@ static Gl *gl_fetch(Face *f, unsigned cp) {
         face_evict(f);
         f->ngl = 0;
     }
+    const stbtt_fontinfo *fi = &f->info;
+    float sc = f->scale;
+    if (cp > ' ' && !stbtt_FindGlyphIndex(fi, (int)cp)) {
+        stbtt_fontinfo *nt = noto_info(f->bold > 0);
+        if (nt) {
+            fi = nt;
+            sc = f->scale * stbtt_ScaleForMappingEmToPixels(nt, 1.0f) / stbtt_ScaleForMappingEmToPixels(&f->info, 1.0f);
+        }
+    }
     int ix0, iy0, ix1, iy1;
-    stbtt_GetCodepointBitmapBox(&f->info, (int)cp, f->scale, f->scale, &ix0, &iy0, &ix1, &iy1);
+    stbtt_GetCodepointBitmapBox(fi, (int)cp, sc, sc, &ix0, &iy0, &ix1, &iy1);
     int w = ix1 - ix0, gh = iy1 - iy0;
     Gl *g;
     if (w <= 0 || gh <= 0) {
@@ -824,8 +837,8 @@ static Gl *gl_fetch(Face *f, unsigned cp) {
     uint8_t *bm = (uint8_t *)calloc((size_t)bw * bh, 1);
     if (!bm)
         return NULL;
-    stbtt_MakeCodepointBitmap(&f->info, bm, bw, bh, bw, f->scale, f->scale, (int)cp);
-    if (f->bold >= 2) { /* extra bold: the bold glyph widened one pixel all around */
+    stbtt_MakeCodepointBitmap(fi, bm, bw, bh, bw, sc, sc, (int)cp);
+    if (0) { /* extra bold: the bold glyph widened one pixel all around */
         uint8_t *d2 = (uint8_t *)calloc((size_t)(bw + 2) * (bh + 2), 1);
         if (d2) {
             for (int y = 0; y < bh; y++)
@@ -903,7 +916,16 @@ static double text_run(Face *f, const char *s, double x, double ybase, Ui2d *u, 
             break;
         /* stb uses font units (int); the pixel advance is the font unit advance times the cell scale */
         int adv = 0, lsb = 0;
-        stbtt_GetCodepointHMetrics(&f->info, (int)cp, &adv, &lsb);
+        const stbtt_fontinfo *fi = &f->info;
+        double k = 1.0;
+        if (cp > ' ' && !stbtt_FindGlyphIndex(fi, (int)cp)) {
+            stbtt_fontinfo *nt = noto_info(f->bold > 0);
+            if (nt) {
+                fi = nt;
+                k = stbtt_ScaleForMappingEmToPixels(nt, 1.0f) / stbtt_ScaleForMappingEmToPixels(&f->info, 1.0f);
+            }
+        }
+        stbtt_GetCodepointHMetrics(fi, (int)cp, &adv, &lsb);
         if (prev)
             x += stbtt_GetCodepointKernAdvance(&f->info, (int)prev, (int)cp) * f->scale;
         if (draw && cp != ' ') {
@@ -911,7 +933,7 @@ static double text_run(Face *f, const char *s, double x, double ybase, Ui2d *u, 
             if (g && g->bm)
                 blit_glyph(u, g, x, ybase, col);
         }
-        x += adv * (double)f->scale;
+        x += adv * (double)f->scale * k;
         prev = cp;
     }
     return x;

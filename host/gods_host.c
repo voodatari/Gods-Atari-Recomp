@@ -757,24 +757,22 @@ static void rec_play(void)                                            /* R3 */
 /* ---- aviso breve en pantalla (guardar / cargar con F5 / F7): se dibuja con GDI en una capa RGBA sobre el juego ---- */
 static char toast_text[160]; static double toast_until; static int toast_shown; static int toast_bottom;              /* toast_bottom: el aviso se dibuja abajo en vez de arriba */
 static void toast(const char *t) { snprintf(toast_text, sizeof toast_text, "%s", t); toast_until = now_s() * 1000.0 + 2500; toast_shown = 0; }
-static uint8_t *toast_render(const char *t, int rw, int rh)
+static uint8_t *toast_render(const char *t, int rw, int rh)          /* GODS interface: a stone tablet with a bronze frame and gold letters */
 {
-    int scale = rh / 18; if (scale < 22) scale = 22; if (scale > 40) scale = 40;
-    Ui2dFont f = ui2d_font_gdi(scale, 1);
-    int bw = (int)ceil(ui2d_text_w(f, t)) + 28, bh = ui2d_font_height(f) + 14;
+    int scale = rh / 22; if (scale < 18) scale = 18; if (scale > 44) scale = 44;
+    Ui2dFont f = ui2d_font_gdi(scale, 0);
+    int bw = (int)ceil(ui2d_text_w(f, t)) + scale * 2, bh = scale * 2;
     Ui2d *b = ui2d_new(bw, bh);
     uint8_t *out = (uint8_t *)calloc((size_t)rw * rh, 4);
     if (!b || !out) { if (b) ui2d_free(b); return out; }
-    ui2d_rect_fill(b, 0, 0, bw, bh, 0x000000, 255);
-    ui2d_text_top(b, f, t, 14, 7, 0xffffff);
+    ui2d_rrect_fill_alpha(b, 1, 1, bw - 2, bh - 2, scale * 0.35, 0x1b1712, 236);
+    ui2d_rrect(b, 2, 2, bw - 4, bh - 4, scale * 0.35, UI2D_NONE, 0xb8893c, 2);
+    ui2d_text(b, f, t, bw / 2.0 + 1.5, bh / 2.0 + 1.5, 0x060403, 1);
+    ui2d_text(b, f, t, bw / 2.0, bh / 2.0, 0xffe7a8, 1);
     int cw = 0, ch = 0; const uint8_t *px = ui2d_px(b, &cw, &ch);
     int ox = 16, oy = toast_bottom ? rh - bh - 16 : 16;
     for (int y = 0; y < bh && oy + y < rh; y++)
-        for (int x = 0; x < bw && ox + x < rw; x++) {
-            int v = px[(y * bw + x) * 4];
-            uint8_t *o = out + ((size_t)(oy + y) * rw + (ox + x)) * 4;
-            o[0] = (uint8_t)(20 + (235 * v) / 255); o[1] = (uint8_t)(20 + (235 * v) / 255); o[2] = (uint8_t)(40 + (215 * v) / 255); o[3] = 220;
-        }
+        for (int x = 0; x < bw && ox + x < rw; x++) memcpy(out + ((size_t)(oy + y) * rw + (ox + x)) * 4, px + (size_t)(y * bw + x) * 4, 4);
     ui2d_free(b);
     return out;
 }
@@ -2273,6 +2271,7 @@ static void draw_menu_overlay(int menu_open)
     if (menu_open) {
         char sig[1600];
         if (menu_rebuild_pending) { menu_rebuild_pending = 0; if (menu_cur == menu_options) menu_rebuild(); }
+        menu_badge(menu_cur, pf_cur_label());
         menu_signature(menu_cur, rw, rh, sig, sizeof sig);
         if (strcmp(sig, menu_drawn_sig)) {
             snprintf(menu_drawn_sig, sizeof menu_drawn_sig, "%s", sig);

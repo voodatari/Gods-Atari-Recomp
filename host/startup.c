@@ -16,6 +16,7 @@
 #include "host.h"
 #include "port.h"
 #include "ui2d.h"
+#include "menu.h"
 #include "video.h"
 #include "lang.h"
 #include "input.h"
@@ -110,8 +111,7 @@ static Ui2d *panel(int W, int H, int pw, int ph, int *px, int *py)
     *px = (W - pw) / 2;
     *py = (H - ph) / 2;
     ui2d_rect_fill(u, 0, 0, W, H, 0, 150);
-    ui2d_rrect_fill_alpha(u, *px, *py, pw, ph, 12, 0x0a0c18, 238);
-    ui2d_rrect(u, *px, *py, pw, ph, 12, UI2D_NONE, 0xe6be46, 2);
+    menu_slab((struct Ui2d *)u, *px, *py, pw, ph, H / 760.0);
     return u;
 }
 
@@ -131,7 +131,7 @@ static uint8_t *draw_loading(int W, int H)
     Ui2d *u = panel(W, H, pw, ph, &px, &py);
     if (!u) return NULL;
     int y = py + z.pad / 2 + 4;
-    centred(u, z.fb, "GODS", px, pw, y, 0xffd75a);
+    menu_gold_title((struct Ui2d *)u, px + pw / 2.0, y + ui2d_font_height(z.fb) / 2.0, z.fhb * 1.5);
     y += ui2d_font_height(z.fb) + z.pad / 2;
     double labw = 0;
     for (int i = 0; i < NLINES; i++) if (lines[i].used && ui2d_text_w(z.f, lines[i].label) > labw) labw = ui2d_text_w(z.f, lines[i].label);
@@ -140,32 +140,32 @@ static uint8_t *draw_loading(int W, int H)
         if (!lines[i].used) continue;
         char v[460];
         fit(z.f, lines[i].value, px + pw - z.pad - x1, v, sizeof v);
-        ui2d_text_top(u, z.f, lines[i].label, x0, y, 0xdcc878);
-        ui2d_text_top(u, z.f, lines[i].pending ? (v[0] ? v : "...") : v, x1, y, lines[i].pending ? 0x8890a8 : 0xffffff);
+        ui2d_text_top(u, z.f, lines[i].label, x0, y, 0xd9ab52);
+        ui2d_text_top(u, z.f, lines[i].pending ? (v[0] ? v : "...") : v, x1, y, lines[i].pending ? 0x8a7e68 : 0xe6d9bb);
         y += z.lh;
     }
     y += z.pad / 2;
     {   /* la barra de progreso */
         double bw = pw - 2.0 * z.pad;
         double fill = bw * (progress < 0 ? 0 : progress > 1 ? 1 : progress);
-        ui2d_rrect(u, x0, y, bw, bar_h, bar_h / 2.0, 0x181c34, 0x55597a, 1.5);
-        if (fill > bar_h) ui2d_rrect(u, x0 + 1, y + 1, fill - 2, bar_h - 2, (bar_h - 2) / 2.0, 0xe6be46, UI2D_NONE, 0);
-        else if (fill > 2) ui2d_rrect(u, x0 + 1, y + 1, bar_h - 2, bar_h - 2, (bar_h - 2) / 2.0, 0x7a6a2a, UI2D_NONE, 0);
+        ui2d_rrect(u, x0, y, bw, bar_h, bar_h / 2.0, 0x100c07, 0x6a512a, 1.5);
+        if (fill > bar_h) ui2d_rrect(u, x0 + 1, y + 1, fill - 2, bar_h - 2, (bar_h - 2) / 2.0, 0xe2ac48, UI2D_NONE, 0);
+        else if (fill > 2) ui2d_rrect(u, x0 + 1, y + 1, bar_h - 2, bar_h - 2, (bar_h - 2) / 2.0, 0x7a5a24, UI2D_NONE, 0);
         char pc[16];
         snprintf(pc, sizeof pc, "%d %%", (int)(progress * 100 + 0.5));
-        ui2d_text(u, z.fsm, pc, x0 + bw / 2, y + bar_h / 2.0, 0xffffff, 1);
+        ui2d_text(u, z.fsm, pc, x0 + bw / 2, y + bar_h / 2.0, progress > 0.55 ? 0x241806 : 0xe6d9bb, 1);
     }
     y += bar_h + z.lh / 4;
     char d[460];
     fit(z.fsm, detail, pw - 2.0 * z.pad, d, sizeof d);
-    centred(u, z.fsm, d, px, pw, y, 0x9aa0c0);
+    centred(u, z.fsm, d, px, pw, y, 0xa2937a);
     y += z.lh;
     if (finished) {
         char t[200];
         int left = (int)(AUTO_S - (now_s() - t_done) + 0.999);
         if (left < 0) left = 0;
         trf(t, sizeof t, "startup.go", left);
-        centred(u, z.f, t, px, pw, y, 0xe6be46);
+        centred(u, z.f, t, px, pw, y, 0xf0c463);
     }
     int cw, ch;
     return ui2d_take(u, &cw, &ch);
@@ -210,11 +210,11 @@ static uint8_t *draw_missing_k(int W, int H, double k, int *fits)
     Ui2d *u = panel(W, H, pw, ph, &px, &py);
     if (!u) return NULL;
     int y = py + z.pad / 2 + 4;
-    centred(u, z.fb, tr("startup.missing.title"), px, pw, y, 0xff7a66);
+    centred(u, z.fb, tr("startup.missing.title"), px, pw, y, 0xe8805a);
     y += ui2d_font_height(z.fb) + z.pad;
     for (int i = 0; i < nl; i++) {
         if (text[i][0]) {
-            long col = kind[i] == 3 ? 0xffd75a : kind[i] == 2 ? 0xdcc878 : 0xffffff;
+            long col = kind[i] == 3 ? 0xf0c463 : kind[i] == 2 ? 0xd9ab52 : 0xe6d9bb;
             ui2d_text_top(u, z.f, text[i], px + z.pad + (kind[i] > 1 ? z.pad : 0), y, col);
         }
         y += z.lh;

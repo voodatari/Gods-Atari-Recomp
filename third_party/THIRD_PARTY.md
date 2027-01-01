@@ -98,3 +98,7 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+## Fonts of the GODS interface (experiment)
+
+Cinzel (Bold, Black) and Marcellus, SIL Open Font License 1.1: `fonts/OFL-Cinzel.txt`, `fonts/OFL-Marcellus.txt`. Embedded in `port/ui2d_fonts_gods.c` with `fonts/make_fonts_gods.py`.

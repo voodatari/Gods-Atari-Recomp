@@ -5,6 +5,7 @@
 #include "lang.h"
 #include "padmap.h"
 #include "ui2d.h"
+#include "version.h"
 
 #define MAXITEMS 192
 struct Menu {
@@ -220,23 +221,15 @@ static void blit_image(Ui2d *u, const char *path, int x0, int y0, int bw, int bh
                     }
                 uint8_t *d = c->fit[k] + ((size_t)y * dw + x) * 4;
                 if (wsum <= 0 || a <= 0) {
-                    d[0] = 10;
-                    d[1] = 12;
-                    d[2] = 24;
-                    d[3] = 255;
+                    d[0] = d[1] = d[2] = d[3] = 0;
                     continue;
                 }
                 double al = a / wsum;
                 double R = r / a, G = g / a, B = b / a;
-                d[0] = (uint8_t)(R * al + 10 * (1 - al) + 0.5);
-                d[1] = (uint8_t)(G * al + 12 * (1 - al) + 0.5);
-                d[2] = (uint8_t)(B * al + 24 * (1 - al) + 0.5);
-                d[3] = 255;
-                /* dodges: the picture's own pure black and panel colour stay opaque instead of being keyed */
-                if (d[0] == 0 && d[1] == 0 && d[2] == 0)
-                    d[0] = d[1] = d[2] = 1;
-                else if (d[0] == 10 && d[1] == 12 && d[2] == 24)
-                    d[2] = 25;
+                d[0] = (uint8_t)(R + 0.5);
+                d[1] = (uint8_t)(G + 0.5);
+                d[2] = (uint8_t)(B + 0.5);
+                d[3] = (uint8_t)(al * 255 + 0.5);
             }
         }
     }
@@ -248,7 +241,14 @@ static void blit_image(Ui2d *u, const char *path, int x0, int y0, int bw, int bh
         int yy = oy + y;
         if (yy < 0 || yy >= h)
             continue;
-        memcpy(px + ((size_t)yy * w + ox) * 4, c->fit[k] + (size_t)y * dw * 4, (size_t)dw * 4);
+        const uint8_t *q = c->fit[k] + (size_t)y * dw * 4;
+        uint8_t *d = px + ((size_t)yy * w + ox) * 4;
+        for (int x = 0; x < dw; x++, q += 4, d += 4) {
+            int a = q[3];
+            if (!a) continue;
+            for (int i = 0; i < 3; i++) d[i] = (uint8_t)((d[i] * (255 - a) + q[i] * a) / 255);
+            if (a > d[3]) d[3] = (uint8_t)a;
+        }
     }
 }
 /* ---- moving through the menu ---- */
@@ -458,11 +458,13 @@ static void value_text(const MItem *it, char *out, size_t n) {
     }
 }
 
+static char badge[96];
 /* A string that changes whenever something the menu shows changes (cursor, tab, values, window size, the pad
  * picture): the window loop draws the menu again only when it changes. */
 int menu_signature(Menu *m, int w, int h, char *out, size_t n) {
     size_t k = 0;
     k += (size_t)snprintf(out + k, n - k, "%d|%d|%d|%d|%d|", m->cur, w, h, m->tab, m->tabfocus);
+    k += (size_t)snprintf(out + k, n - k, "%s|", badge);
     if (now_s() - m->status_t < 5.0)
         k += (size_t)snprintf(out + k, n - k, "%s|", m->status);
     /* the picture of the pad depends on the controls and the language */
@@ -477,22 +479,28 @@ int menu_signature(Menu *m, int w, int h, char *out, size_t n) {
 }
 
 /* ---- drawing (ui2d into an RGBA image) ---- */
-/* the menu font, as big as the Segoe UI of height h of the earlier GDI build */
-static Ui2dFont mkfont(int h, int bold) {
-    return ui2d_font_gdi(h, bold);
-}
-/* Width of a text. */
-static int text_w(Ui2dFont f, const char *s) {
-    return (int)ceil(ui2d_text_w(f, s));
-}
-/* Draws a text in a colour (0xRRGGBB): y is the top of the text cell. */
-static void text_at(Ui2d *u, Ui2dFont f, int x, int y, const char *s, long c) {
-    ui2d_text_top(u, f, s, x, y, c);
-}
-/* a horizontal separator line, 1 or 2 pixels */
-static void hline(Ui2d *u, int x0, int x1, int y, int th) {
-    ui2d_rect_fill(u, x0, y, x1 - x0, th, 0x5a6496, 255);
-}
+/* The layout of the Xenon 2 port's menu in the clothes of GODS: a carved stone slab with a bronze frame, Greek key
+ * friezes, gold lettering (Cinzel for headings, Marcellus for the text). Everything is laid out on a canvas of
+ * UW x UH units and scaled to the picture. */
+#define UW 1200
+#define UH 740
+#define ROW_TOP 170
+#define ROW_STEP 43
+#define CARD_STEP 58
+enum { FACE_BODY = 0, FACE_HEAD = 1, FACE_TITLE = 3 };
+#define C_GOLD 0xf0c463
+#define C_GOLD_HI 0xffe7a8
+#define C_BRONZE 0x8a642a
+#define C_BRONZE_DK 0x4c3616
+#define C_TEXT 0xe6d9bb
+#define C_MUTED 0xa2937a
+#define C_OFF 0x625a4c
+#define C_STONE 0x1b1712
+
+static double dk, dox, doy; /* canvas units to pixels */
+static Ui2d *du;
+
+static int text_w(Ui2dFont f, const char *s) { return (int)ceil(ui2d_text_w(f, s)); }
 
 /* wraps `text` into lines of at most `width` pixels */
 static int wrap(Ui2dFont f, const char *text, int width, char lines[][200], int maxl) {
@@ -516,66 +524,286 @@ static int wrap(Ui2dFont f, const char *text, int width, char lines[][200], int 
     return nl;
 }
 
-/* Draws the menu into a new RGBA image of W x H (the size of the picture area): the panel, the tab bar, the items
- * with their values, a picture if the tab has one, and the explanation of the item under the cursor and the key help
- * at the bottom. Where the image is transparent the game shows through. The panel always has the same size with tabs;
- * the explanation box is only as tall as the longest explanation of a tab with a picture needs. */
-uint8_t *menu_draw(Menu *m, int W, int H) {
-    int fs = H / 26;
-    if (fs < 14)
-        fs = 14;
-    int fh = (int)((fs + 6) * 0.80), fhb = (int)((fs + 6) * 1.35 * 0.80), fhs = (int)((fs - 2) * 0.80 + 0.5);
-    if (fhs < 10)
-        fhs = 10;
-    Ui2dFont f = mkfont(fh, 0), fb = mkfont(fhb, 1);
-    int lh = ui2d_font_height(f) + 5;
-    int hb = ui2d_font_height(fb);
-    /* hint_h: height of the explanation box; hpct: its font, in % of the options' */
-    int pw = (int)(W * 0.72), hint_lines = 4, has_img = 0, hint_h = 0, hpct = 82;
-    {
-        int a0, b0;
-        tab_range(m, &a0, &b0);
-        for (int i = a0; i < b0; i++)
-            if (m->it[i].kind == MK_IMAGE)
-                has_img = 1;
-        /* a tab with a picture: the explanation box is only as tall as the longest explanation of the tab needs, and
-         * the picture gets the rest */
-        if (has_img) {
-            hpct = 68;
-            Ui2dFont fA = mkfont(fh * hpct / 100, 0);
-            int lhA2 = ui2d_font_height(fA) + 4, need = 1;
-            static char tl[12][200];
-            for (int i = a0; i <= b0; i++) {
-                const char *hid = i < b0 ? m->it[i].hint : tab_item(m, m->tab)->hint;
-                if (!hid)
-                    continue;
-                int k = wrap(fA, tr(hid), pw - 44, tl, 12);
-                if (k > need)
-                    need = k;
+static Ui2dFont font(double em, int face) { return ui2d_font_gdi(em * dk, face); }
+static void urect(double x, double y, double w, double h, long col, int alpha) {
+    double pw = w * dk, ph = h * dk;
+    ui2d_rect_fill(du, dox + x * dk, doy + y * dk, pw < 1 ? 1 : pw, ph < 1 ? 1 : ph, col, alpha);
+}
+static void urrect(double x, double y, double w, double h, double r, long fill, long stroke, double sw) {
+    ui2d_rrect(du, dox + x * dk, doy + y * dk, w * dk, h * dk, r * dk, fill, stroke, sw * dk);
+}
+static void upoly(const double *xy, int n, long fill, long stroke, double sw) {
+    double v[32];
+    if (n > 16) return;
+    for (int i = 0; i < n; i++) { v[2 * i] = dox + xy[2 * i] * dk; v[2 * i + 1] = doy + xy[2 * i + 1] * dk; }
+    ui2d_polygon(du, v, n, fill, stroke, sw * dk);
+}
+static void ugrad(const double *xy, int n, long top, long bottom) {
+    double v[32];
+    if (n > 16) return;
+    for (int i = 0; i < n; i++) { v[2 * i] = dox + xy[2 * i] * dk; v[2 * i + 1] = doy + xy[2 * i + 1] * dk; }
+    ui2d_gradient(du, v, n, top, bottom);
+}
+static void ugradrect(double x, double y, double w, double h, long top, long bottom) {
+    double q[8] = {x, y, x + w, y, x + w, y + h, x, y + h};
+    ugrad(q, 4, top, bottom);
+}
+static void uline(const double *xy, int n, long col, double sw) {
+    double v[64];
+    if (n > 32) return;
+    for (int i = 0; i < n; i++) { v[2 * i] = dox + xy[2 * i] * dk; v[2 * i + 1] = doy + xy[2 * i + 1] * dk; }
+    ui2d_polyline(du, v, n, col, sw * dk < 1 ? 1 : sw * dk);
+}
+/* a carved text: its shadow one step down and to the right, then the letters. align 0 left, 1 centre, 2 right; the
+ * text shrinks until it fits in maxw units */
+static double utext(const char *s, double x, double y, double em, int face, long col, int align, double maxw) {
+    Ui2dFont f = font(em, face);
+    while (maxw > 0 && em > 10 && ui2d_text_w(f, s) > maxw * dk)
+        f = font(em -= 1, face);
+    double w = ui2d_text_w(f, s), px = dox + x * dk - (align == 1 ? w / 2 : align == 2 ? w : 0), py = doy + y * dk;
+    ui2d_text(du, f, s, px + 1.6 * dk, py + 1.8 * dk, 0x060403, 0);
+    ui2d_text(du, f, s, px, py, col, 0);
+    return w / dk;
+}
+/* letters filled with a vertical gradient (the title): drawn white apart and laid over with the colour of each row */
+static double utext_grad(const char *s, double x, double y, double em, int face, long top, long mid, long bottom) {
+    Ui2dFont f = font(em, face);
+    int tw = text_w(f, s) + 8, th = ui2d_font_height(f) + 8;
+    Ui2d *t = ui2d_new(tw, th);
+    if (!t) return 0;
+    ui2d_text(t, f, s, 4, th / 2.0, 0xffffff, 0);
+    int w = 0, h = 0, cw = 0, ch = 0;
+    const uint8_t *src = ui2d_px(t, &w, &h);
+    uint8_t *dst = ui2d_px(du, &cw, &ch);
+    int ox = (int)(dox + x * dk) - 4, oy = (int)(doy + y * dk) - th / 2, sh = (int)ceil(3 * dk);
+    for (int pass = 0; pass < 2; pass++)
+        for (int yy = 0; yy < h; yy++) {
+            double v = (yy - h * 0.25) / (h * 0.5);
+            v = v < 0 ? 0 : v > 1 ? 1 : v;
+            long a0 = v < 0.5 ? top : mid, a1 = v < 0.5 ? mid : bottom;
+            double q = v < 0.5 ? v * 2 : v * 2 - 1;
+            int c[3];
+            for (int i = 0; i < 3; i++) c[i] = pass ? (int)(((a0 >> (16 - 8 * i)) & 255) * (1 - q) + ((a1 >> (16 - 8 * i)) & 255) * q) : 6;
+            int dy = oy + yy + (pass ? 0 : sh);
+            if (dy < 0 || dy >= ch) continue;
+            for (int xx = 0; xx < w; xx++) {
+                int a = src[((size_t)yy * w + xx) * 4 + 3], dx = ox + xx + (pass ? 0 : sh);
+                if (!a || dx < 0 || dx >= cw) continue;
+                uint8_t *d = dst + ((size_t)dy * cw + dx) * 4;
+                for (int i = 0; i < 3; i++) d[i] = (uint8_t)((d[i] * (255 - a) + c[i] * a) / 255);
+                if (a > d[3]) d[3] = (uint8_t)a;
             }
-            hint_h = need * lhA2 + 12;
-            if (hint_h > 4 * lh)
-                hint_h = 4 * lh;
         }
+    ui2d_free(t);
+    return (tw - 8) / dk;
+}
+/* a Greek key frieze of height h between x0 and x1 */
+static void meander(double x0, double x1, double y, double h, long col) {
+    double u = h * 2.0;
+    int n = (int)((x1 - x0) / u);
+    double start = x0 + ((x1 - x0) - n * u) / 2;
+    for (int i = 0; i < n; i++) {
+        double a = start + i * u;
+        double p[14] = {a + h * .2, y + h, a + h * .2, y, a + h * 1.6, y, a + h * 1.6, y + h * .68, a + h * .7, y + h * .68,
+                        a + h * .7, y + h * .34, a + h * 1.15, y + h * .34};
+        uline(p, 7, col, 1.5);
     }
-    if (!has_img)
-        hint_h = hint_lines * lh;
-    /* the explanation box is 4 lines tall; if the text does not fit the font is reduced */
-    int ph_max = (int)(H * 0.94), tabh = m->ntabs ? lh + 10 : 0;
-    /* footer strip with the navigation instructions */
-    int foot_h = fhs * 2 + 16;
-    int rows = (ph_max - hb - 24 - tabh - (hint_h + foot_h + 8)) / lh;
-    if (rows < 5)
-        rows = 5;
+    double base[4] = {x0, y + h, x1, y + h};
+    uline(base, 2, col, 1.5);
+}
+static void diamond(double x, double y, double r, long fill, long stroke) {
+    double q[8] = {x, y - r, x + r, y, x, y + r, x - r, y};
+    upoly(q, 4, fill, stroke, 1.2);
+}
+/* a plate with cut corners */
+static void plate(double x, double y, double w, double h, double c, long top, long bottom, long stroke, double sw) {
+    double q[16] = {x + c, y, x + w - c, y, x + w, y + c, x + w, y + h - c, x + w - c, y + h, x + c, y + h, x, y + h - c, x, y + c};
+    ugrad(q, 8, top, bottom);
+    if (stroke != UI2D_NONE) upoly(q, 8, UI2D_NONE, stroke, sw);
+}
+
+/* grain on the slab (x0, y0)-(x1, y1), in pixels: four octaves of value noise, darker towards the edges */
+static void grain(Ui2d *b, int x0, int y0, int x1, int y1, double scale) {
+    int w = 0, h = 0;
+    uint8_t *px = ui2d_px(b, &w, &h);
+    static uint8_t lattice[256][256];
+    static int seeded;
+    if (!seeded) {
+        uint32_t r = 2463534242u;
+        for (int i = 0; i < 256; i++)
+            for (int j = 0; j < 256; j++) { r ^= r << 13; r ^= r >> 17; r ^= r << 5; lattice[i][j] = (uint8_t)(r >> 24); }
+        seeded = 1;
+    }
+    double cw = x1 - x0, ch = y1 - y0;
+    for (int y = y0 < 0 ? 0 : y0; y < y1 && y < h; y++)
+        for (int x = x0 < 0 ? 0 : x0; x < x1 && x < w; x++) {
+            uint8_t *d = px + ((size_t)y * w + x) * 4;
+            if (d[3] < 242) continue; /* outside the rounded corners */
+            double ux = (x - x0) / scale, uy = (y - y0) / scale, n = 0, amp = 1, f = 1.0 / 90;
+            for (int o = 0; o < 4; o++, amp *= 0.55, f *= 2.7) {
+                double gx = ux * f, gy = uy * f * 1.4;
+                int ix = (int)gx, iy = (int)gy;
+                double fx = gx - ix, fy = gy - iy;
+                fx = fx * fx * (3 - 2 * fx);
+                fy = fy * fy * (3 - 2 * fy);
+                double a = lattice[iy & 255][ix & 255] * (1 - fx) + lattice[iy & 255][(ix + 1) & 255] * fx;
+                double c = lattice[(iy + 1) & 255][ix & 255] * (1 - fx) + lattice[(iy + 1) & 255][(ix + 1) & 255] * fx;
+                n += amp * ((a * (1 - fy) + c * fy) / 255.0 - 0.5);
+            }
+            double nx = (x - x0) / cw * 2 - 1, ny = (y - y0) / ch * 2 - 1;
+            double k = (1.0 + n * 0.62) * (1.0 - 0.17 * (nx * nx + ny * ny));
+            for (int i = 0; i < 3; i++) { int v = (int)(d[i] * k + n * 9); d[i] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v); }
+        }
+}
+/* a stone slab with its bronze frame and corner keys: (x, y, w, h) in units, drawn with the current dk / dox / doy */
+static void slab(Ui2d *b, double x, double y, double w, double h) {
+    du = b;
+    ui2d_rrect_fill_alpha(b, dox + x * dk, doy + y * dk, w * dk, h * dk, 16 * dk, C_STONE, 242);
+    grain(b, (int)(dox + x * dk), (int)(doy + y * dk), (int)(dox + (x + w) * dk), (int)(doy + (y + h) * dk), dk);
+    urrect(x + 1, y + 1, w - 2, h - 2, 16, UI2D_NONE, 0x5c4019, 5);
+    urrect(x + 1, y + 1, w - 2, h - 2, 16, UI2D_NONE, 0xb8893c, 1.6);
+    urrect(x + 9, y + 9, w - 18, h - 18, 10, UI2D_NONE, 0x7c5a26, 1.2);
+    for (int cx = 0; cx < 2; cx++)
+        for (int cy = 0; cy < 2; cy++) {
+            double a = cx ? x + w - 25 : x + 3, d = cy ? y + h - 25 : y + 3;
+            urrect(a, d, 22, 22, 3, 0x2a1e0e, 0xc99a45, 1.6);
+            double p[12] = {a + 5, d + 17, a + 5, d + 5, a + 17, d + 5, a + 17, d + 14, a + 10, d + 14, a + 10, d + 10};
+            uline(p, 6, 0xe2b55c, 1.6);
+        }
+}
+/* the same slab and the golden name for the other screens (start screen), in pixels */
+void menu_slab(Ui2d *u, int x, int y, int w, int h, double scale) {
+    dk = scale;
+    dox = x;
+    doy = y;
+    slab(u, 0, 0, w / scale, h / scale);
+}
+void menu_gold_title(Ui2d *u, double cx, double cy, double em) {
+    dk = 1;
+    dox = doy = 0;
+    du = u;
+    double w = text_w(font(em, FACE_TITLE), "GODS");
+    utext_grad("GODS", cx - w / 2, cy, em, FACE_TITLE, 0xfff2c0, 0xf0b440, 0x8f5a18);
+}
+
+/* the empty menu: dimmed game, the slab and the header's column. Kept, as it is the same on every page and the stone
+ * takes a while */
+static void make_slab(Ui2d *b, int W, int H) {
+    ui2d_rect_fill(b, 0, 0, W, H, 0, 130);
+    slab(b, 2, 2, UW - 4, UH - 4);
+    /* a fluted column: the emblem of the header */
+    ugradrect(38, 24, 48, 7, 0xffe29a, 0xb98a3a);
+    ugradrect(43, 31, 38, 6, 0xd9ab52, 0x8a642a);
+    for (int i = 0; i < 3; i++) ugradrect(47 + i * 11, 37, 8, 30, 0xf4cd76, 0x8a642a);
+    ugradrect(43, 67, 38, 6, 0xe6bb62, 0x9a7030);
+    ugradrect(38, 73, 48, 7, 0xd9ab52, 0x6e4e20);
+}
+
+void menu_badge(Menu *m, const char *text) {
+    (void)m;
+    snprintf(badge, sizeof badge, "%s", text ? text : "");
+}
+
+/* Draws the menu into a new RGBA image of W x H (the size of the picture area). Where the image is transparent the
+ * game shows through. */
+uint8_t *menu_draw(Menu *m, int W, int H) {
+    dk = (double)W / UW < (double)H / UH ? (double)W / UW : (double)H / UH;
+    dk *= 0.975;
+    dox = floor((W - UW * dk) / 2);
+    doy = floor((H - UH * dk) / 2);
+    Ui2d *u = ui2d_new(W, H);
+    if (!u)
+        return NULL;
+    {
+        static struct { uint8_t *px; int w, h; } base[2];
+        static int next = 0;
+        int k = -1;
+        for (int i = 0; i < 2; i++)
+            if (base[i].px && base[i].w == W && base[i].h == H)
+                k = i;
+        if (k < 0) {
+            Ui2d *b = ui2d_new(W, H);
+            if (!b) {
+                ui2d_free(u);
+                return NULL;
+            }
+            make_slab(b, W, H);
+            k = next;
+            next ^= 1;
+            free(base[k].px);
+            base[k].px = ui2d_take(b, &base[k].w, &base[k].h);
+        }
+        memcpy(ui2d_px(u, NULL, NULL), base[k].px, (size_t)W * H * 4);
+    }
+    du = u;
+
     int lo, n;
     tab_range(m, &lo, &n);
-    /* pinned rows (the last of the tab) stay at the bottom, outside the scrolling, with a line above them */
+    int has_img = 0, cards = 0;
+    for (int i = lo; i < n; i++) {
+        if (m->it[i].kind == MK_IMAGE)
+            has_img = 1;
+        if (m->it[i].center && !m->it[i].pinned)
+            cards = 1;
+    }
+
+    /* header */
+    {
+        double w = utext_grad("GODS", 104, 52, 62, FACE_TITLE, 0xfff2c0, 0xf0b440, 0x8f5a18);
+        diamond(104 + w + 22, 52, 6, C_BRONZE, C_GOLD);
+        const char *sub = tr(m->title), *dash = strstr(sub, " - ");          /* "GODS - Options": the name is already there */
+        utext(dash ? dash + 3 : sub, 104 + w + 44, 52, 24, FACE_HEAD, C_TEXT, 0, 420);
+        if (badge[0] && !cards)
+            utext(badge, 1096, 50, 19, FACE_BODY, C_MUTED, 2, 420);
+        urrect(1122, 32, 36, 36, 18, 0x2a1e0e, 0xc99a45, 1.8);
+        urect(1133, 42, 5, 16, C_GOLD, 255);
+        urect(1142, 42, 5, 16, C_GOLD, 255);
+    }
+    /* tabs */
+    if (m->ntabs) {
+        int nt = m->ntabs < 16 ? m->ntabs : 16;
+        double tw = 1128.0 / nt, em = 22;
+        for (int t = 0; t < nt; t++)
+            while (em > 12 && ui2d_text_w(font(em, FACE_HEAD), tr(tab_item(m, t)->label)) > (tw - 14) * dk)
+                em -= 1;
+        for (int t = 0; t < nt; t++) {
+            double x = 36 + t * tw;
+            int cur_t = t == m->tab;
+            if (cur_t) {
+                plate(x + 2, 94, tw - 4, 47, 9, m->tabfocus ? 0x9a6c26 : 0x5e4219, m->tabfocus ? 0x5a3a12 : 0x2a1c0b, 0xb8893c, 1.4);
+                urect(x + 10, 136, tw - 20, 4, C_GOLD, 255);
+            }
+            utext(tr(tab_item(m, t)->label), x + tw / 2, 117, em, FACE_HEAD, cur_t ? (m->tabfocus ? 0xffffff : C_GOLD_HI) : C_MUTED, 1, tw - 8);
+        }
+    }
+    meander(36, 1164, m->ntabs ? 146 : 92, 10, 0x8a672e);
+    int row_top = m->ntabs ? ROW_TOP : 116;
+
+    /* the explanation under the rows: how tall depends on the tab (a tab with a picture gives it what is left) */
+    double hint_em = 18, hint_lh = 21, hint_top = 598;
+    if (has_img) {
+        static char tl[12][200];
+        int need = 1;
+        for (int i = lo; i <= n; i++) {
+            const char *hid = i < n ? m->it[i].hint : tab_item(m, m->tab)->hint;
+            if (!hid) continue;
+            int k = wrap(font(hint_em, FACE_BODY), tr(hid), (int)(1100 * dk), tl, 12);
+            if (k > need) need = k;
+        }
+        hint_top = 700 - (need > 4 ? 4 : need) * hint_lh - 12;
+    }
+
+    /* rows */
+    int step = cards ? CARD_STEP : ROW_STEP;
+    int rows = (int)((hint_top - 14 - row_top) / step);
+    if (rows < 4)
+        rows = 4;
     int npin = 0, rows_all = rows;
     while (npin < n - lo && m->it[n - 1 - npin].pinned)
         npin++;
     int ns = n - npin;
     if (npin && rows > npin + 2)
-        rows -= npin + 1;
+        rows -= npin;
     else
         npin = 0, ns = n;
     if (m->top < lo || m->top >= ns)
@@ -588,166 +816,113 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
     }
     if (m->top > lo && NOT_SELECTABLE(m->it[m->top - 1].kind) && m->cur - m->top < rows - 1)
         m->top--;
-    /* with tabs the panel always has the same (maximum) height, so it does not change size from tab to tab; a picture
-     * takes the extra */
-    int ph_nat = hb + 18 + tabh + rows_all * lh + hint_h + foot_h + 14,
-        ph = ((m->ntabs || has_img) && ph_nat < ph_max) ? ph_max : ph_nat, px = (W - pw) / 2, py = (H - ph) / 2;
-    /* top of the explanation box (its separator line is 4 pixels above) */
-    int by0 = py + ph - hint_h - foot_h - 6;
-    Ui2d *u = ui2d_new(W, H);
-    if (!u)
-        return NULL;
-    /* the dimmed background and the panel are reused while the canvas and the panel geometry stay the same */
-    {
-        static struct {
-            uint8_t *px;
-            int w, h, py, ph;
-        } base[2];
-        static int next = 0;
-        int k = -1;
-        for (int i = 0; i < 2; i++)
-            if (base[i].px && base[i].w == W && base[i].h == H && base[i].py == py && base[i].ph == ph)
-                k = i;
-        if (k < 0) {
-            Ui2d *b = ui2d_new(W, H);
-            if (!b) {
-                ui2d_free(u);
-                return NULL;
-            }
-            ui2d_rect_fill(b, 0, 0, W, H, 0, 120); /* the game shows through, dimmed */
-            ui2d_rrect_fill_alpha(b, px, py, pw, ph, 12, 0x0a0c18, 238);
-            ui2d_rrect(b, px, py, pw, ph, 12, UI2D_NONE, 0xe6be46, 2);
-            k = next;
-            next ^= 1;
-            free(base[k].px);
-            base[k].px = ui2d_take(b, &base[k].w, &base[k].h);
-            base[k].py = py;
-            base[k].ph = ph;
-        }
-        memcpy(ui2d_px(u, NULL, NULL), base[k].px, (size_t)W * H * 4);
-    }
-    {
-        int tw = text_w(fb, tr(m->title));
-        text_at(u, fb, px + (pw - tw) / 2, py + 8, tr(m->title), 0xffd75a);
-    }
-    if (m->ntabs) { /* tab bar */
-        int tw[16], tot = 0, gap = 14, pad = 26, pct = 100, nt = m->ntabs < 16 ? m->ntabs : 16, avail = pw - 32;
-        Ui2dFont ft = f;
-        /* if the tabs do not fit in the panel: first less space around them, then a smaller font */
-        for (;;) {
-            tot = 0;
-            for (int t = 0; t < nt; t++) {
-                tw[t] = text_w(ft, tr(tab_item(m, t)->label)) + pad;
-                tot += tw[t] + (t ? gap : 0);
-            }
-            if (tot <= avail || pct <= 60)
-                break;
-            if (pad > 12) {
-                pad = 12;
-                gap = 6;
-                continue;
-            }
-            pct -= 5;
-            ft = mkfont(fh * pct / 100, 0);
-        }
-        int x = px + (pw - tot) / 2, ty = py + 10 + hb;
-        for (int t = 0; t < nt; t++) {
-            int cur_t = t == m->tab;
-            if (cur_t)
-                ui2d_rrect(u, x, ty, tw[t], lh + 2, 6, m->tabfocus ? 0x5a69be : 0x373e76, UI2D_NONE, 0);
-            text_at(u, ft, x + pad / 2, ty + 2 + (100 - pct) * fh / 400, tr(tab_item(m, t)->label),
-                    cur_t ? (m->tabfocus ? 0xffffff : 0xffe178) : 0x969ebe);
-            x += tw[t] + gap;
-        }
-        hline(u, px + 16, px + pw - 16, ty + lh + 6, 1);
-    }
-    int y = py + 14 + hb + tabh;
+    double left = 36, right = has_img ? 420 : 1164;
+    int y = row_top;
     for (int i = m->top; i < n; i++) {
         if (i < ns && i >= m->top + rows) { /* no more room: on to the pinned rows */
             i = ns - 1;
             continue;
         }
-        if (i == ns && npin) { /* the pinned rows: at the bottom of the list, set apart by a line */
-            y = py + 14 + hb + tabh + (rows_all - npin) * lh;
-            hline(u, px + 16, px + pw - 16, y - lh / 2, 1);
+        if (i == ns && npin) { /* the pinned rows: at the bottom of the list */
+            y = row_top + (rows_all - npin) * step + 2;
         }
         MItem *it = &m->it[i];
         int sel = i == m->cur && !m->tabfocus;
         char label[128];
         tr_label(it->dynlabel ? it->dynlabel() : it->label, label, sizeof label);
+        int indent = 0;
+        char *text = label;
+        while (*text == ' ') text++, indent++;
+        double mid = y + (step - 3) / 2.0;
         if (it->kind == MK_IMAGE) {
             char lp[560];
-            blit_image(u, localized_path(it->path ? it->path : "", lp, sizeof lp), px + 20, y, pw - 40, by0 - 12 - y);
+            int bx = (int)(dox + 436 * dk), by = (int)(doy + row_top * dk);
+            blit_image(u, localized_path(it->path ? it->path : "", lp, sizeof lp), bx, by, (int)(728 * dk), (int)((hint_top - 8 - row_top) * dk));
             break;
         }
-        if (it->kind == MK_SEP && !label[0]) {
-            y += lh;
+        if (it->kind == MK_SEP && !text[0]) {
+            y += step;
             continue;
         }
         if (it->kind == MK_SEP) {
             if (it->plain)
-                text_at(u, f, px + 30, y, label, 0xd7d7e6);
+                utext(text, left + 22, mid, 20, FACE_BODY, C_TEXT, 0, right - left - 40);
             else {
-                char t[160];
-                snprintf(t, sizeof t, "-- %s --", label);
-                text_at(u, f, px + (pw - text_w(f, t)) / 2, y, t, 0x78beff);
+                diamond(left + 8, mid + 6, 4, C_BRONZE, C_GOLD);
+                double w = utext(text, left + 22, mid + 6, 18, FACE_HEAD, C_GOLD, 0, right - left - 40);
+                if (left + 36 + w < right) urect(left + 34 + w, mid + 6, right - left - 34 - w, 1.4, C_BRONZE_DK, 255);
             }
-            y += lh;
+            y += step;
+            continue;
+        }
+        int off = it->enabled && !it->enabled();
+        int act = it->active && it->active();
+        char vt[200];
+        value_text(it, vt, sizeof vt);
+        if (cards) { /* the profiles: centred plates */
+            double cx = 290, cw = 620;
+            if (sel)
+                plate(cx, y + 3, cw, step - 8, 10, 0x7a3a18, 0x35160a, C_GOLD, 2.6);
+            else
+                plate(cx, y + 3, cw, step - 8, 10, 0x342a1c, 0x1c160e, it->pinned ? 0xb8893c : 0x6a512a, 1.4);
+            mid = y + 3 + (step - 8) / 2.0;
+            utext(text, UW / 2.0, mid, it->pinned ? 22 : 25, FACE_HEAD, sel ? 0xffffff : act || it->pinned ? C_GOLD : C_TEXT, 1, cw - 90);
+            if (act) {
+                diamond(cx + 28, mid, 9, C_GOLD, 0x5a3a12);
+                diamond(cx + cw - 28, mid, 9, C_GOLD, 0x5a3a12);
+            }
+            if (vt[0])
+                utext(vt, cx + cw + 20, mid, 20, FACE_BODY, C_GOLD, 0, 1160 - cx - cw - 20);
+            y += step;
             continue;
         }
         if (it->pinned)
-            ui2d_rrect(u, px + 10, y - 2, pw - 20, lh, 6, sel ? 0x3c4682 : 0x141a38, 0xe6be46, 1);
-        else if (sel)
-            ui2d_rrect(u, px + 10, y - 2, pw - 20, lh, 6, 0x3c4682, UI2D_NONE, 0);
-        int off = it->enabled && !it->enabled();
-        char vt[200];
-        value_text(it, vt, sizeof vt);
-        /* the name and the value share the row: if they do not fit (long names on a 4:3 picture) the whole row is set in a
-         * smaller font; measured with the arrows of the chosen row, so it does not change size when the cursor moves */
-        Ui2dFont fr = f;
-        int pct = 100;
-        if (vt[0]) {
-            char ts[240];
-            snprintf(ts, sizeof ts, it->kind != MK_ACTION ? "<  %s  >" : "%s", vt);
-            while (pct > 60 && text_w(fr, label) + text_w(fr, ts) + fh / 2 > pw - 60) {
-                pct -= 4;
-                fr = mkfont(fh * pct / 100, 0);
+            plate(left, y + 1, right - left, step - 5, 8, sel ? 0x7a3a18 : 0x2a2114, sel ? 0x35160a : 0x1a140c, 0xb8893c, 1.4);
+        else if (sel) {
+            ugradrect(left, y + 1, right - left, step - 4, 0x6c3318, 0x34150a);
+            urect(left, y + 1, right - left, 1.2, 0xb56a30, 255);
+            urect(left, y + step - 4, right - left, 1.2, 0x120704, 255);
+            urect(left, y + 1, 5, step - 4, C_GOLD, 255);
+        } else {
+            urect(left + 18, y + step - 2, right - left - 30, 1, 0x3a2e1b, 255);
+        }
+        long lc = off ? C_OFF : act ? C_GOLD : sel ? 0xffffff : C_TEXT;
+        double lx = left + 22 + indent * 14;
+        if (it->center) {
+            utext(text, (left + right) / 2, mid, 23, FACE_HEAD, sel ? 0xffffff : C_GOLD, 1, right - left - 40);
+            if (vt[0]) utext(vt, right - 24, mid, 20, FACE_BODY, C_GOLD, 2, 300);
+        } else if (!has_img) {
+            utext(text, lx, mid, 23, FACE_BODY, lc, 0, vt[0] ? 830 - lx : right - lx - 20);
+            if (vt[0]) {
+                double vx = 990;
+                long vc = off ? C_OFF : sel ? C_GOLD_HI : 0xd0ab62;
+                if (sel && it->kind != MK_ACTION) {
+                    double a[6] = {vx - 142, mid, vx - 132, mid - 7, vx - 132, mid + 7}, b[6] = {vx + 142, mid, vx + 132, mid - 7, vx + 132, mid + 7};
+                    upoly(a, 3, C_GOLD, UI2D_NONE, 0);
+                    upoly(b, 3, C_GOLD, UI2D_NONE, 0);
+                }
+                utext(vt, vx, mid, 22, FACE_BODY, vc, 1, 252);
             }
+        } else { /* the narrow column next to the picture */
+            double vw = 0;
+            if (vt[0]) vw = utext(vt, right - 14, mid, 20, FACE_BODY, off ? C_OFF : sel ? C_GOLD_HI : 0xd0ab62, 2, 120);
+            utext(text, lx, mid, 21, FACE_BODY, lc, 0, right - 24 - vw - lx);
         }
-        int yr = y + (ui2d_font_height(f) - ui2d_font_height(fr)) / 2;
-        int act = it->active && it->active();
-        text_at(u, fr, it->center ? px + (pw - text_w(fr, label)) / 2 : px + 30, yr, label,
-                off ? 0x696c7d : act ? (sel ? 0xbcffbc : 0x78dc78) : it->pinned ? (sel ? 0xfff0a0 : 0xffd75a) : sel ? 0xffffff : 0xcdcdd7);
-        if (vt[0]) {
-            char t[240];
-            if (sel && it->kind != MK_ACTION)
-                snprintf(t, sizeof t, "<  %s  >", vt);
-            else
-                snprintf(t, sizeof t, "%s", vt);
-            text_at(u, fr, px + pw - 30 - text_w(fr, t), yr, t, off ? 0x696c7d : sel ? 0xffe678 : 0xdcc878);
-        }
-        y += lh;
+        y += step;
     }
-    /* more rows above / below: small triangles inside the panel, at the right of the first / last visible row (they were the
-     * letters "^" and "v" at the panel edge: with large fonts the "v" sat on the border and looked like a stray letter) */
-    {
-        double ax = px + pw - 17, s = fh * 0.22, y0 = py + 14 + hb + tabh;
-        if (s < 3)
-            s = 3;
-        if (m->top > lo) {
-            double c = y0 + lh * 0.5, t[6] = {ax - s, c + s * 0.6, ax + s, c + s * 0.6, ax, c - s * 0.6};
-            ui2d_polygon(u, t, 3, 0xa0a0b4, UI2D_NONE, 0);
-        }
-        if (m->top + rows < ns) {
-            double c = y0 + (rows - 1) * lh + lh * 0.5, t[6] = {ax - s, c - s * 0.6, ax + s, c - s * 0.6, ax, c + s * 0.6};
-            ui2d_polygon(u, t, 3, 0xa0a0b4, UI2D_NONE, 0);
-        }
+    /* how far down the list: a bronze rail */
+    if (ns - lo > rows) {
+        double top = row_top, len = rows * step - 6, total = ns - lo, x = has_img ? 425 : 1171;
+        urect(x, top, 5, len, 0x2e2414, 255);
+        urect(x, top + len * (m->top - lo) / total, 5, len * rows / total, C_GOLD, 255);
     }
-    int by = by0;
-    hline(u, px + 16, px + pw - 16, by - 4, 1);
+
+    /* explanation, message and the keys */
+    meander(36, 1164, hint_top - 6, 7, 0x5e461f);
+    double by = hint_top + 20;
     int k0 = 0;
     if (m->status[0] && now_s() - m->status_t < 5.0) {
-        text_at(u, f, px + 22, by, m->status, 0xffe15a);
+        utext(m->status, 48, by, 19, FACE_BODY, C_GOLD_HI, 0, 1100);
         k0 = 1;
     }
     static char lines[12][200], lines2[12][200];
@@ -761,40 +936,28 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
         if (vtxt && !vtxt[0])
             vtxt = NULL;
     }
-    /* the general text always has the same font (smaller than the options); only the text of the chosen value shrinks
-     * to fit */
-    int nl = 0, nl2 = 0, gap = 0, lhA = lh, lhB = lh;
-    Ui2dFont fhA = mkfont(fh * hpct / 100, 0), fh2 = NULL;
-    lhA = ui2d_font_height(fhA) + 4;
-    nl = wrap(fhA, htxt, pw - 44, lines, 12);
-    if (!vtxt)
-        lhB = lhA;
-    /* the largest font with which the text of the value fits in what is left of the box */
-    for (int pct = hpct; vtxt && pct >= 40; pct -= 4) {
-        fh2 = mkfont(fh * pct / 100, 0);
-        lhB = ui2d_font_height(fh2) + 5 * pct / 100;
-        gap = lhB / 2 + 2;
-        nl2 = wrap(fh2, vtxt, pw - 44, lines2, 12);
-        if (k0 * lh + nl * lhA + gap + nl2 * lhB <= hint_h)
-            break;
-    }
-    for (int k = 0; k < nl; k++)
-        text_at(u, fhA, px + 22, by + k0 * lh + k * lhA, lines[k], 0xbec8eb);
-    /* line, and the explanation of the chosen value */
-    if (vtxt) {
-        hline(u, px + 22, px + pw - 22, by + k0 * lh + nl * lhA + gap / 2, 1);
-        for (int k = 0; k < nl2; k++)
-            text_at(u, fh2, px + 22, by + k0 * lh + nl * lhA + gap + k * lhB, lines2[k], 0xffe18c);
-    }
     {
-        const char *ft = tr(m->ntabs ? "footer.tabs" : "footer.plain");
-        /* the footer font shrinks until the text fits in the panel */
-        int fhh = fhs;
-        Ui2dFont ff = mkfont(fhh, 0);
-        for (; fhh > 8 && text_w(ff, ft) > pw - 30; fhh--)
-            ff = mkfont(fhh - 1, 0);
-        text_at(u, ff, px + (pw - text_w(ff, ft)) / 2, py + ph - fhh - 30, ft, 0x828caa);
+        /* the largest letters with which the explanation (and that of the value chosen) fit above the key line */
+        double room = 700 - hint_top - 8, em = hint_em, lh = hint_lh, gap = 0;
+        int nl = 0, nl2 = 0;
+        for (; em >= 11; em -= 1) {
+            lh = em * 1.17;
+            nl = wrap(font(em, FACE_BODY), htxt, (int)(1100 * dk), lines, 12);
+            nl2 = vtxt ? wrap(font(em, FACE_BODY), vtxt, (int)(1100 * dk), lines2, 12) : 0;
+            gap = vtxt ? 8 : 0;
+            if ((k0 + nl + nl2) * lh + gap <= room)
+                break;
+        }
+        for (int k = 0; k < nl; k++)
+            utext(lines[k], 48, by + (k0 + k) * lh, em, FACE_BODY, 0xc4b596, 0, 0);
+        if (vtxt) {
+            urect(48, by + (k0 + nl) * lh - lh / 2 + gap / 2, 1100, 1, C_BRONZE_DK, 255);
+            for (int k = 0; k < nl2; k++)
+                utext(lines2[k], 48, by + (k0 + nl + k) * lh + gap, em, FACE_BODY, C_GOLD_HI, 0, 0);
+        }
     }
+    utext(tr(m->ntabs ? "footer.tabs" : "footer.plain"), 40, 716, 16, FACE_BODY, 0xc9a25a, 0, 1045);
+    utext("v" GODS_VERSION, 1160, 716, 17, FACE_HEAD, C_MUTED, 2, 0);
     return ui2d_take(u, &W, &H);
 }
 

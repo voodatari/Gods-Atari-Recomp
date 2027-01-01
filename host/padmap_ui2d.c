@@ -12,6 +12,26 @@
 static double ox, oy, cw, ch;
 static Ui2d *cu;
 
+/* GODS interface: the greys and navy blues of the picture become stone, bronze and parchment; the strong colours of the
+ * buttons stay, they tell the buttons apart */
+static long warm(long c) {
+    if (c < 0)
+        return c;
+    int r = (int)(c >> 16) & 255, g = (int)(c >> 8) & 255, b = (int)c & 255;
+    int hi = r > g ? r : g, lo = r < g ? r : g;
+    hi = b > hi ? b : hi;
+    lo = b < lo ? b : lo;
+    if (hi - lo >= 70)
+        return c;
+    int l = (r * 3 + g * 5 + b * 2) / 10;
+    r = l * 118 / 100 + 5;
+    g = l * 100 / 100 + 1;
+    b = l * 72 / 100;
+    if (r > 255) r = 255;
+    if (g > 255) g = 255;
+    return ((long)r << 16) | ((long)g << 8) | b;
+}
+
 void pmb_begin(double x0, double y0, double w, double h) {
     ox = x0;
     oy = y0;
@@ -34,13 +54,13 @@ uint8_t *pmb_end(int *pw, int *ph) {
 void pmb_circle(double cx, double cy, double r, long fill, long stroke, double sw) {
     if (!cu)
         return;
-    ui2d_circle(cu, (cx - ox) * SS, (cy - oy) * SS, r * SS, fill, stroke, sw * SS);
+    ui2d_circle(cu, (cx - ox) * SS, (cy - oy) * SS, r * SS, warm(fill), warm(stroke), sw * SS);
 }
 
 void pmb_rrect(double x, double y, double w, double h, double r, long fill, long stroke, double sw) {
     if (!cu)
         return;
-    ui2d_rrect(cu, (x - ox) * SS, (y - oy) * SS, w * SS, h * SS, r * SS, fill, stroke, sw * SS);
+    ui2d_rrect(cu, (x - ox) * SS, (y - oy) * SS, w * SS, h * SS, r * SS, warm(fill), warm(stroke), sw * SS);
 }
 
 void pmb_polygon(const double *xy, int n, long fill, long stroke, double sw) {
@@ -53,7 +73,7 @@ void pmb_polygon(const double *xy, int n, long fill, long stroke, double sw) {
         v[2 * i] = (xy[2 * i] - ox) * SS;
         v[2 * i + 1] = (xy[2 * i + 1] - oy) * SS;
     }
-    ui2d_polygon(cu, v, n, fill, stroke, sw * SS);
+    ui2d_polygon(cu, v, n, warm(fill), warm(stroke), sw * SS);
     free(v);
 }
 
@@ -67,7 +87,7 @@ void pmb_polyline(const double *xy, int n, long stroke, double sw) {
         v[2 * i] = (xy[2 * i] - ox) * SS;
         v[2 * i + 1] = (xy[2 * i + 1] - oy) * SS;
     }
-    ui2d_polyline(cu, v, n, stroke, sw * SS);
+    ui2d_polyline(cu, v, n, warm(stroke), sw * SS);
     free(v);
 }
 
@@ -81,7 +101,7 @@ void pmb_polygon_gradient(const double *xy, int n, long top, long bottom) {
         v[2 * i] = (xy[2 * i] - ox) * SS;
         v[2 * i + 1] = (xy[2 * i + 1] - oy) * SS;
     }
-    ui2d_gradient(cu, v, n, top, bottom);
+    ui2d_gradient(cu, v, n, warm(top), warm(bottom));
     free(v);
 }
 
@@ -102,5 +122,5 @@ double pmb_text_w(PmFont f, const char *s) {
 void pmb_text(PmFont f, const char *s, double x, double ycenter, long col, int centered) {
     if (!cu)
         return;
-    ui2d_text(cu, f, s, (x - ox) * SS, (ycenter - oy) * SS, col, centered);
+    ui2d_text(cu, f, s, (x - ox) * SS, (ycenter - oy) * SS, warm(col), centered);
 }
