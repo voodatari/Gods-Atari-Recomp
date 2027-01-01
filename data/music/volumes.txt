@@ -1,5 +1,5 @@
-﻿# Volumen de cada pista en dB (0 = como viene el fichero, -3 = mas bajo, +2 = mas alto).
-# Medido para que todas suenen igual de fuerte (-14 LUFS). El juego lo relee al guardarlo, aunque se este jugando.
+﻿# Volume of each track in dB (0 = as the file comes, -3 = quieter, +2 = louder).
+# Measured so that all tracks sound equally loud (-14 LUFS). The game rereads this file when you save it, even while playing.
 
 world1 = +0.8
 world2 = -3.7
@@ -7,5 +7,5 @@ world3 = 2.2
 world4 = -3.5
 boss1 =  +2.2
 boss2 = -4.3
-boss3 = -4.5
+boss3 = -1.5
 boss4 = 2.0
