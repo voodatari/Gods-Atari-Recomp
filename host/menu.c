@@ -579,43 +579,6 @@ static double utext(const char *s, double x, double y, double em, int face, long
     ui2d_text(du, f, s, px, py, col, 0);
     return w / dk;
 }
-/* letters filled with a vertical gradient (the title): drawn white apart and laid over with the colour of each row */
-static double utext_grad(const char *s, double x, double y, double em, int face, long top, long mid, long bottom) {
-    Ui2dFont f = font(em, face);
-    int tw = text_w(f, s) + 8, th = ui2d_font_height(f) + 8;
-    Ui2d *t = ui2d_new(tw, th);
-    if (!t) return 0;
-    ui2d_set_dry(t, warming);
-    ui2d_text(t, f, s, 4, th / 2.0, 0xffffff, 0);
-    if (warming) {
-        ui2d_free(t);
-        return (tw - 8) / dk;
-    }
-    int w = 0, h = 0, cw = 0, ch = 0;
-    const uint8_t *src = ui2d_px(t, &w, &h);
-    uint8_t *dst = ui2d_px(du, &cw, &ch);
-    int ox = (int)(dox + x * dk) - 4, oy = (int)(doy + y * dk) - th / 2, sh = (int)ceil(3 * dk);
-    for (int pass = 0; pass < 2; pass++)
-        for (int yy = 0; yy < h; yy++) {
-            double v = (yy - h * 0.25) / (h * 0.5);
-            v = v < 0 ? 0 : v > 1 ? 1 : v;
-            long a0 = v < 0.5 ? top : mid, a1 = v < 0.5 ? mid : bottom;
-            double q = v < 0.5 ? v * 2 : v * 2 - 1;
-            int c[3];
-            for (int i = 0; i < 3; i++) c[i] = pass ? (int)(((a0 >> (16 - 8 * i)) & 255) * (1 - q) + ((a1 >> (16 - 8 * i)) & 255) * q) : 6;
-            int dy = oy + yy + (pass ? 0 : sh);
-            if (dy < 0 || dy >= ch) continue;
-            for (int xx = 0; xx < w; xx++) {
-                int a = src[((size_t)yy * w + xx) * 4 + 3], dx = ox + xx + (pass ? 0 : sh);
-                if (!a || dx < 0 || dx >= cw) continue;
-                uint8_t *d = dst + ((size_t)dy * cw + dx) * 4;
-                for (int i = 0; i < 3; i++) d[i] = (uint8_t)((d[i] * (255 - a) + c[i] * a) / 255);
-                if (a > d[3]) d[3] = (uint8_t)a;
-            }
-        }
-    ui2d_free(t);
-    return (tw - 8) / dk;
-}
 /* a Greek key frieze of height h between x0 and x1 */
 static void meander(double x0, double x1, double y, double h, long col) {
     double u = h * 2.0;
@@ -812,7 +775,7 @@ static double logo_draw(double x, double ymid, double high) {
     const uint8_t *src = logo_image(s, &w, &h);
     if (src && !warming) {
         uint8_t *dst = ui2d_px(du, &cw, &ch);
-        int ox = (int)lround(dox + x * dk - s), oy = (int)lround(doy + ymid * dk - 24 * s), sh = (int)ceil(3 * dk);
+        int ox = (int)lround(dox + x * dk - s), oy = (int)lround(doy + ymid * dk - 24 * s), sh = (int)ceil(high * dk * 0.06);
         for (int pass = 0; pass < 2; pass++)
             for (int yy = 0; yy < h; yy++) {
                 int dy = oy + yy + (pass ? 0 : sh);
@@ -915,8 +878,8 @@ void menu_gold_title(Ui2d *u, double cx, double cy, double em) {
     dk = 1;
     dox = doy = 0;
     du = u;
-    double w = text_w(font(em, FACE_TITLE), "GODS");
-    utext_grad("GODS", cx - w / 2, cy, em, FACE_TITLE, 0xfff2c0, 0xf0b440, 0x8f5a18);
+    double high = em * 0.8;
+    logo_draw(cx - 99 * high / 46, cy, high); /* the logo is 198 x 46 of its own pixels */
 }
 
 /* the empty menu: dimmed game, the slab and the header's column. Kept, as it is the same on every page and the stone
