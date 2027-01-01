@@ -56,7 +56,6 @@
   <string id="padmap.act.wide.desc">(16:9, on or off)</string>
   <string id="padmap.act.zoomin">Zoom in</string>
   <string id="padmap.act.zoomout">Zoom out</string>
-  <string id="padmap.act.mark">Mark tiles</string>
   <string id="menu.dual_stick">Twin-stick: right stick aims</string>
   <string id="menu.dual_stick.hint">On: the left stick moves the soldier and the right stick sets where he faces and shoots (8 directions), whatever way he is moving. Off: the original single-stick control.</string>
   <string id="menu.dual_stick_autofire">Right stick also fires</string>

@@ -2272,7 +2272,6 @@ static void draw_menu_overlay(int menu_open)
         char sig[1600];
         if (menu_rebuild_pending) { menu_rebuild_pending = 0; if (menu_cur == menu_options) menu_rebuild(); }
         menu_badge(menu_cur, pf_cur_label());
-        padmap_dev = dev_mode;
         menu_signature(menu_cur, rw, rh, sig, sizeof sig);
         if (strcmp(sig, menu_drawn_sig)) {
             snprintf(menu_drawn_sig, sizeof menu_drawn_sig, "%s", sig);

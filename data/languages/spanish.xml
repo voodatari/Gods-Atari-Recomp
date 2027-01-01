@@ -56,7 +56,6 @@
   <string id="padmap.act.wide.desc">(16:9, activar o quitar)</string>
   <string id="padmap.act.zoomin">Acercar zoom</string>
   <string id="padmap.act.zoomout">Alejar zoom</string>
-  <string id="padmap.act.mark">Marcar tiles</string>
   <string id="menu.dual_stick">Doble stick: el derecho apunta</string>
   <string id="menu.dual_stick.hint">Activado: el stick izquierdo mueve al soldado y el derecho fija hacia dónde mira y dispara (8 direcciones), sea cual sea la dirección en que se mueva. Desactivado: el control original con un solo stick.</string>
   <string id="menu.dual_stick_autofire">El stick derecho también dispara</string>
