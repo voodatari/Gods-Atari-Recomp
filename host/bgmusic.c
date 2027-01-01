@@ -249,6 +249,9 @@ static int final_done(void)
     else if (w == 4 && rw(0x3B8) && rw(0xBE94) == 0x4E75) final_seen = 0;          /* la pelea vuelve a empezar (partida cargada, pruebas) */
     return final_seen;
 }
+/* Se ha perdido la ultima vida: el contador $3A2 esta a 0 y la energia $F40 se ha acabado. El juego resta la vida al terminar la animacion de la muerte ($3F2A) y, si baja de 0, acaba la partida ($134CC):
+ * la musica se apaga al empezar a morir, en 0,4 s, para que no se mezcle con la del juego */
+static int last_death(void) { int v = (int16_t)rw(0x3A2); return host_in_engine() && !host_at_title() && (v < 0 || (v == 0 && (int16_t)rw(0xF40) <= 0)); }
 /* Pista que corresponde ahora (-1 = ninguna; -2 = ninguna y sin la espera de las paradas cortas) */
 static int wanted(void)
 {
@@ -276,6 +279,7 @@ int bgm_mix(float *out, int n)
     { static unsigned seen; if (host_title_seq() != seen) { seen = host_title_seq(); cur = -1; gain = 0; off_samples = 0; quick = 0; final_seen = 0; for (int t = 0; t < NT; t++) tr[t].pos = 0; } }          /* se ha entrado en el titulo: sin el margen de las paradas cortas (al salir al menu principal la musica volvia a sonar) y la siguiente partida la oye desde el principio */
     int want = wanted(), now_off = want == -2; if (now_off) want = -1;
     { static int logged; if (now_off && !logged && getenv("GODS_BGMLOG")) fprintf(stderr, "[f%llu] musica de fondo: jefe final derrotado, fundido y fin%c", (unsigned long long)frame_count, 10); logged = now_off; }
+    if (last_death()) { quick = 1; want = -1; }                  /* fin de la partida: no vuelve hasta la siguiente */
     if (quick) { if (want >= 0 && cur < 0) quick = 0; else want = -1; }          /* hasta que vuelva a sonar otra pista */
     if (want < 0 && cur >= 0) { off_samples += n; if (off_samples < FS * 3 / 2 && bgm_on && !quick && !now_off) want = cur; }   /* una parada corta del bucle (mensajes, muerte): sigue */
     else off_samples = 0;
