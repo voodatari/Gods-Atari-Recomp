@@ -320,6 +320,9 @@ static int ras_fades_to(const uint16_t (*pal)[16], int c)          /* el raster 
     return mal <= 4;          /* alguna linea suelta no cuenta (la 0, antes del primer cambio del raster) */
 }
 void machine_raster_forget(void) { st_ok = 0; st_mask = 0; st_dim = st_follow = 0; }         /* al entrar en el titulo: el raster del nivel que se deja no es suyo (un color del casco salia azul, el de las ventanas, hasta acabar el fundido) */
+/* "GAME OVER": el nivel se acaba y lo que venga tras el negro (la pantalla del nombre) no lleva su raster. Se olvida al quedar en negro y no antes, para que el fundido de salida siga como estaba */
+static int st_over, st_negro;
+void machine_raster_over(void) { st_over = 1; }
 static int st_lvl(void) { return !host_offlevel() && !host_at_title() && (!rd16(0x508) || !shop_rast0()); }          /* en un nivel o en la tienda (GODS_SHOPRAST0=1: la tienda no, como antes: su cielo se fundia a escalones y daba un destello al final del fundido de salida) */          /* en un nivel (no menu ni tienda) */
 static int st_same(void) { return st_ok && st_lvl() && st_world == st_key(); }          /* solo en el nivel: en la tienda el cielo es otro raster (salia verde y amarillo, el del nivel, durante su fundido de entrada) */          /* ultima paleta por linea estable (sin fundido y no negra): el raster de colores de verdad, para fundirlo como el resto */
 static void fade_update(void)                                                 /* una vez por fotograma emulado, con la paleta de la linea 100 */
@@ -328,6 +331,8 @@ static void fade_update(void)                                                 /*
     uint16_t Pm[16]; memcpy(Pm, line_pal[100], sizeof Pm);
     if (st_same()) for (int c = 0; c < 16; c++) if (st_mask >> c & 1) Pm[c] = 0;          /* el raster no entra en el modelo del fundido: lo funde otra rutina del juego, a otro ritmo (y vuelve a ponerlo entero con la pantalla en negro); se pinta aparte (resolve) */
     const uint16_t *P = Pm;
+    if (st_over) { int negro = 1; for (int c = 0; c < 16; c++) if (P[c]) { negro = 0; break; }
+        if (!negro) st_negro = 0; else if (++st_negro >= 4) { st_over = st_negro = 0; machine_raster_forget(); } }
     int changed = memcmp(P, fd_prev, sizeof fd_prev) != 0;
     { static int pl = -1; if (pl < 0) pl = getenv("GODS_PAL100") != NULL; if (pl) { fprintf(stderr, "PAL f%llu", (unsigned long long)frame_count); for (int c = 0; c < 16; c++) fprintf(stderr, " %03X", P[c]); fprintf(stderr, " | c1 y10=%03X y40=%03X y80=%03X y150=%03X%c", line_pal[10][1], line_pal[40][1], line_pal[80][1], line_pal[150][1], 10); } }
     if (!machine_fade_mode) { fd_act = 0; memcpy(fd_prev, P, sizeof fd_prev); return; }

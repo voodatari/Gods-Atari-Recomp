@@ -334,9 +334,11 @@ int scene_sprite_hook(int kind)
     int pass_text = host_pass_screen && (rd32(a7) & 0xFFFFFF) == 0x413Au;          /* pantalla del codigo de nivel: su texto ($4120) se dibuja dentro del redibujado del nivel ($1043A pasa por el gancho del bucle, $1045E): va a la capa de texto como el de la puntuacion, no a la escena */
     /* "GAME OVER" ($134CC -> $134AE -> $4120): el juego lo centra en su ventana de 320 px, que en la vista ampliada no esta en el centro si la camara esta pegada al borde del mapa (salia a la
      * izquierda). Con el area ampliada va a la capa de texto (centrada, como la de la puntuacion) y no se pinta en la pagina. GODS_GAMEOVEROLD=1: como antes */
-    int go_text = 0;
+    int go_text = 0, go = 0;
+    if (kind == 2 && (rd32(a7) & 0xFFFFFF) == 0x413Au) for (uint32_t k = 4; k <= 64; k += 2) if ((rd32(a7 + k) & 0xFFFFFF) == 0x134D2u) { go = 1; break; }
+    if (go) { void machine_raster_over(void); machine_raster_over(); }
     { static int go_old = -1; if (go_old < 0) go_old = getenv("GODS_GAMEOVEROLD") != NULL;
-      if (!go_old && host_wide && kind == 2 && (rd32(a7) & 0xFFFFFF) == 0x413Au) for (uint32_t k = 4; k <= 64; k += 2) if ((rd32(a7 + k) & 0xFFFFFF) == 0x134D2u) { go_text = 1; break; } }
+      go_text = go && host_wide && !go_old; }
     if (go_text && getenv("GODS_SCLOG")) fprintf(stderr, "SC f%llu GAME OVER kind=%d x=%d y=%d nivel=%d%c", (unsigned long long)frame_count, kind, (int16_t)d0, (int16_t)d1, in_level(), 10);
     if (go_text) { if (!scene_gameover_text) sc_ov_clear = 1; scene_gameover_text = 1; pass_text = 1; }
     if (!in_level() || pass_text) {                                     /* fuera del bucle de nivel: si $3AE != 0 es la pantalla de puntuacion: se anota el rectangulo de lo que dibuja (texto de 16 px, iconos de 32 px) para que la mascara del texto sea solo eso */
