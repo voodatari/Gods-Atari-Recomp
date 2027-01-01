@@ -274,21 +274,35 @@ static int gfx_bbox(int sidx, int *bb)
 }
 /* Letras dibujadas fuera del nivel (menu: logotipo, textos y flechas), para sus sombras: comparar con la imagen limpia no ve los puntos de una letra que caen sobre fondo de su mismo color (el color 2 del menu). */
 #define GLY_MAX 256
-static struct { int16_t x, y; uint16_t w, h; uint32_t gptr; } gly[GLY_MAX]; static int gly_n, gly_next;
+static struct { int16_t x, y; uint16_t w, h; uint32_t gptr; uint64_t spark; } gly[GLY_MAX]; static int gly_n, gly_next;
 static void gly_note(int kind)
 {
     uint32_t entry = rd32(0x10E6) + (uint32_t)(int32_t)(int16_t)((d2 & 0xFFFF) << 3), rows = rd16(entry + 2) + 1, gp = rd32(entry + 4);
     uint32_t bpr = kind == 2 ? 8u : 16u; int x = (int16_t)d0, y = (int16_t)d1;
     if (rows > 200 || gp + rows * bpr > RAMSZ) return;
     int k = 0; while (k < gly_n && !(gly[k].x == x && gly[k].y == y)) k++;          /* en el mismo sitio, la ultima */
-    if (k == gly_n) { if (gly_n < GLY_MAX) gly_n++; else k = gly_next++ % GLY_MAX; }
+    /* Destello de la letra elegida al escribir el nombre ($6DAE -> $6DE0): se dibuja sobre ella alternando con la letra. No la sustituye (su contorno entraba y salia de la mascara y un punto de
+     * la sombra parpadeaba): solo se anota que esa casilla esta destellando */
+    if ((rd32(a7) & 0xFFFFFF) == 0x6DE0u) { if (k < gly_n) gly[k].spark = frame_count; return; }
+    if (k == gly_n) { if (gly_n < GLY_MAX) gly_n++; else k = gly_next++ % GLY_MAX; gly[k].spark = 0; }
     gly[k].x = (int16_t)x; gly[k].y = (int16_t)y; gly[k].w = kind == 2 ? 16 : 32; gly[k].h = (uint16_t)rows; gly[k].gptr = gp;
 }
-/* marca en mask los puntos de las letras que siguen en pantalla: shown = indices que se ensenan, clean = los que habria sin texto. Una letra sigue si donde se distingue del fondo se ve (>= 80 %) */
-void scene_glyph_mask(uint8_t (*mask)[320], const uint8_t *(*shown)(int), uint8_t (*clean)[320])
+/* marca en mask los puntos de las letras que siguen en pantalla (y en mute los que no deben echar sombra aunque esten en mask): shown = indices que se ensenan, clean = los que habria sin texto. Una letra sigue si donde se distingue del fondo se ve (>= 80 %) */
+void scene_glyph_mask(uint8_t (*mask)[320], uint8_t (*mute)[320], const uint8_t *(*shown)(int), uint8_t (*clean)[320])
 {
     for (int k = 0; k < gly_n; k++) {
         int nd = 0, ok = 0, bpr = gly[k].w / 2;
+        if (gly[k].spark && frame_count - gly[k].spark <= 12) {          /* casilla con destello: solo echa sombra la forma de la letra. Lo demas que pinta el destello ni la echa ni la recibe */
+            for (int row = 0; row < gly[k].h; row++) {
+                int y = gly[k].y + row; if (y < 0 || y >= 200) continue;
+                const uint8_t *g = ram + gly[k].gptr + (size_t)row * (size_t)bpr;
+                for (int i = 0; i < gly[k].w; i++) {
+                    int x = gly[k].x + i; if (x < 0 || x >= 320) continue;
+                    const uint8_t *p = g + (i >> 4) * 8; if (((p[0] << 8 | p[1] | p[2] << 8 | p[3] | p[4] << 8 | p[5] | p[6] << 8 | p[7]) >> (15 - (i & 15))) & 1) mask[y][x] = 1; else mute[y][x] = 1;
+                }
+            }
+            continue;
+        }
         for (int pass = 0; pass < 2; pass++) {
             if (pass == 1 && !(nd >= 4 && ok * 5 >= nd * 4)) break;
             for (int row = 0; row < gly[k].h; row++) {

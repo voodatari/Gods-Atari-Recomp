@@ -65,7 +65,7 @@ static int sound_on = 1, cpu_original = 0, smooth_audio = 1, smooth_video = 1, s
 extern int host_smooth_turn, host_shots_orig, scene_fire_smooth, host_gems_any, scene_snake_smooth;
 extern int widegl_shadow_on, widegl_shadow_x, widegl_shadow_y; extern float widegl_shadow_alpha; extern int scene_burnt_clean;          /* scene.c: quitar la sombra pintada de los sprites */
 extern int widegl_tsha_on, widegl_tsha_x, widegl_tsha_y, widegl_hsha_x, widegl_hsha_y;
-extern void scene_glyph_mask(uint8_t (*mask)[320], const uint8_t *(*shown)(int), uint8_t (*clean)[320]);
+extern void scene_glyph_mask(uint8_t (*mask)[320], uint8_t (*mute)[320], const uint8_t *(*shown)(int), uint8_t (*clean)[320]);
 static int opt_wide, opt_hero_grad, opt_final_grad, opt_shop_grad; static double opt_zoom = 1.0;       /* zoom: 1 = el area ampliada normal; hasta 3 se aleja la camara (la ventana logica del juego crece) */                                      /* opcion "area de juego ampliada (16:9)"; host_wide (hostfns.c) es la efectiva: necesita el movimiento suave y OpenGL */
 int widegl_init(void);
 int widegl_max_tex(void);
@@ -1807,9 +1807,9 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
         { static int lg = -1; if (lg < 0) lg = getenv("GODS_SIDELOG") != NULL; if (lg) { fprintf(stderr, "[f%llu] laterales: indices", (unsigned long long)frame_count); for (int f = 0; f < 16; f++) fprintf(stderr, " %d>%d", f, mf[f]); fprintf(stderr, "%c", 10); } }
     }
     /* Sombras de logotipo y textos: lo que se ensena distinto de la imagen limpia (las letras y el logotipo). Si es mucho (pantalla a medio dibujar) no se sombrea */
-    static uint8_t tm[200][320]; int tsh = !edit && widegl_tsha_on && widegl_shadow_alpha > 0.0f && s != SD_SHOP;          /* la tienda, de momento, sin sombra de textos: el marco del articulo seleccionado y los articulos de los estantes la echaban sobre el fondo */
+    static uint8_t tm[200][320], mute[200][320]; memset(mute, 0, sizeof mute); int tsh = !edit && widegl_tsha_on && widegl_shadow_alpha > 0.0f && s != SD_SHOP;          /* la tienda, de momento, sin sombra de textos: el marco del articulo seleccionado y los articulos de los estantes la echaban sobre el fondo */
     if (tsh) { static uint8_t cm[200][320]; int n = 0; for (int y = 0; y < 200; y++) { const uint8_t *si = machine_shown_indices(y); for (int x = 0; x < 320; x++) { cm[y][x] = mf[sd_bmp[s][y][x]]; tm[y][x] = (si[x] & 15) != cm[y][x]; n += tm[y][x]; } }
-        if (n > 320 * 200 * 2 / 5) tsh = 0; else if (!story) scene_glyph_mask(tm, machine_shown_indices, cm);          /* mas las letras del menu sobre fondo de su color */
+        if (n > 320 * 200 * 2 / 5) tsh = 0; else if (!story) scene_glyph_mask(tm, mute, machine_shown_indices, cm);          /* mas las letras del menu sobre fondo de su color */
         if (s == SD_FINAL) memset(tm[192], 0, 8 * 320);          /* el rotulo del cuadro final (con su barra) no echa sombra: la barra entera es distinta de la imagen limpia y oscurecia los lados */
         if (s == SD_SHOP) for (int y = SHOP_LIFE_Y0; y <= SHOP_LIFE_Y1; y++) memset(&tm[y][SHOP_LIFE_X0], 0, SHOP_LIFE_X1 - SHOP_LIFE_X0 + 1); }          /* el marcador de vida de la tienda no echa sombra (algunos de sus puntos coinciden con la imagen limpia y salian negros) */
     /* Rotulo del cuadro final: el juego solo lo pinta en sus 320 px y los mensajes largos se cortaban en los bordes. Se sigue a los lados con el texto del mensaje ($DD8) y la fuente
@@ -1877,7 +1877,7 @@ static void sd_compose(int s, int edit, int CW, int S, uint32_t *buf)
             }
             if (sk && grad) c = kk == 1 ? sd_final_sky(ix_, y, fb, c) : kk == 2 ? sd_shop_sky(y, fb) : gc;
             if (!edit) { int tx = ix_ - tdx, ty = y - tdy; unsigned w = 0;          /* w: cuanta sombra (0..255) */
-                if (tsh && tx >= 0 && tx < 320 && ty >= 0 && ty < 200 && tm[ty][tx] && !(ix_ >= 0 && ix_ < 320 && tm[y][ix_])) w = 255;
+                if (tsh && tx >= 0 && tx < 320 && ty >= 0 && ty < 200 && tm[ty][tx] && !mute[ty][tx] && !(ix_ >= 0 && ix_ < 320 && tm[y][ix_])) w = 255;
                 if (xt >= 0) w = (unsigned)(sw_last[y][x] + ((int)w - (int)sw_last[y][x]) * xt + 0.5); else sw_last[y][x] = (uint8_t)w;
                 if (w) { unsigned k = 256u - ((256u - keep) * w + 127u) / 255u;
                     c = 0xFF000000u | ((((c & 0xFF00FFu) * k) >> 8) & 0xFF00FFu) | ((((c & 0x00FF00u) * k) >> 8) & 0x00FF00u); } }
