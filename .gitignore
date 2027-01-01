@@ -24,3 +24,6 @@ data/worldx/
 /build-sdl-*/
 /mac-deps/
 /build-mac-chk/
+
+# fotos de memoria y listas de las que parte gen/regen.sh (datos del juego: no se versionan ni se reparten)
+/gen/entradas/
