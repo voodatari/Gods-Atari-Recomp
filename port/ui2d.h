@@ -28,6 +28,9 @@ typedef struct Ui2d Ui2d;
 /* ---- canvas ---- */
 /* a new transparent canvas of that size in pixels (malloc; NULL if out of memory) */
 Ui2d *ui2d_new(int w, int h);
+/* a dry canvas paints nothing: text is still laid out and its glyphs rasterized into the cache, which is all that
+ * preparing a screen in advance needs */
+void ui2d_set_dry(Ui2d *u, int dry);
 /* releases the struct but keeps its pixels (malloc'd W*H*4 RGBA); the width and height are updated */
 uint8_t *ui2d_take(Ui2d *u, int *w, int *h);
 void ui2d_free(Ui2d *u);

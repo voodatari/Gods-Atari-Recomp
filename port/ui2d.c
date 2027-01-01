@@ -41,6 +41,7 @@ static int clampi(int v, int a, int b) {
 struct Ui2d {
     uint8_t *px; /* W*H*4 straight RGBA */
     int w, h;
+    int dry; /* see ui2d_set_dry */
     uint16_t *cov;                /* per-column coverage of the row being built (0..COVMAX) */
     float *ccr, *ccg, *ccb, *ccw; /* gradient colour accumulators of the row being built */
 };
@@ -64,6 +65,11 @@ Ui2d *ui2d_new(int w, int h) {
         return NULL;
     }
     return u;
+}
+
+void ui2d_set_dry(Ui2d *u, int dry) {
+    if (u)
+        u->dry = dry;
 }
 
 void ui2d_free(Ui2d *u) {
@@ -334,7 +340,7 @@ static void row_union(Row *r, Iv *ivs, int n, double ys) {
 /* ---- fills ---- */
 static void fill_polygon(Ui2d *u, const double *xy, int n, long col, int alpha, int grad, double gy0, double gy1,
                          long gtop, long gbot) {
-    if (n < 3 || !u)
+    if (n < 3 || !u || u->dry)
         return;
     double ymin = xy[1], ymax = xy[1];
     for (int i = 1; i < n; i++) {
@@ -383,7 +389,7 @@ static void fill_polygon(Ui2d *u, const double *xy, int n, long col, int alpha, 
 
 /* solid disc */
 static void fill_disc(Ui2d *u, double cx, double cy, double r, long col, int alpha) {
-    if (r <= 0)
+    if (r <= 0 || u->dry)
         return;
     int r0 = clampi((int)floor(cy - r), 0, u->h - 1);
     int r1 = clampi((int)ceil(cy + r) - 1, 0, u->h - 1);
@@ -406,7 +412,7 @@ static void fill_disc(Ui2d *u, double cx, double cy, double r, long col, int alp
 
 /* strokes: rounds caps and joins, in one merged cover */
 static void stroke_rows(Ui2d *u, const Seg *segs, int nseg, double rad, long col, int alpha) {
-    if (nseg <= 0 || !u || col == UI2D_NONE || rad <= 0)
+    if (nseg <= 0 || !u || u->dry || col == UI2D_NONE || rad <= 0)
         return;
     double ymin = 1e9, ymax = -1e9;
     for (int i = 0; i < nseg; i++) {
@@ -528,7 +534,7 @@ static void ring_segs(const double *pts, int n, int closed, Seg *segs) {
 /* ---- public shapes ---- */
 /* solid axis-aligned rectangle without anti-aliasing: the fast path for full-area tints */
 void ui2d_rect_fill(Ui2d *u, double x, double y, double w, double h, long col, int alpha) {
-    if (!u || col == UI2D_NONE)
+    if (!u || u->dry || col == UI2D_NONE)
         return;
     int x0 = clampi((int)ceil(x), 0, u->w), x1 = clampi((int)floor(x + w), 0, u->w);
     int y0 = clampi((int)ceil(y), 0, u->h), y1 = clampi((int)floor(y + h), 0, u->h);
@@ -930,7 +936,7 @@ static double text_run(Face *f, const char *s, double x, double ybase, Ui2d *u, 
             x += stbtt_GetCodepointKernAdvance(&f->info, (int)prev, (int)cp) * f->scale;
         if (draw && cp != ' ') {
             Gl *g = gl_fetch(f, cp);
-            if (g && g->bm)
+            if (g && g->bm && !u->dry)
                 blit_glyph(u, g, x, ybase, col);
         }
         x += adv * (double)f->scale * k;

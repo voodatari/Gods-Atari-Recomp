@@ -100,6 +100,7 @@ static void tab_range(Menu *m, int *a, int *b) {
         }
     *a = s0;
 }
+static int warming; /* preparing screens nobody will see (menu_warmup): lay them out without painting them */
 #define NOT_SELECTABLE(k) ((k) == MK_SEP || (k) == MK_IMAGE) /* items the cursor skips */
 /* pictures of MK_IMAGE items: loaded once */
 typedef struct {
@@ -233,6 +234,8 @@ static void blit_image(Ui2d *u, const char *path, int x0, int y0, int bw, int bh
             }
         }
     }
+    if (warming)
+        return;
     /* the cached picture to the canvas, whole rows */
     int w = 0, h = 0;
     uint8_t *px = ui2d_px(u, &w, &h);
@@ -573,7 +576,12 @@ static double utext_grad(const char *s, double x, double y, double em, int face,
     int tw = text_w(f, s) + 8, th = ui2d_font_height(f) + 8;
     Ui2d *t = ui2d_new(tw, th);
     if (!t) return 0;
+    ui2d_set_dry(t, warming);
     ui2d_text(t, f, s, 4, th / 2.0, 0xffffff, 0);
+    if (warming) {
+        ui2d_free(t);
+        return (tw - 8) / dk;
+    }
     int w = 0, h = 0, cw = 0, ch = 0;
     const uint8_t *src = ui2d_px(t, &w, &h);
     uint8_t *dst = ui2d_px(du, &cw, &ch);
@@ -637,25 +645,48 @@ static void grain(Ui2d *b, int x0, int y0, int x1, int y1, double scale) {
         seeded = 1;
     }
     double cw = x1 - x0, ch = y1 - y0;
-    for (int y = y0 < 0 ? 0 : y0; y < y1 && y < h; y++)
-        for (int x = x0 < 0 ? 0 : x0; x < x1 && x < w; x++) {
-            uint8_t *d = px + ((size_t)y * w + x) * 4;
+    int cx0 = x0 < 0 ? 0 : x0, cx1 = x1 < w ? x1 : w;
+    if (cx1 <= cx0) return;
+    /* the noise is separable: where each column falls in the lattice is worked out once, and each pixel row blends
+     * two lattice rows once; a pixel then only mixes two neighbours per octave */
+    typedef struct { float fx; uint8_t i, j; } Col;
+    Col *col = (Col *)malloc((size_t)(cx1 - cx0) * 4 * sizeof *col);
+    if (!col) return;
+    double freq[4], weight[4];
+    for (int o = 0, i = 0; o < 4; o++, i = 0) {
+        freq[o] = o ? freq[o - 1] * 2.7 : 1.0 / 90;
+        weight[o] = o ? weight[o - 1] * 0.55 : 1;
+        for (int x = cx0; x < cx1; x++, i++) {
+            double gx = (x - x0) / scale * freq[o], fx = gx - (int)gx;
+            Col *c = &col[i * 4 + o];
+            c->fx = (float)(fx * fx * (3 - 2 * fx));
+            c->i = (uint8_t)((int)gx & 255);
+            c->j = (uint8_t)(((int)gx + 1) & 255);
+        }
+    }
+    static float mix[4][256];
+    for (int y = y0 < 0 ? 0 : y0; y < y1 && y < h; y++) {
+        for (int o = 0; o < 4; o++) {
+            double gy = (y - y0) / scale * freq[o] * 1.4, fy = gy - (int)gy;
+            int iy = (int)gy;
+            float t = (float)(fy * fy * (3 - 2 * fy)), s = (float)(weight[o] / 255.0);
+            for (int i = 0; i < 256; i++)
+                mix[o][i] = (lattice[iy & 255][i] * (1 - t) + lattice[(iy + 1) & 255][i] * t) * s;
+        }
+        float ny = (float)((y - y0) / ch * 2 - 1);
+        const Col *c = col;
+        uint8_t *d = px + ((size_t)y * w + cx0) * 4;
+        for (int x = cx0; x < cx1; x++, d += 4, c += 4) {
             if (d[3] < PANEL_ALPHA) continue; /* outside the rounded corners */
-            double ux = (x - x0) / scale, uy = (y - y0) / scale, n = 0, amp = 1, f = 1.0 / 90;
-            for (int o = 0; o < 4; o++, amp *= 0.55, f *= 2.7) {
-                double gx = ux * f, gy = uy * f * 1.4;
-                int ix = (int)gx, iy = (int)gy;
-                double fx = gx - ix, fy = gy - iy;
-                fx = fx * fx * (3 - 2 * fx);
-                fy = fy * fy * (3 - 2 * fy);
-                double a = lattice[iy & 255][ix & 255] * (1 - fx) + lattice[iy & 255][(ix + 1) & 255] * fx;
-                double c = lattice[(iy + 1) & 255][ix & 255] * (1 - fx) + lattice[(iy + 1) & 255][(ix + 1) & 255] * fx;
-                n += amp * ((a * (1 - fy) + c * fy) / 255.0 - 0.5);
-            }
-            double nx = (x - x0) / cw * 2 - 1, ny = (y - y0) / ch * 2 - 1;
-            double k = (1.0 + n * 0.62) * (1.0 - 0.17 * (nx * nx + ny * ny));
+            float n = -0.5f * (float)(weight[0] + weight[1] + weight[2] + weight[3]);
+            for (int o = 0; o < 4; o++)
+                n += mix[o][c[o].i] + (mix[o][c[o].j] - mix[o][c[o].i]) * c[o].fx;
+            float nx = (float)((x - x0) / cw * 2 - 1);
+            float k = (1.0f + n * 0.62f) * (1.0f - 0.17f * (nx * nx + ny * ny));
             for (int i = 0; i < 3; i++) { int v = (int)(d[i] * k + n * 9); d[i] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v); }
         }
+    }
+    free(col);
 }
 /* a stone slab with its bronze frame and corner keys: (x, y, w, h) in units, drawn with the current dk / dox / doy */
 static void slab(Ui2d *b, double x, double y, double w, double h) {
@@ -794,7 +825,10 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
             free(base[k].px);
             base[k].px = ui2d_take(b, &base[k].w, &base[k].h);
         }
-        memcpy(ui2d_px(u, NULL, NULL), base[k].px, (size_t)W * H * 4);
+        if (warming)
+            ui2d_set_dry(u, 1); /* the slab is made and kept; the page itself is only laid out */
+        else
+            memcpy(ui2d_px(u, NULL, NULL), base[k].px, (size_t)W * H * 4);
     }
     du = u;
 
@@ -1044,6 +1078,7 @@ static void warm_tabs(Menu *m, int w, int h, int every) {
 void menu_warmup(Menu *m, int w, int h, int every) {
     if (!m)
         return;
+    warming = 1;
     int old_tab = m->tab, old_cur = m->cur, old_top = m->top, old_focus = m->tabfocus;
     int controls_tab = -1;
     for (int i = 0, t = 0; i < m->n; i++)
@@ -1077,4 +1112,5 @@ void menu_warmup(Menu *m, int w, int h, int every) {
     m->cur = old_cur;
     m->top = old_top;
     m->tabfocus = old_focus;
+    warming = 0;
 }
