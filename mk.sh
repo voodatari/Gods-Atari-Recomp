@@ -2,7 +2,7 @@
 # Compila el port: build/gods.exe.   bash mk.sh   (nat2t: build/godsboott.exe, con traza de instrucciones)
 # Necesita Python con Zig como compilador de C/C++ (pip install ziglang).
 cd "$(dirname "$0")"
-zig="$(pwd)/../../tools/dl/vasm/zig"; [ -d "$zig" ] && export PYTHONPATH="$zig"          # copia local de ziglang; si no, la instalada
+zig="$(pwd)/../tools/dl/vasm/zig"; [ -d "$zig" ] && export PYTHONPATH="$zig"          # copia local de ziglang; si no, la instalada
 CC="python -m ziglang cc"
 what=${1:-nat2}
 case $what in nat2|nat2t) ;; *) echo "uso: bash mk.sh [nat2|nat2t]"; exit 1;; esac
