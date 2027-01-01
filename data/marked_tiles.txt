@@ -1,0 +1,498 @@
+# 2026-11-09 01:06:14  world 1 part a ($3E4 = 0); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=1 part=0 column=50 row=50 id=70 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=49 id=60 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=48 id=67 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=48 id=67 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=49 id=60 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=50 id=70 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=55 id=67 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=56 id=60 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=57 id=70 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=57 id=70 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=56 id=60 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=55 id=67 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=43 id=70 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=42 id=60 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=41 id=67 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=41 id=67 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=42 id=60 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=43 id=70 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=29 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=53 row=29 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=56 row=29 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=59 row=29 id=86 graphic=loaded hero=1336,944 camera=652,448
+# 2026-11-09 01:17:30  world 1 part b ($3E4 = 1); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=1 part=1 column=25 row=52 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=25 row=59 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=30 row=50 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=34 row=58 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=34 row=61 id=84 graphic=loaded hero=1424,944 camera=740,448
+# 2026-11-09 01:18:11  world 1 part a ($3E4 = 0); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=1 part=0 column=46 row=29 id=93 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=47 row=29 id=84 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=48 row=29 id=83 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=49 row=29 id=84 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=29 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=51 row=29 id=83 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=29 id=84 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=53 row=29 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=54 row=29 id=83 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=55 row=29 id=84 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=56 row=29 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=57 row=30 id=145 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=57 row=29 id=83 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=58 row=29 id=84 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=59 row=29 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=60 row=29 id=83 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=60 row=30 id=145 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=59 row=30 id=150 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=58 row=30 id=149 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=59 row=31 id=150 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=60 row=31 id=155 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=57 row=31 id=155 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=58 row=31 id=149 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=56 row=31 id=150 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=56 row=30 id=150 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=55 row=30 id=149 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=55 row=31 id=149 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=54 row=31 id=155 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=54 row=30 id=145 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=53 row=30 id=150 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=53 row=31 id=150 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=31 id=149 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=30 id=149 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=51 row=30 id=145 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=51 row=31 id=155 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=31 id=150 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=30 id=150 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=49 row=30 id=149 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=49 row=31 id=149 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=48 row=31 id=155 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=48 row=30 id=145 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=47 row=30 id=149 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=47 row=31 id=149 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=46 row=31 id=148 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=46 row=30 id=148 graphic=catalog hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=41 id=67 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=42 id=60 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=43 id=70 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=41 id=67 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=42 id=60 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=43 id=70 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=48 id=67 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=49 id=60 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=50 id=70 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=50 id=70 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=49 id=60 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=47 id=8 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=55 id=67 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=56 id=60 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=50 row=57 id=70 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=55 id=67 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=56 id=60 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=52 row=57 id=70 graphic=loaded hero=1336,944 camera=652,448
+# 2026-11-09 01:27:06  world 1 part a ($3E4 = 0); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=1 part=0 column=61 row=29 id=84 graphic=loaded hero=1388,944 camera=704,448
+world=1 part=0 column=62 row=29 id=86 graphic=loaded hero=1420,944 camera=736,448
+
+# 2026-11-09 01:28:42  (inferred by Claude: end of the B column band on row 29, columns 63-66; world 1 part a)
+world=1 part=0 column=63 row=29 id=83 graphic=loaded hero=0,0 camera=0,0
+world=1 part=0 column=64 row=29 id=84 graphic=loaded hero=0,0 camera=0,0
+world=1 part=0 column=65 row=29 id=86 graphic=loaded hero=0,0 camera=0,0
+world=1 part=0 column=66 row=29 id=86 graphic=loaded hero=0,0 camera=0,0
+# 2026-11-09 01:29:54  world 1 part a ($3E4 = 0); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=1 part=0 column=34 row=17 id=67 graphic=loaded hero=768,448 camera=204,193
+world=1 part=0 column=34 row=18 id=60 graphic=loaded hero=768,448 camera=204,193
+world=1 part=0 column=34 row=19 id=70 graphic=loaded hero=768,448 camera=204,193
+# 2026-11-09 01:33:35  world 1 part b ($3E4 = 1); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=1 part=1 column=31 row=27 id=84 graphic=loaded hero=1472,592 camera=908,353
+world=1 part=1 column=33 row=27 id=84 graphic=loaded hero=1472,592 camera=908,353
+world=1 part=1 column=35 row=27 id=84 graphic=loaded hero=1472,592 camera=908,353
+world=1 part=1 column=37 row=27 id=84 graphic=loaded hero=1472,592 camera=908,353
+# 2026-11-09 02:02:28  world 1 part a ($3E4 = 0); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=1 part=0 column=114 row=25 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=116 row=18 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=119 row=18 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=121 row=25 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=116 row=25 id=84 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=118 row=18 id=84 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=121 row=18 id=84 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=123 row=25 id=84 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=77 row=30 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=83 row=30 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=99 row=33 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=97 row=33 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=97 row=38 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=99 row=38 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=99 row=43 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=97 row=43 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=94 row=43 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=92 row=43 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=92 row=38 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=94 row=38 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=94 row=33 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=92 row=33 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=90 row=33 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=90 row=38 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=90 row=43 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=90 row=49 id=86 graphic=loaded hero=1336,944 camera=652,448
+world=1 part=0 column=90 row=59 id=86 graphic=loaded hero=1336,944 camera=652,448
+# 2026-11-09 02:03:40  world 1 part b ($3E4 = 1); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=1 part=1 column=21 row=59 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=21 row=52 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=14 row=56 id=8 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=20 row=43 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=20 row=38 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=14 row=29 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=16 row=29 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=18 row=29 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=20 row=29 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=22 row=29 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=14 row=50 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=10 row=50 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=8 row=50 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=6 row=50 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=9 row=55 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=5 row=26 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=7 row=26 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=10 row=26 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=8 row=22 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=6 row=22 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=6 row=15 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=8 row=15 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=14 row=24 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=15 row=24 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=16 row=24 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=17 row=24 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=6 row=7 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=8 row=7 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=16 row=4 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=17 row=15 id=84 graphic=loaded hero=1424,944 camera=740,448
+# 2026-11-09 02:09:20  world 1 part b ($3E4 = 1); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=1 part=1 column=7 row=46 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=8 row=46 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=9 row=46 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=2 row=40 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=2 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=3 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=4 row=40 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=4 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=5 row=40 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=5 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=6 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=7 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=7 row=41 id=86 graphic=loaded hero=1424,944 camera=740,448
+# removed: world 1 part 1 column 7 row 41
+world=1 part=1 column=7 row=40 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=8 row=40 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=8 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=9 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=10 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=10 row=40 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=11 row=40 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=11 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=12 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=13 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=13 row=40 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=9 row=33 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=10 row=33 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=1 row=59 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=2 row=59 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=3 row=59 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=2 row=54 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=1 row=54 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=14 row=60 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=34 row=52 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=33 row=52 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=32 row=52 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=33 row=61 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=33 row=60 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=34 row=60 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=35 row=60 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=35 row=61 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=29 row=47 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=29 row=46 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=30 row=46 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=31 row=46 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=31 row=47 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=32 row=47 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=32 row=46 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=33 row=46 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=34 row=46 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=34 row=47 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=36 row=47 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=36 row=46 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=37 row=46 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=38 row=46 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=38 row=47 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=34 row=41 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=34 row=40 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=34 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=33 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=32 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=31 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=30 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=29 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=28 row=39 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=28 row=40 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=28 row=41 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=26 row=31 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=26 row=30 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=26 row=29 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=27 row=29 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=28 row=29 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=29 row=29 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=30 row=29 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=31 row=29 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=32 row=29 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=33 row=29 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=34 row=29 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=35 row=29 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=36 row=29 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=37 row=29 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=27 row=53 id=137 graphic=catalog hero=1424,944 camera=740,448
+world=1 part=1 column=27 row=55 id=137 graphic=catalog hero=1424,944 camera=740,448
+world=1 part=1 column=27 row=60 id=137 graphic=catalog hero=1424,944 camera=740,448
+world=1 part=1 column=27 row=62 id=137 graphic=catalog hero=1424,944 camera=740,448
+world=1 part=1 column=23 row=31 id=137 graphic=catalog hero=1424,944 camera=740,448
+world=1 part=1 column=23 row=33 id=137 graphic=catalog hero=1424,944 camera=740,448
+# 2026-11-09 02:16:16  world 1 part b ($3E4 = 1); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=1 part=1 column=34 row=61 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=34 row=58 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=25 row=59 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=25 row=52 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=30 row=50 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=31 row=27 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=33 row=27 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=35 row=27 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=37 row=27 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=14 row=29 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=16 row=29 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=18 row=29 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=20 row=29 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=22 row=29 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=17 row=24 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=16 row=24 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=15 row=24 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=14 row=24 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=10 row=26 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=7 row=27 id=129 graphic=catalog hero=1424,944 camera=740,448
+# removed: world 1 part 1 column 7 row 27
+world=1 part=1 column=7 row=26 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=5 row=26 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=6 row=22 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=8 row=22 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=8 row=15 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=6 row=15 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=17 row=15 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=7 row=46 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=8 row=46 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=9 row=46 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=6 row=50 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=8 row=50 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=10 row=50 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=14 row=50 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=20 row=38 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=20 row=43 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=21 row=52 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=21 row=59 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=22 row=60 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=23 row=60 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=24 row=60 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=26 row=60 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=26 row=62 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=24 row=62 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=23 row=62 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=22 row=62 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=14 row=60 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=3 row=59 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=2 row=59 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=1 row=59 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=2 row=54 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=1 row=54 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=9 row=55 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=34 row=52 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=33 row=52 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=32 row=52 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=26 row=53 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=26 row=55 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=24 row=55 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=23 row=55 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=22 row=55 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=22 row=53 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=23 row=53 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=24 row=53 id=6 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=16 row=4 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=8 row=7 id=84 graphic=loaded hero=1424,944 camera=740,448
+world=1 part=1 column=6 row=7 id=84 graphic=loaded hero=1424,944 camera=740,448
+# 2026-11-09 21:38:26  world 1 part a ($3E4 = 0); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=1 part=0 column=4 row=40 id=85 graphic=loaded hero=468,944 camera=0,448
+world=1 part=0 column=7 row=40 id=85 graphic=loaded hero=468,944 camera=0,448
+world=1 part=0 column=10 row=40 id=85 graphic=loaded hero=468,944 camera=0,448
+world=1 part=0 column=13 row=40 id=85 graphic=loaded hero=468,944 camera=0,448
+world=1 part=0 column=35 row=61 id=85 graphic=loaded hero=468,944 camera=0,448
+world=1 part=0 column=31 row=47 id=85 graphic=loaded hero=468,944 camera=0,448
+world=1 part=0 column=34 row=47 id=85 graphic=loaded hero=468,944 camera=0,448
+world=1 part=0 column=38 row=47 id=85 graphic=loaded hero=468,944 camera=0,448
+# 2026-11-10 19:05:12  world 1 part a ($3E4 = 0); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=1 part=0 column=4 row=40 id=85 graphic=other_part hero=64,944 camera=0,448
+world=1 part=0 column=7 row=40 id=85 graphic=other_part hero=64,944 camera=0,448
+world=1 part=0 column=10 row=40 id=85 graphic=other_part hero=64,944 camera=0,448
+world=1 part=0 column=13 row=40 id=85 graphic=other_part hero=64,944 camera=0,448
+world=1 part=0 column=31 row=47 id=85 graphic=other_part hero=64,944 camera=0,448
+world=1 part=0 column=34 row=47 id=85 graphic=other_part hero=64,944 camera=0,448
+world=1 part=0 column=38 row=47 id=85 graphic=other_part hero=64,944 camera=0,448
+world=1 part=0 column=35 row=61 id=85 graphic=other_part hero=64,944 camera=0,448
+# 2026-11-10 23:29:46  world 2 part a ($3E4 = 0); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=2 part=0 column=70 row=36 id=7 graphic=loaded skin=atari hero=2056,576 camera=1400,312
+world=2 part=0 column=70 row=37 id=17 graphic=loaded skin=atari hero=2056,576 camera=1400,312
+world=2 part=0 column=70 row=38 id=7 graphic=loaded skin=atari hero=2056,576 camera=1400,312
+# 2026-11-20 17:25:54  world 2 part a ($3E4 = 0); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=2 part=0 column=70 row=38 id=7 graphic=loaded skin=amiga hero=1800,624 camera=1116,321
+world=2 part=0 column=70 row=37 id=17 graphic=loaded skin=amiga hero=1800,624 camera=1116,321
+world=2 part=0 column=70 row=36 id=7 graphic=loaded skin=amiga hero=1800,624 camera=1116,321
+# 2026-11-21 10:11:27  world 2 part a ($3E4 = 0); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=2 part=0 column=70 row=36 id=7 graphic=loaded skin=amiga hero=2740,464 camera=2176,160
+world=2 part=0 column=70 row=37 id=17 graphic=loaded skin=amiga hero=2740,464 camera=2176,160
+# removed: world 2 part 0 column 70 row 37 skin=amiga
+world=2 part=0 column=70 row=37 id=17 graphic=loaded skin=amiga hero=2740,464 camera=2176,160
+world=2 part=0 column=70 row=38 id=7 graphic=loaded skin=amiga hero=2740,464 camera=2176,160
+# 2026-11-21 12:06:37  world 2 part b ($3E4 = 1); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=2 part=1 column=64 row=15 id=31 graphic=loaded skin=atari hero=1536,400 camera=972,128
+world=2 part=1 column=65 row=15 id=32 graphic=loaded skin=atari hero=1536,400 camera=972,128
+world=2 part=1 column=66 row=15 id=33 graphic=loaded skin=atari hero=1536,400 camera=972,128
+world=2 part=1 column=67 row=15 id=33 graphic=loaded skin=atari hero=1536,400 camera=972,128
+world=2 part=1 column=68 row=15 id=33 graphic=loaded skin=atari hero=1536,400 camera=972,128
+world=2 part=1 column=69 row=15 id=33 graphic=loaded skin=atari hero=1536,400 camera=972,128
+# 2026-11-21 16:53:50  world 2 part b ($3E4 = 1); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=2 part=1 column=25 row=36 id=124 graphic=no_graphic skin=atari hero=336,960 camera=0,432
+world=2 part=1 column=25 row=37 id=141 graphic=no_graphic skin=atari hero=336,960 camera=0,432
+world=2 part=1 column=25 row=38 id=141 graphic=no_graphic skin=atari hero=336,960 camera=0,432
+world=2 part=1 column=30 row=36 id=124 graphic=no_graphic skin=atari hero=336,960 camera=0,432
+world=2 part=1 column=34 row=36 id=124 graphic=no_graphic skin=atari hero=336,960 camera=0,432
+world=2 part=1 column=34 row=37 id=141 graphic=no_graphic skin=atari hero=336,960 camera=0,432
+world=2 part=1 column=34 row=38 id=141 graphic=no_graphic skin=atari hero=336,960 camera=0,432
+world=2 part=1 column=34 row=39 id=124 graphic=no_graphic skin=atari hero=336,960 camera=0,432
+world=2 part=1 column=33 row=39 id=36 graphic=loaded skin=atari hero=336,960 camera=0,432
+world=2 part=1 column=34 row=46 id=134 graphic=no_graphic skin=atari hero=336,960 camera=0,432
+world=2 part=1 column=34 row=47 id=141 graphic=no_graphic skin=atari hero=336,960 camera=0,432
+world=2 part=1 column=34 row=48 id=141 graphic=no_graphic skin=atari hero=336,960 camera=0,432
+# 2026-12-08 01:04:22  world 3 part b ($3E4 = 1); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=3 part=1 column=113 row=35 id=79 graphic=loaded skin=amiga hero=3640,640 camera=3276,478
+# 2026-12-08 13:16:55  world 4 part b ($3E4 = 1); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=4 part=1 column=87 row=2 id=19 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+# removed: world 4 part 1 column 87 row 2 skin=amiga
+world=4 part=1 column=87 row=2 id=19 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=87 row=1 id=0 graphic=empty skin=amiga hero=3204,192 camera=2640,0
+# removed: world 4 part 1 column 87 row 1 skin=amiga
+# removed: world 4 part 1 column 87 row 2 skin=amiga
+world=4 part=1 column=87 row=1 id=0 graphic=empty skin=amiga hero=3204,192 camera=2640,0
+# removed: world 4 part 1 column 87 row 1 skin=amiga
+world=4 part=1 column=87 row=2 id=19 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=87 row=1 id=0 graphic=empty skin=amiga hero=3204,192 camera=2640,0
+# removed: world 4 part 1 column 87 row 1 skin=amiga
+# removed: world 4 part 1 column 87 row 2 skin=amiga
+world=4 part=1 column=88 row=27 id=83 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=83 row=28 id=0 graphic=empty skin=amiga hero=3204,192 camera=2640,0
+# removed: world 4 part 1 column 83 row 28 skin=amiga
+world=4 part=1 column=82 row=29 id=83 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=83 row=29 id=0 graphic=empty skin=amiga hero=3204,192 camera=2640,0
+# removed: world 4 part 1 column 82 row 29 skin=amiga
+world=4 part=1 column=82 row=30 id=81 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=79 row=62 id=83 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=32 id=83 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=35 id=83 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=38 id=83 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=41 id=83 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=44 id=83 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=47 id=83 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=50 id=83 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=54 id=82 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+# removed: world 4 part 1 column 82 row 50 skin=amiga
+world=4 part=1 column=82 row=57 id=82 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=79 row=60 id=82 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=53 id=83 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=52 id=82 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=50 id=83 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=49 id=82 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=46 id=82 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+# removed: world 4 part 1 column 82 row 46 skin=amiga
+world=4 part=1 column=82 row=43 id=82 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=40 id=82 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=37 id=82 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=34 id=82 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=82 row=31 id=82 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+world=4 part=1 column=108 row=40 id=18 graphic=loaded skin=amiga hero=3204,192 camera=2640,0
+# 2026-12-08 13:24:38  world 2 part a ($3E4 = 0); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=2 part=0 column=111 row=33 id=8 graphic=loaded skin=amiga hero=2048,576 camera=1420,304
+world=2 part=0 column=112 row=33 id=0 graphic=empty skin=amiga hero=2048,576 camera=1420,304
+world=2 part=0 column=111 row=34 id=52 graphic=loaded skin=amiga hero=2048,576 camera=1420,304
+world=2 part=0 column=110 row=34 id=72 graphic=loaded skin=amiga hero=2048,576 camera=1420,304
+# removed: world 2 part 0 column 110 row 34 skin=amiga
+world=2 part=0 column=115 row=35 id=8 graphic=loaded skin=amiga hero=2048,576 camera=1420,304
+world=2 part=0 column=111 row=36 id=18 graphic=loaded skin=amiga hero=2048,576 camera=1420,304
+world=2 part=0 column=111 row=37 id=8 graphic=loaded skin=amiga hero=2048,576 camera=1420,304
+world=2 part=0 column=112 row=38 id=72 graphic=loaded skin=amiga hero=2048,576 camera=1420,304
+world=2 part=0 column=112 row=39 id=18 graphic=loaded skin=amiga hero=2048,576 camera=1420,304
+world=2 part=0 column=112 row=40 id=72 graphic=loaded skin=amiga hero=2048,576 camera=1420,304
+world=2 part=0 column=112 row=41 id=72 graphic=loaded skin=amiga hero=2048,576 camera=1420,304
+world=2 part=0 column=112 row=42 id=18 graphic=loaded skin=amiga hero=2048,576 camera=1420,304
+world=2 part=0 column=112 row=43 id=72 graphic=loaded skin=amiga hero=2048,576 camera=1420,304
+world=2 part=0 column=112 row=44 id=18 graphic=loaded skin=amiga hero=2048,576 camera=1420,304
+# 2026-12-08 13:26:23  world 1 part b ($3E4 = 1); column 0..127, row 0..63 of the map (32 x 16 px cell)
+world=1 part=1 column=93 row=46 id=62 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+# removed: world 1 part 1 column 93 row 46 skin=amiga
+world=1 part=1 column=92 row=46 id=6 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=90 row=49 id=6 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=92 row=48 id=0 graphic=empty skin=amiga hero=3356,608 camera=2672,296
+# removed: world 1 part 1 column 92 row 48 skin=amiga
+world=1 part=1 column=92 row=48 id=0 graphic=empty skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=92 row=51 id=0 graphic=empty skin=amiga hero=3356,608 camera=2672,296
+# removed: world 1 part 1 column 92 row 48 skin=amiga
+world=1 part=1 column=96 row=51 id=0 graphic=empty skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=92 row=48 id=0 graphic=empty skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=94 row=46 id=6 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=95 row=46 id=81 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=96 row=46 id=68 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=101 row=47 id=82 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=101 row=48 id=0 graphic=empty skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=106 row=47 id=81 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=107 row=47 id=82 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=107 row=44 id=4 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=106 row=42 id=81 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=106 row=41 id=85 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=107 row=41 id=86 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=123 row=48 id=0 graphic=empty skin=amiga hero=3356,608 camera=2672,296
+# removed: world 1 part 1 column 107 row 47 skin=amiga
+# removed: world 1 part 1 column 107 row 41 skin=amiga
+world=1 part=1 column=124 row=50 id=0 graphic=empty skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=126 row=47 id=68 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=127 row=47 id=7 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+# removed: world 1 part 1 column 106 row 41 skin=amiga
+# removed: world 1 part 1 column 107 row 44 skin=amiga
+# removed: world 1 part 1 column 92 row 46 skin=amiga
+# removed: world 1 part 1 column 95 row 46 skin=amiga
+world=1 part=1 column=96 row=47 id=0 graphic=empty skin=amiga hero=3356,608 camera=2672,296
+# removed: world 1 part 1 column 96 row 46 skin=amiga
+world=1 part=1 column=93 row=47 id=0 graphic=empty skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=93 row=46 id=62 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=90 row=58 id=6 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+# removed: world 1 part 1 column 101 row 47 skin=amiga
+world=1 part=1 column=88 row=59 id=81 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=89 row=59 id=68 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=76 row=59 id=82 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=48 row=9 id=2 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=71 row=6 id=30 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=63 row=1 id=12 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+# removed: world 1 part 1 column 63 row 1 skin=amiga
+world=1 part=1 column=48 row=20 id=4 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=63 row=1 id=12 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=63 row=2 id=22 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+# removed: world 1 part 1 column 63 row 1 skin=amiga
+world=1 part=1 column=63 row=1 id=12 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=63 row=0 id=2 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=75 row=6 id=15 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+world=1 part=1 column=75 row=7 id=17 graphic=loaded skin=amiga hero=3356,608 camera=2672,296
+# removed: world 1 part 1 column 75 row 6 skin=amiga
+# removed: world 1 part 1 column 75 row 7 skin=amiga
+world=1 part=1 column=75 row=8 id=84 graphic=loaded skin=amiga hero=3356,608 camera=2672,296

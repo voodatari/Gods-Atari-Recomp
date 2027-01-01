@@ -21,7 +21,7 @@ command -v zsyncmake >/dev/null || { printf 'zsyncmake is missing (package zsync
 
 # la version del menu (src/version.h) tiene que ser la de la etiqueta
 grep -q "GODS_VERSION \"${ver#v}\"" "$root/src/version.h" || { printf 'src/version.h does not say %s\n' "${ver#v}" >&2; exit 1; }
-for path in "$build_dir/gods" "$build_dir/data" "$build_dir/shaders" "$build_dir/music" "$build_dir/laterals.txt" \
+for path in "$build_dir/gods" "$build_dir/data" "$build_dir/shaders" "$build_dir/music" "$build_dir/data/laterals.txt" "$build_dir/data/copied_tiles.txt" "$build_dir/data/marked_tiles.txt" \
     "$root/port/appimage/AppRun" "$root/port/appimage/gods.desktop" "$root/port/appimage/gods.png" "$root/README.md" "$root/README.es.md" "$root/third_party/THIRD_PARTY.md" "$build_dir/recomplauncher.json" \
     "$build_dir/data/options_default.json"; do
     [[ -e "$path" ]] || { printf 'Required file is missing: %s\n' "$path" >&2; exit 1; }
@@ -59,7 +59,7 @@ install -m 755 "$sdl_library" "$appdir/usr/lib/libSDL2-2.0.so.0"
 cp -a "$build_dir/data/." "$appdir/data/"
 cp -a "$build_dir/shaders/." "$appdir/shaders/"
 cp -a "$build_dir/music/." "$appdir/music/"
-cp -a "$build_dir/laterals.txt" "$build_dir/recomplauncher.json" "$root/README.md" "$root/README.es.md" "$appdir/"
+cp -a "$build_dir/recomplauncher.json" "$root/README.md" "$root/README.es.md" "$appdir/"
 cp -a "$root/third_party/THIRD_PARTY.md" "$appdir/"
 
 # la musica de fondo va siempre (4 mundos + 4 guardianes)

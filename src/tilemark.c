@@ -16,7 +16,7 @@ static int cell_state(int c, int r, int id) { int p = bg_part(), s = bg_cell_src
 #define TM_MAX 512
 static struct { int col, row; } marks[TM_MAX]; static int nmarks, mw, mp;               /* mw, mp: mundo y parte de las marcas de la sesion (si cambian se empieza otra lista) */
 
-const char *tm_state_name(int s) { static const char *n[] = { "vacio", "cargado", "otra_parte", "sin_grafico" }; return n[s & 3]; }
+const char *tm_state_name(int s) { static const char *n[] = { "empty", "loaded", "other_part", "no_graphic" }; return n[s & 3]; }
 int tm_probe(double wx, double wy, int *col, int *row, int *id, int *state)
 {
     if (!rd32(0xE30)) return 0;
@@ -36,16 +36,16 @@ int tm_toggle(int col, int row, const char *path)
     FILE *f = path ? fopen(path, "ab") : NULL;
     for (int i = 0; i < nmarks; i++) if (marks[i].col == col && marks[i].row == row) {
         marks[i] = marks[--nmarks];
-        if (f) { fprintf(f, "# quitada: mundo %d parte %d columna %d fila %d piel=%s\n", w, p, col, row, map_skin() ? "amiga" : "atari"); fclose(f); }
+        if (f) { fprintf(f, "# removed: world %d part %d column %d row %d skin=%s\n", w, p, col, row, map_skin() ? "amiga" : "atari"); fclose(f); }
         return 0;
     }
     if (nmarks >= TM_MAX) { if (f) fclose(f); return 0; }
     marks[nmarks].col = col; marks[nmarks].row = row; nmarks++;
     if (f) {
         static int header = -1;
-        if (header != w * 16 + p) { header = w * 16 + p; time_t t = time(NULL); char ts[40]; strftime(ts, sizeof ts, "%Y-%m-%d %H:%M:%S", localtime(&t)); fprintf(f, "# %s  mundo %d parte %c ($3E4 = %d); columna 0..127, fila 0..63 del mapa (casilla de 32 x 16 px)\n", ts, w, p ? 'b' : 'a', p); }
+        if (header != w * 16 + p) { header = w * 16 + p; time_t t = time(NULL); char ts[40]; strftime(ts, sizeof ts, "%Y-%m-%d %H:%M:%S", localtime(&t)); fprintf(f, "# %s  world %d part %c ($3E4 = %d); column 0..127, row 0..63 of the map (32 x 16 px cell)\n", ts, w, p ? 'b' : 'a', p); }
         int id = bg_map_id_raw(col, row), st = cell_state(col, row, id);
-        fprintf(f, "mundo=%d parte=%d columna=%d fila=%d id=%d grafico=%s piel=%s heroe=%d,%d camara=%d,%d\n", w, p, col, row, id, tm_state_name(st), map_skin() ? "amiga" : "atari", (int16_t)rd16(0x35E), (int16_t)rd16(0x360), (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8));
+        fprintf(f, "world=%d part=%d column=%d row=%d id=%d graphic=%s skin=%s hero=%d,%d camera=%d,%d\n", w, p, col, row, id, tm_state_name(st), map_skin() ? "amiga" : "atari", (int16_t)rd16(0x35E), (int16_t)rd16(0x360), (int16_t)rd16(0x4D6), (int16_t)rd16(0x4D8));
         fclose(f);
     }
     return 1;

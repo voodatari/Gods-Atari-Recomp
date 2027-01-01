@@ -311,9 +311,9 @@ int bg_cell_fix(int c, int r)                                          /* id vir
 }
 const uint8_t *bg_cell_fix_gfx(int vid) { return vid >= CELL_VID0 && vid < CELL_VID0 + 5 ? CELL_GFX_IDX[vid - CELL_VID0] : NULL; }
 /* Casillas copiadas a mano en el modo de marcar tiles (F4, teclas C y V): la casilla (columna, fila) de un mundo se dibuja con lo que se dibuja en otra del mismo mundo (para rellenar
- * huecos negros). Solo en el dibujo (area ampliada y pieles), como CELL_FIX; se guardan en copied_tiles.txt ("mundo columna fila columna_origen fila_origen"). */
+ * huecos negros). Solo en el dibujo (area ampliada y pieles), como CELL_FIX; se guardan en copied_tiles.txt ("world column row source_column source_row"). */
 #define CP_MAX 2048
-static struct { uint8_t world, col, row, scol, srow; } cps[CP_MAX]; static int ncps, cps_loaded; static char cps_path[900];
+static struct { uint8_t world, col, row, scol, srow; } cps[CP_MAX]; static int ncps, cps_loaded; static char cps_path[900], cps_out[900];
 static void cp_load(void)
 {
     if (cps_loaded) return;
@@ -328,12 +328,12 @@ static void cp_load(void)
 }
 static void cp_save(void)
 {
-    FILE *f = cps_path[0] ? fopen(cps_path, "w") : NULL; if (!f) return;
-    fprintf(f, "# casillas copiadas en el modo de marcar tiles (F4: C copia, V pega, Supr quita): mundo columna fila columna_origen fila_origen%c", 10);
+    FILE *f = cps_out[0] ? fopen(cps_out, "w") : NULL; if (!f) return;
+    fprintf(f, "# cells copied in tile marking mode (F4: C copy, V paste, Del remove): world column row source_column source_row%c", 10);
     for (int k = 0; k < ncps; k++) fprintf(f, "%d %d %d %d %d%c", cps[k].world, cps[k].col, cps[k].row, cps[k].scol, cps[k].srow, 10);
     fclose(f);
 }
-void bg_copy_file(const char *path) { snprintf(cps_path, sizeof cps_path, "%s", path); cps_loaded = 0; }
+void bg_copy_file(const char *load, const char *save) { snprintf(cps_path, sizeof cps_path, "%s", load); snprintf(cps_out, sizeof cps_out, "%s", save); cps_loaded = 0; }
 int bg_copy_src(int c, int r, int *sc, int *sr)
 {
     static int off = -1; if (off < 0) off = getenv("GODS_NOTILECOPY") != NULL;

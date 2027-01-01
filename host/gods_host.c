@@ -177,7 +177,7 @@ static void load_options(void)
         profile_to_options(ATARI_DEFAULT_PROFILE); host_log_file("No Amiga disks found: starting with the profile %s", ATARI_DEFAULT_PROFILE);
     }
     hidden_defaults();
-    { static int cpf; if (!cpf) { cpf = 1; char p[900]; snprintf(p, sizeof p, "%s/copied_tiles.txt", user_dir()); bg_copy_file(p); } }          /* casillas copiadas a mano (modo de marcar tiles): se dibujan desde el principio */
+    { static int cpf; if (!cpf) { cpf = 1; char l[900], s[900]; user_or_app_path(l, sizeof l, "data/copied_tiles.txt"); user_data_path(s, sizeof s, "copied_tiles.txt"); bg_copy_file(l, s); } }          /* casillas copiadas a mano (modo de marcar tiles): se dibujan desde el principio */
     lang_set(cfg_str("language", "en"));
     input_cfg_load();
     sound_on = cfg_bool("sound", 1); if (getenv("GODS_NOSOUND")) sound_on = 0;          /* pruebas en silencio */
@@ -1376,7 +1376,7 @@ extern int scene_free_view(int cx, int cy, int Sc, int lw, WidePlan *pl);
 static int mark_mode, mark_free, mark_center = 1, mark_free_used, mark_col = 64, mark_row = 32, mark_lb, mark_mx = -1, mark_my = -1, mark_drawn_rw, mark_drawn_rh, mark_keys, mark_drawn_vx = -1, mark_drawn_vy = -1;
 static double view_x, view_y, mark_hold, mark_last_t; static unsigned mark_rev = 1, mark_drawn_rev;
 #define MARK_DIRS (J_UP | J_DOWN | J_LEFT | J_RIGHT)
-static const char *mark_path(void) { static char p[900]; snprintf(p, sizeof p, "%s/marked_tiles.txt", user_dir()); return p; }
+static const char *mark_path(void) { static char p[900]; user_data_path(p, sizeof p, "marked_tiles.txt"); return p; }
 static void mark_origin(double *ox, double *oy)                       /* esquina superior izquierda de lo que se ve, en coordenadas del mundo */
 {
     if (mark_free) { *ox = floor(view_x); *oy = floor(view_y); return; }
@@ -1542,7 +1542,7 @@ static void mark_draw_overlay(void)
 #define SD_FINAL 3          /* cuadro final (cpayoff.pi1 del disco 2) */
 #define SD_COLS 4
 #define SD_ROWS 13
-static const char *sd_file[SD_N] = { "cbackscr.pi1", "cshop.pi1", NULL, "cpayoff.pi1" }, *sd_key[SD_N] = { "piedras", "tienda", "heroe", "final" };
+static const char *sd_file[SD_N] = { "cbackscr.pi1", "cshop.pi1", NULL, "cpayoff.pi1" }, *sd_key[SD_N] = { "stones", "shop", "hero", "final" };
 static uint8_t sd_bmp[SD_N][200][320]; static uint32_t sd_pal[SD_N][16]; static uint16_t sd_praw[SD_N][16]; static int sd_have = -1, sd_hero_ok; static uint32_t sd_hero_addr; static unsigned sd_hero_lum;
 /* cielo del heroe ("color 17"): mascara de los pixeles de cielo de la imagen limpia (automatica: relleno desde el borde derecho y la fila de arriba por los colores del borde derecho;
  * retocable en el editor, tecla M, y guardada en hero_mask.txt) y, con la opcion, un degradado continuo que pasa por el color de cada franja en lugar de las franjas y su tramado */
@@ -1567,7 +1567,7 @@ static int32_t sd_clip[200 * SD_EW]; static int sd_clip_w, sd_clip_h;
 static int sd_rgn, sd_float, sd_fx, sd_fy, sd_gx, sd_gy, sd_sel, sd_sx0, sd_sy0, sd_sx1, sd_sy1, sd_drag, sd_rlb, sd_rrb, sd_rpx = -1, sd_rpy = -1;          /* sd_fx/fy: esquina de lo flotante en el lienzo; sd_gx/gy: donde se cogio */
 #define SD_UNDO 16
 static int32_t sd_undo_px[SD_UNDO][200][128]; static int sd_undo_scr[SD_UNDO], sd_undo_n;
-static const char *sd_path(void) { static char p[900]; if (getenv("GODS_SIDEFILE")) return getenv("GODS_SIDEFILE"); snprintf(p, sizeof p, "%s/laterals.txt", user_dir()); return p; }          /* GODS_SIDEFILE: otro fichero (pruebas) */
+static const char *sd_path(void) { static char p[900]; if (getenv("GODS_SIDEFILE")) return getenv("GODS_SIDEFILE"); user_data_path(p, sizeof p, "laterals.txt"); return p; }          /* GODS_SIDEFILE: otro fichero (pruebas) */
 static void sd_load(void)
 {
     if (sd_have >= 0) return;
@@ -1584,10 +1584,10 @@ static void sd_load(void)
         }
     }
     memset(sd_cell, 0xFF, sizeof sd_cell); memset(sd_px, 0xFF, sizeof sd_px);
-    char sdr[900]; if (getenv("GODS_SIDEFILE")) snprintf(sdr, sizeof sdr, "%s", getenv("GODS_SIDEFILE")); else user_or_app_path(sdr, sizeof sdr, "laterals.txt");
+    char sdr[900]; if (getenv("GODS_SIDEFILE")) snprintf(sdr, sizeof sdr, "%s", getenv("GODS_SIDEFILE")); else user_or_app_path(sdr, sizeof sdr, "data/laterals.txt");
     FILE *f = fopen(sdr, "r");
-    if (f) { char ln[200], k[40]; int r, x, b, len, sx, sy;                       /* pantalla fila x(en bloques: -4..-1 y 20..23) bloque */
-        while (fgets(ln, sizeof ln, f)) if (!strncmp(ln, "px ", 3)) {           /* px pantalla fila x(pixeles: -64..-1 y 320..383) largo x_origen fila_origen */
+    if (f) { char ln[200], k[40]; int r, x, b, len, sx, sy;                       /* screen row x(en bloques: -4..-1 y 20..23) block */
+        while (fgets(ln, sizeof ln, f)) if (!strncmp(ln, "px ", 3)) {           /* px screen row x(pixeles: -64..-1 y 320..383) length source_x source_row */
             if (sscanf(ln + 3, "%39s %d %d %d %d %d", k, &r, &x, &len, &sx, &sy) == 6) for (int s = 0; s < SD_N; s++) if (!strcmp(k, sd_key[s]) && r >= 0 && r < 200 && sy >= 0 && sy < 200)
                 for (int i = 0; i < len; i++) { int X = x + i, p = X >= -64 && X < 0 ? X + 64 : X >= 320 && X < 384 ? 64 + X - 320 : -1; if (p >= 0 && sx + i >= 0 && sx + i < 320) sd_px[s][r][p] = sy * 320 + sx + i; }
         } else if (sscanf(ln, "%39s %d %d %d", k, &r, &x, &b) == 4) for (int s = 0; s < SD_N; s++) if (!strcmp(k, sd_key[s]) && r >= 0 && r < SD_ROWS && b >= 0 && b < 260) {
@@ -1601,7 +1601,7 @@ static void sd_load(void)
 static void sd_save(void)
 {
     FILE *f = fopen(sd_path(), "w"); if (!f) { toast(tr("side.error")); return; }
-    fprintf(f, "# laterales de las pantallas fijas (editor F3): pantalla fila columna(-4..-1 izquierda, 20..23 derecha, en bloques de 16 px) bloque(fila * 20 + columna de la imagen)\n");
+    fprintf(f, "# side strips of the static screens (F3 editor): screen row column(-4..-1 left, 20..23 right, in 16 px blocks) block(row * 20 + column of the image)\n");
     for (int s = 0; s < SD_N; s++) for (int r = 0; r < SD_ROWS; r++) for (int c = 0; c < 2 * SD_COLS; c++) if (sd_cell[s][r][c] >= 0) fprintf(f, "%s %d %d %d\n", sd_key[s], r, c < 4 ? c - 4 : c + 16, sd_cell[s][r][c]);
     for (int s = 0; s < SD_N; s++) for (int y = 0; y < 200; y++) for (int p = 0; p < 128;) {          /* pixeles pegados, en tramos seguidos */
         int32_t v = sd_px[s][y][p]; if (v < 0) { p++; continue; }

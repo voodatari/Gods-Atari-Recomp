@@ -17,7 +17,7 @@ disks="${DISKS:-1}"
 # la version del menu (src/version.h) tiene que ser la de la etiqueta (salvo en las pruebas sin etiqueta)
 if [[ "$ver" == v* ]] && ! grep -q "GODS_VERSION \"${ver#v}\"" "$root/src/version.h"; then printf 'src/version.h does not say %s\n' "${ver#v}" >&2; exit 1; fi
 
-for path in "$build_dir/gods" "$build_dir/data/options_default.json" "$build_dir/shaders" "$build_dir/music" "$build_dir/laterals.txt" \
+for path in "$build_dir/gods" "$build_dir/data/options_default.json" "$build_dir/shaders" "$build_dir/music" "$build_dir/data/laterals.txt" "$build_dir/data/copied_tiles.txt" "$build_dir/data/marked_tiles.txt" \
     "$build_dir/recomplauncher.json" "$fw/SDL2.framework" "$root/port/appimage/gods.png" "$root/port/mac/README-macOS.txt" \
     "$root/README.md" "$root/README.es.md" "$root/third_party/THIRD_PARTY.md"; do
     [[ -e "$path" ]] || { printf 'Required file is missing: %s\n' "$path" >&2; exit 1; }
@@ -34,7 +34,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Framewor
 install -m 755 "$build_dir/gods" "$app/Contents/MacOS/gods"
 ditto "$fw/SDL2.framework" "$app/Contents/Frameworks/SDL2.framework"
 cp -R "$build_dir/data" "$build_dir/shaders" "$build_dir/music" "$app/Contents/Resources/"
-cp "$build_dir/laterals.txt" "$build_dir/recomplauncher.json" "$app/Contents/Resources/"
+cp "$build_dir/recomplauncher.json" "$app/Contents/Resources/"
 cp "$root/README.md" "$root/README.es.md" "$root/third_party/THIRD_PARTY.md" "$app/Contents/Resources/"
 
 # icono: gods.png (256 x 256) a .icns

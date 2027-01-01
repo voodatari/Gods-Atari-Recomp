@@ -14,7 +14,7 @@
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #include <stdlib.h>
-/* macOS: dentro de Gods.app el programa esta en Contents/MacOS y lo que trae el juego (data, shaders, music, laterals.txt) en
+/* macOS: dentro de Gods.app el programa esta en Contents/MacOS y lo que trae el juego (data, shaders, music) en
  * Contents/Resources, que es de solo lectura; opciones, partidas, registros y los discos van a ~/Library/Application Support/Gods
  * (como la AppImage de Linux con sus carpetas del usuario). Fuera de un .app (pruebas desde el terminal), todo junto al programa. */
 static int mac_bundle = -1;
@@ -243,7 +243,7 @@ const char *user_dir(void) {
     }
     return dir;
 }
-/* Full path of a file the program reads and may rewrite (e.g. "laterals.txt"): the one in the user folder if it exists,
+/* Full path of a file the program reads and may rewrite (e.g. "data/laterals.txt"): the one in the user folder if it exists,
  * else the one shipped next to the executable (in out). */
 void user_or_app_path(char *out, size_t n, const char *name) {
     path_join(out, n, user_dir(), name);
@@ -253,6 +253,14 @@ void user_or_app_path(char *out, size_t n, const char *name) {
     path_join(a, sizeof a, app_dir(), name);
     if (file_exists(a) || dir_exists(a))
         snprintf(out, n, "%s", a);
+}
+
+/* Full path to write data/<name> in the user folder (creates data/ if needed). */
+void user_data_path(char *out, size_t n, const char *name) {
+    char d[700];
+    path_join(d, sizeof d, user_dir(), "data");
+    port_mkdir(d);
+    path_join(out, n, d, name);
 }
 
 /* Joins two parts of a path with a slash. */

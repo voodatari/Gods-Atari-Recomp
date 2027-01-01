@@ -28,6 +28,7 @@ const char *app_dir(void);                /* carpeta del ejecutable */
 const char *originals_dir(void);          /* carpeta "originals" con los discos del juego (TOSEC .zip/.stx o GO1/GO2; Amiga: Gods.lha, Disk.1/2 o .adf, sueltos en originals; ver origdisk.c): el programa solo los lee de ahi */
 const char *user_dir(void);              /* carpeta donde el programa escribe: la del ejecutable salvo GODS_USER_DIR (AppImage) */
 void user_or_app_path(char *out, size_t n, const char *name);   /* el fichero de la carpeta del usuario si existe; si no, el que viene con el programa */
+void user_data_path(char *out, size_t n, const char *name);     /* donde escribir data/<name> en la carpeta del usuario */
 void path_join(char *out, size_t n, const char *a, const char *b);
 int file_exists(const char *p);
 int dir_exists(const char *p);

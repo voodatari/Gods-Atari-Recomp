@@ -59,9 +59,8 @@ $CXX $ARCH -O1 -pthread -o "$OUT/gods" "$obj"/*.o "$obj"/mpt/*.o -F"$fw" -framew
 # recursos junto al programa (los discos del juego NO: los pone el usuario)
 mkdir -p "$OUT/data" "$OUT/shaders" "$OUT/music"
 cp -R data/languages "$OUT/data/"
-cp data/owners.bin data/options_default.json "$OUT/data/"
+cp data/owners.bin data/options_default.json data/laterals.txt data/copied_tiles.txt data/marked_tiles.txt "$OUT/data/"
 cp recomplauncher.json "$OUT/"
-cp data/laterals.txt "$OUT/"
 cp shaders/* "$OUT/shaders/"
 cp data/music/* "$OUT/music/"
 printf 'Built %s\n' "$OUT/gods"
