@@ -10,6 +10,8 @@ save states, gamepad support and much more. Every addition can be turned off to 
 
 *Versión en español: [README.es.md](README.es.md).*
 
+**Known issues:** some cosmetic bugs in world 3 are still to be fixed. The game can be completed from start to finish without problems.
+
 **The Linux and macOS versions have not been tested on real hardware yet**: if you try them, any feedback (it works, or what fails) is very welcome in [Issues](../../issues).
 
 **No game files are included.** You need your own copy of the Atari ST disks (and the Amiga disks: optional, but **strongly recommended**).
@@ -95,7 +97,7 @@ The game logic is the original 68000 code, recompiled. These are the changes aro
 ### Sound
 - **Atari ST sound** (emulated YM2149 chip, with an optional soft filter) or **Amiga sound** (the Amiga version's own sound engine, with the Amiga filter and 16 channels for effects).
 - **Positional sound** and **reverb**, both adjustable.
-- **Optional background music** in-game: one track per world and per guardian (tracks from Pixabay under its licence, and the world 3 one made with Suno; see `data/music/credits.txt`). You can use your own MP3, OGG or WAV tracks: put them in a `music` folder next to your `options.json` (see [Where files are kept](#where-files-are-kept)) as `world1`–`world4` and `boss1`–`boss4`. The volume of each track is set in `music/volumes.txt` (in dB), and the game picks up changes to it while you play.
+- **Optional background music** in-game: one track per world and per guardian (tracks from Pixabay under its licence, and the world 3 one made with Suno; see `data/music/credits.txt`). You can use your own MP3, OGG or WAV tracks: put them in a `music` folder next to your `options.json` (see [Where files are kept](#where-files-are-kept)) as `world1`–`world4` and `boss1`–`boss4`. The volume of each track is set in `music/volumes.txt` (in dB) and its loop points in `music/looppoints.txt` (`world1 = start, end`, in seconds of the file; empty: the whole track repeats). The game picks up changes to both while you play. The music can also keep playing while you are in the menu.
 - The **Amiga intro music** (with the Amiga disks) with clean fade-ins and fade-outs, also on the **final picture** after the last boss.
 - **Low-latency audio** (WASAPI on Windows).
 
@@ -105,7 +107,7 @@ The game logic is the original 68000 code, recompiled. These are the changes aro
 - Letters for level codes and names are typed at the original speed, one letter per press.
 
 ### Menu, saves and options
-- A **menu of its own** in the game window, in **English and Spanish**.
+- A **menu of its own** in the game window, in **English and Spanish**, styled in the stone and bronze of the game, with the sounds of the original menus.
 - **Profiles**: four ready-made sets of options (Enhanced Amiga, Enhanced Atari ST, Original Amiga, Original Atari ST), and you can save your own under a name. The "Original" profiles turn the enhancements off: 4:3 picture, original fades and colours, no shadows, no smoothing, no music or reverb, original CPU speed.
 - **Save and load anywhere** in the game, with 5 slots.
 - **Level select** (world and part, with an optional shop), **cheats** (infinite energy, lives or money; scores made with cheats don't enter the high-score table), rapid fire, and original (with slowdowns) or fast CPU speed.
@@ -140,21 +142,21 @@ The first time it runs, the game creates `options.json` from `data/options_defau
 **Windows.** You need Git Bash, Python and Zig as the compiler (`pip install ziglang`).
 
     bash mk.sh                         # build/gods.exe (the first build takes a few minutes: it compiles libopenmpt)
-    bash package-windows.sh v1.0.7     # dist/Gods-Atari-Recomp-v1.0.7-Windows-x64.zip
+    bash package-windows.sh v1.1.0     # dist/Gods-Atari-Recomp-v1.1.0-Windows-x64.zip
 
 **Linux.** You need gcc/g++, pkg-config, SDL2 and OpenGL development files (Debian/Ubuntu: `sudo apt install build-essential pkg-config libsdl2-dev libgl-dev`).
 
     bash build-linux.sh                # build-linux/gods
-    bash package-linux.sh v1.0.7       # dist/...-Linux-x64.AppImage and .tar.xz (needs curl, squashfs-tools, xz)
+    bash package-linux.sh v1.1.0       # dist/...-Linux-x64.AppImage and .tar.xz (needs curl, squashfs-tools, xz)
 
 Releases for Linux are built by GitHub Actions (`.github/workflows/linux.yml`) in an Ubuntu 22.04 container. The workflow runs when a `v*` tag is pushed and adds the files to that release.
 
 **macOS (Apple Silicon).** You need the Xcode command line tools and the SDL2 framework in `mac-deps/SDL2.framework`.
 
     bash build-mac.sh                  # build-mac/gods
-    bash package-mac.sh v1.0.7         # dist/...-macOS-arm64.zip (Gods.app; DISKS=0 for a package without disk files)
+    bash package-mac.sh v1.1.0         # dist/...-macOS-arm64.zip (Gods.app; DISKS=0 for a package without disk files)
 
-Releases for macOS are built by GitHub Actions by hand (`gh workflow run mac.yml -f tag=v1.0.7`). GitHub's Mac machines have no graphics card, so the build is only started there as a smoke test.
+Releases for macOS are built by GitHub Actions by hand (`gh workflow run mac.yml -f tag=v1.1.0`). GitHub's Mac machines have no graphics card, so the build is only started there as a smoke test.
 
 ### Command line and environment
 - `--disk1=<file> --disk2=<file>`: the Atari ST disks to use instead of searching `originals`. `--amiga1=<file> --amiga2=<file>`: the Amiga ones (`--amiga1` alone for `Gods.lha`). If the Atari disks given this way can't be read, the game exits with code 3.
@@ -166,7 +168,7 @@ Releases for macOS are built by GitHub Actions by hand (`gh workflow run mac.yml
 - `gen/`: the C code generated from the game's 68000 code.
 - `port/`: the portable layer (threads, files, menu drawing, the SDL window for Linux and macOS, the AppImage, the macOS notes).
 - `data/`, `shaders/`: languages, the default options, the widened-area map, screen filters and background music (`data/music/credits.txt`).
-- `third_party/`: libopenmpt, minimp3, stb_vorbis, stb_truetype and the Noto Sans font (see [`third_party/THIRD_PARTY.md`](third_party/THIRD_PARTY.md)).
+- `third_party/`: libopenmpt, minimp3, stb_vorbis, stb_truetype and the Cinzel, Marcellus and Noto Sans fonts (see [`third_party/THIRD_PARTY.md`](third_party/THIRD_PARTY.md)).
 - `recomplauncher.json`: the description of the game for RecompLauncher.
 
 ## Legal

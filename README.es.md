@@ -10,6 +10,8 @@ partidas guardadas en cualquier momento, mando y mucho más. Cada añadido se pu
 
 *English version: [README.md](README.md).*
 
+**Fallos conocidos:** quedan algunos fallos estéticos por solucionar en el mundo 3. El juego se puede completar de principio a fin sin problemas.
+
 **Las versiones de Linux y macOS todavía no se han probado en hardware real**: si las pruebas, cualquier comentario (que funciona, o qué falla) se agradece mucho en [Issues](../../issues).
 
 **No incluye ficheros del juego.** Hacen falta tus propios discos de Atari ST (y los de Amiga: opcionales, pero **muy recomendables**).
@@ -95,7 +97,7 @@ La lógica del juego es el código 68000 original, recompilado. Estos son los ca
 ### Sonido
 - **Sonido de Atari ST** (chip YM2149 emulado, con filtro suave opcional) o **de Amiga** (el propio motor de sonido de la versión de Amiga, con su filtro y 16 canales para efectos).
 - **Sonido posicional** y **reverberación**, ajustables.
-- **Música de fondo opcional** en la partida: una pista por mundo y por guardián (pistas de Pixabay con su licencia, y la del mundo 3 hecha con Suno; ver `data/music/credits.txt`). Puedes poner tus propias pistas en MP3, OGG o WAV: van en una carpeta `music` junto a tu `options.json` (ver [Dónde se guardan los ficheros](#dónde-se-guardan-los-ficheros)) con los nombres `world1`–`world4` y `boss1`–`boss4`. El volumen de cada pista se ajusta en `music/volumes.txt` (en dB), y el juego recoge los cambios mientras juegas.
+- **Música de fondo opcional** en la partida: una pista por mundo y por guardián (pistas de Pixabay con su licencia, y la del mundo 3 hecha con Suno; ver `data/music/credits.txt`). Puedes poner tus propias pistas en MP3, OGG o WAV: van en una carpeta `music` junto a tu `options.json` (ver [Dónde se guardan los ficheros](#dónde-se-guardan-los-ficheros)) con los nombres `world1`–`world4` y `boss1`–`boss4`. El volumen de cada pista se ajusta en `music/volumes.txt` (en dB) y sus puntos de bucle en `music/looppoints.txt` (`world1 = inicio, fin`, en segundos del fichero; vacío: se repite la pista entera). El juego recoge los cambios de los dos mientras juegas. La música puede además seguir sonando mientras estás en el menú.
 - La **música de la intro de Amiga** (con los discos de Amiga) con fundidos limpios, también en el **cuadro final** tras el último jefe.
 - **Audio de baja latencia** (WASAPI en Windows).
 
@@ -105,7 +107,7 @@ La lógica del juego es el código 68000 original, recompilado. Estos son los ca
 - Las letras de los códigos de nivel y de los nombres se escriben a la velocidad original, una letra por pulsación.
 
 ### Menú, partidas y opciones
-- **Menú propio** en la ventana del juego, en **español e inglés**.
+- **Menú propio** en la ventana del juego, en **español e inglés**, con el estilo de piedra y bronce del juego y los sonidos de los menús originales.
 - **Perfiles**: cuatro conjuntos de opciones ya hechos (Enhanced Amiga, Enhanced Atari ST, Original Amiga, Original Atari ST), y puedes guardar los tuyos con un nombre. Los perfiles «Original» apagan las mejoras: imagen 4:3, fundidos y colores originales, sin sombras, sin suavizado, sin música ni reverberación, velocidad de CPU original.
 - **Guardar y cargar en cualquier momento** de la partida, con 5 ranuras.
 - **Selección de nivel** (mundo y parte, con tienda opcional), **trucos** (energía, vidas o dinero infinitos; con trucos la puntuación no entra en la tabla de récords), fuego rápido y velocidad de CPU original (con ralentizaciones) o rápida.
@@ -140,21 +142,21 @@ La primera vez, el juego crea `options.json` a partir de `data/options_default.j
 **Windows.** Hacen falta Git Bash, Python y Zig como compilador (`pip install ziglang`).
 
     bash mk.sh                         # build/gods.exe (la primera vez tarda unos minutos: compila libopenmpt)
-    bash package-windows.sh v1.0.7     # dist/Gods-Atari-Recomp-v1.0.7-Windows-x64.zip
+    bash package-windows.sh v1.1.0     # dist/Gods-Atari-Recomp-v1.1.0-Windows-x64.zip
 
 **Linux.** Hacen falta gcc/g++, pkg-config y los ficheros de desarrollo de SDL2 y OpenGL (Debian/Ubuntu: `sudo apt install build-essential pkg-config libsdl2-dev libgl-dev`).
 
     bash build-linux.sh                # build-linux/gods
-    bash package-linux.sh v1.0.7       # dist/...-Linux-x64.AppImage y .tar.xz (necesita curl, squashfs-tools y xz)
+    bash package-linux.sh v1.1.0       # dist/...-Linux-x64.AppImage y .tar.xz (necesita curl, squashfs-tools y xz)
 
 Las versiones de Linux las compila GitHub Actions (`.github/workflows/linux.yml`) en un contenedor de Ubuntu 22.04. El workflow se lanza al subir una etiqueta `v*` y añade los ficheros a esa release.
 
 **macOS (Apple Silicon).** Hacen falta las herramientas de línea de órdenes de Xcode y el framework de SDL2 en `mac-deps/SDL2.framework`.
 
     bash build-mac.sh                  # build-mac/gods
-    bash package-mac.sh v1.0.7         # dist/...-macOS-arm64.zip (Gods.app; DISKS=0 para un paquete sin ficheros de disco)
+    bash package-mac.sh v1.1.0         # dist/...-macOS-arm64.zip (Gods.app; DISKS=0 para un paquete sin ficheros de disco)
 
-Las versiones de macOS las compila GitHub Actions a mano (`gh workflow run mac.yml -f tag=v1.0.7`). Las máquinas Mac de GitHub no tienen tarjeta gráfica, así que allí solo se arranca como prueba de humo.
+Las versiones de macOS las compila GitHub Actions a mano (`gh workflow run mac.yml -f tag=v1.1.0`). Las máquinas Mac de GitHub no tienen tarjeta gráfica, así que allí solo se arranca como prueba de humo.
 
 ### Línea de órdenes y variables de entorno
 - `--disk1=<fichero> --disk2=<fichero>`: los discos de Atari ST que se usan en vez de buscarlos en `originals`. `--amiga1=<fichero> --amiga2=<fichero>`: los de Amiga (`--amiga1` solo, para `Gods.lha`). Si los discos de Atari dados así no se pueden leer, el juego sale con el código 3.
@@ -166,7 +168,7 @@ Las versiones de macOS las compila GitHub Actions a mano (`gh workflow run mac.y
 - `gen/`: el código C generado a partir del código 68000 del juego.
 - `port/`: la capa portable (hilos, ficheros, dibujo del menú, la ventana SDL de Linux y macOS, la AppImage, las notas de macOS).
 - `data/`, `shaders/`: idiomas, las opciones por defecto, el mapa del área ampliada, los filtros de pantalla y la música de fondo (`data/music/credits.txt`).
-- `third_party/`: libopenmpt, minimp3, stb_vorbis, stb_truetype y la fuente Noto Sans (ver [`third_party/THIRD_PARTY.md`](third_party/THIRD_PARTY.md)).
+- `third_party/`: libopenmpt, minimp3, stb_vorbis, stb_truetype y las fuentes Cinzel, Marcellus y Noto Sans (ver [`third_party/THIRD_PARTY.md`](third_party/THIRD_PARTY.md)).
 - `recomplauncher.json`: la descripción del juego para RecompLauncher.
 
 ## Aviso legal
