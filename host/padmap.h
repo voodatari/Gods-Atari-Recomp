@@ -6,6 +6,8 @@
 #define PADMAP_H
 #include "host.h"
 
+/* development mode: the tile-marking button is named only then */
+extern int padmap_dev;
 /* changes whenever something the picture shows changes (button assignments, twin-stick, language) */
 unsigned padmap_signature(void);
 /* the picture: RGBA, malloc'd, supersampled; transparent where nothing is drawn */

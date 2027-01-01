@@ -165,7 +165,9 @@ static const Slot SL[] = {
 };
 #define NSL ((int)(sizeof SL / sizeof *SL))
 /* order of PBA_* */
-static const char *ACT[PBA_COUNT] = {"fire", "fire2", "hold", "wnext", "wprev", "jump", "menu", "exit", "wide", "zoomin", "zoomout"};
+static const char *ACT[PBA_COUNT] = {"fire", "fire2", "hold", "wnext", "wprev", "jump", "menu", "exit", "wide", "zoomin", "zoomout", "mark"};
+
+int padmap_dev;
 
 /* the text if the language has it, else "" */
 static const char *opt(const char *id) {
@@ -184,6 +186,7 @@ static void content(const Slot *s, char *title, char *desc, char *desc2, int *di
     *dim = 0;
     if (s->fixed == F_NONE) {
         int a = pad_action_of(s->mask);
+        if (a == PBA_MARK && !padmap_dev) a = -1;          /* marcar tiles solo existe en el modo desarrollo */
         /* Start / Back: the button name, then what it does */
         if (s->btn) {
             snprintf(title, 200, "%s", tr(s->btn));
@@ -333,6 +336,7 @@ unsigned padmap_signature(void) {
     for (int a = 0; a < PBA_COUNT; a++)
         h = (h ^ (unsigned)pad_bind[a]) * 16777619u;
     h = (h ^ (unsigned)lang_index()) * 16777619u;
+    h = (h ^ (unsigned)padmap_dev) * 16777619u;
     return h;
 }
 

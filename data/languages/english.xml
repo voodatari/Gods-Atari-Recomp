@@ -51,7 +51,12 @@
   <string id="padmap.act.jump">Jump</string>
   <string id="padmap.act.jump.desc">Same as pushing up</string>
   <string id="padmap.act.menu">Open or close the options menu</string>
-  <string id="padmap.act.exit">-</string>
+  <string id="padmap.act.exit">Change graphics</string>
+  <string id="padmap.act.wide">Widened view</string>
+  <string id="padmap.act.wide.desc">(16:9, on or off)</string>
+  <string id="padmap.act.zoomin">Zoom in</string>
+  <string id="padmap.act.zoomout">Zoom out</string>
+  <string id="padmap.act.mark">Mark tiles</string>
   <string id="menu.dual_stick">Twin-stick: right stick aims</string>
   <string id="menu.dual_stick.hint">On: the left stick moves the soldier and the right stick sets where he faces and shoots (8 directions), whatever way he is moving. Off: the original single-stick control.</string>
   <string id="menu.dual_stick_autofire">Right stick also fires</string>
