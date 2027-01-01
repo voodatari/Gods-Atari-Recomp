@@ -76,7 +76,10 @@ void amsnd_reset(void);
 int amsnd_init(void);
 void host_atari_sfx_request(int id, int prio);
 int host_in_engine(void);
-void audio_frame_menu(double gain, int mute);
+void audio_frame_menu(double gain, int mute, int music);
+void menu_click_play(void);
+static int menu_music;          /* opcion "menu_music": la musica sigue sonando con el menu abierto */
+static void menu_move(const char *dir);          /* mover el cursor del menu, con su sonido */
 void audio_frame_ex(double gain, int mute);
 extern int host_force_raster;
 extern int host_rapid_fire, host_start_world, host_start_part, host_start_weapons, host_copy_punish, host_cheat_lives, host_cheat_energy, host_cheat_money;
@@ -180,7 +183,7 @@ static void load_options(void)
     { static int cpf; if (!cpf) { cpf = 1; char l[900], s[900]; user_or_app_path(l, sizeof l, "data/copied_tiles.txt"); user_data_path(s, sizeof s, "copied_tiles.txt"); bg_copy_file(l, s); } }          /* casillas copiadas a mano (modo de marcar tiles): se dibujan desde el principio */
     lang_set(cfg_str("language", "en"));
     input_cfg_load();
-    sound_on = cfg_bool("sound", 1); if (getenv("GODS_NOSOUND")) sound_on = 0;          /* pruebas en silencio */
+    sound_on = cfg_bool("sound", 1); if (getenv("GODS_NOSOUND") && !getenv("GODS_WAVOUT")) sound_on = 0;          /* pruebas en silencio */
     master_volume = cfg_num("volume", 1.0);
     low_latency_audio = cfg_bool("low_latency_audio", 1); if (getenv("GODS_LOWLAT")) low_latency_audio = atoi(getenv("GODS_LOWLAT"));          /* prueba: GODS_LOWLAT=0/1 */
     cpu_original = cfg_bool("cpu_original", 0); if (getenv("GODS_CPUORIG")) cpu_original = atoi(getenv("GODS_CPUORIG")); machine_cpu_original = cpu_original;          /* prueba: GODS_CPUORIG=0/1 */
@@ -203,7 +206,7 @@ static void load_options(void)
     amsnd_rv_lowcut = (float)cfg_num("reverb_lowcut", 140);
     amsnd_rv_highcut = (float)cfg_num("reverb_highcut", 6500);
     amsnd_rv_music = (float)cfg_num("reverb_music", 1);
-    bgm_on = cfg_bool("bg_music", 0); bgm_volume = (float)cfg_num("bg_music_volume", 0.5); snprintf(bgm_dir, sizeof bgm_dir, "%s", cfg_str("bg_music_dir", ""));
+    bgm_on = cfg_bool("bg_music", 0); menu_music = cfg_bool("menu_music", bgm_on); bgm_volume = (float)cfg_num("bg_music_volume", 0.5); snprintf(bgm_dir, sizeof bgm_dir, "%s", cfg_str("bg_music_dir", ""));
     amsnd_positional = cfg_bool("positional_audio", 0); amsnd_reverb = cfg_bool("reverb", 0); amsnd_reverb_shots = cfg_bool("reverb_shots", 0);
     if (!machine_video_force) machine_set_video_hz((int)cfg_num("video_hz", 0));
     host_start_world = (int)cfg_num("start_level", 0); host_start_part = (int)cfg_num("start_part", 0); host_start_weapons = cfg_bool("start_weapon", 1); state_slot = (int)cfg_num("state_slot", 0); if (getenv("GODS_STATESLOT")) state_slot = atoi(getenv("GODS_STATESLOT"));
@@ -273,7 +276,7 @@ static void save_options(void)
     cfg_set_num("reverb_lowcut", amsnd_rv_lowcut);
     cfg_set_num("reverb_highcut", amsnd_rv_highcut);
     cfg_set_num("reverb_music", amsnd_rv_music);
-    cfg_set_bool("bg_music", bgm_on); cfg_set_num("bg_music_volume", bgm_volume); cfg_set_str("bg_music_dir", bgm_dir);
+    cfg_set_bool("bg_music", bgm_on); cfg_set_bool("menu_music", menu_music); cfg_set_num("bg_music_volume", bgm_volume); cfg_set_str("bg_music_dir", bgm_dir);
     cfg_set_bool("positional_audio", amsnd_positional); cfg_set_bool("reverb", amsnd_reverb); cfg_set_bool("reverb_shots", amsnd_reverb_shots);
     cfg_set_num("video_hz", machine_video_force); cfg_set_num("start_level", host_start_world); cfg_set_num("start_part", host_start_part); cfg_set_bool("start_weapon", host_start_weapons); cfg_set_num("state_slot", state_slot);
     cfg_set_bool("copy_punishment", host_copy_punish); cfg_set_bool("rapid_fire", host_rapid_fire); cfg_set_bool("force_raster", host_force_raster);
@@ -410,6 +413,8 @@ static void s_bgm(int v) { bgm_on = v; bgm_rescan(); }
 static double g_bgmv(void) { return bgm_volume; }
 static void s_bgmv(double v) { bgm_volume = (float)v; }
 static int bgm_enabled(void) { return bgm_on; }
+static int g_mmus(void) { return menu_music; }
+static void s_mmus(int v) { menu_music = v; }
 static void act_bgm_folder(void) { bgm_rescan(); bgm_open_folder(); }
 static double g_pos_edge_vol(void) { return amsnd_pos_edge_vol; }
 static void s_pos_edge_vol(double v) { amsnd_pos_edge_vol = (float)v; }
@@ -851,7 +856,7 @@ static const PEnt PE[] = {
     PB("sprite_shadows", g_shad, s_shad), PN("shadow_x", g_shx, s_shx), PN("shadow_y", g_shy, s_shy), PN("shadow_alpha", g_sha, s_sha), PB("shadow_clean", g_scl, s_scl),
     PB("text_shadows", g_tsh, s_tsh), PN("text_shadow_x", g_tsx, s_tsx), PN("text_shadow_y", g_tsy, s_tsy), PN("story_shadow_x", g_hsx, s_hsx), PN("story_shadow_y", g_hsy, s_hsy),
     /* sonido */
-    PB("smooth_audio", g_smooth, s_smooth), PB("bg_music", g_bgm, s_bgm), PN("bg_music_volume", g_bgmv, s_bgmv),
+    PB("smooth_audio", g_smooth, s_smooth), PB("bg_music", g_bgm, s_bgm), PN("bg_music_volume", g_bgmv, s_bgmv), PB("menu_music", g_mmus, s_mmus),
     PB("positional_audio", g_posa, s_posa), PN("pos_edge_volume", g_pos_edge_vol, s_pos_edge_vol), PN("pos_edge_pan", g_pos_edge_pan, s_pos_edge_pan), PN("pos_margin", g_pos_margin, s_pos_margin),
     PN("pos_far_volume", g_pos_far_vol, s_pos_far_vol), PN("pos_death_volume", g_pos_death, s_pos_death),
     PB("reverb", g_rev, s_rev), PB("reverb_shots", g_revs, s_revs), PN("reverb_level", g_rv_level, s_rv_level), PN("reverb_music", g_rv_music, s_rv_music), PN("reverb_size", g_rv_size, s_rv_size),
@@ -1177,6 +1182,7 @@ static void fill_options(int have_gl)
     add_bool("menu.bg_music", "menu.bg_music.hint", g_bgm, s_bgm);
     add_slider("  menu.bg_music_volume", "menu.bg_music_volume.hint", 0, 1, 0.05, NULL, g_bgmv, s_bgmv); last_enabled(bgm_enabled);
     add_action("  menu.bg_music_folder", "menu.bg_music_folder.hint", act_bgm_folder);
+    add_bool("menu.menu_music", "menu.menu_music.hint", g_mmus, s_mmus);
     add_sep("sep.spatial", 0);
     add_bool("menu.positional_audio", "menu.positional_audio.hint", g_posa, s_posa);
     last_enabled(poly_enabled);
@@ -1267,6 +1273,7 @@ static void menu_rebuild(void)
 }
 
 /* ================================================================================================ abrir y cerrar el menu */
+static void menu_move(const char *dir) { menu_nav(menu_cur, dir); menu_click_play(); }
 static int kbd_state = 0;                       /* bits del joystick que dan las teclas (flechas, fuego) */
 
 static void open_menu(void)
@@ -1345,13 +1352,13 @@ static void key_in_menu(const VEvent *ev)
     }
     key_held[vk & 511] = (uint8_t)down;               /* una tecla pulsada con el menu abierto no cuenta en el juego hasta soltarla */
     if (!down) return;
-    if (vk == VK_PRIOR) menu_nav(menu_cur, "tabprev");
-    else if (vk == VK_NEXT) menu_nav(menu_cur, "tabnext");
-    else if (vk == VK_TAB) menu_nav(menu_cur, video_key_down(VK_SHIFT) ? "tabprev" : "tabnext");
-    else if (vk == VK_UP) menu_nav(menu_cur, "up");
-    else if (vk == VK_DOWN) menu_nav(menu_cur, "down");
-    else if (vk == VK_LEFT) menu_nav(menu_cur, "left");
-    else if (vk == VK_RIGHT) menu_nav(menu_cur, "right");
+    if (vk == VK_PRIOR) menu_move("tabprev");
+    else if (vk == VK_NEXT) menu_move("tabnext");
+    else if (vk == VK_TAB) menu_move(video_key_down(VK_SHIFT) ? "tabprev" : "tabnext");
+    else if (vk == VK_UP) menu_move("up");
+    else if (vk == VK_DOWN) menu_move("down");
+    else if (vk == VK_LEFT) menu_move("left");
+    else if (vk == VK_RIGHT) menu_move("right");
     else if (vk == VK_RETURN || vk == 0x10D || vk == VK_SPACE || vk == VK_RCONTROL || vk == VK_LCONTROL) menu_activate(menu_cur);
     else if (vk == VK_ESCAPE || vk == VK_BACK) menu_back();
     else if (vk == VK_F11) { fullscreen = !fullscreen; video_set_fullscreen(fullscreen); }
@@ -2159,13 +2166,13 @@ static void pad_menu_navigation(const PadRead *pr, int npads, double now)
         if (pr[i].st & J_FIRE) cur |= J_FIRE;
         for (int d = 0; d < 4; d++)
             if (cur & dirs[d].bit) {
-                if (!(menu_prev_dirs[i] & dirs[d].bit)) { menu_nav(menu_cur, dirs[d].name); menu_repeat_at[i] = now + 0.40; }
-                else if (now >= menu_repeat_at[i]) { menu_nav(menu_cur, dirs[d].name); menu_repeat_at[i] = now + 0.09; }
+                if (!(menu_prev_dirs[i] & dirs[d].bit)) { menu_move(dirs[d].name); menu_repeat_at[i] = now + 0.40; }
+                else if (now >= menu_repeat_at[i]) { menu_move(dirs[d].name); menu_repeat_at[i] = now + 0.09; }
             }
         if (((cur & J_FIRE) && !(menu_prev_dirs[i] & J_FIRE)) || ((cur & 0x100) && !(menu_prev_dirs[i] & 0x100))) menu_activate(menu_cur);
         if ((raw & XB_B) && !(prev_raw[i] & XB_B)) menu_back();
-        if ((raw & XB_LB) && !(prev_raw[i] & XB_LB)) menu_nav(menu_cur, "tabprev");
-        if ((raw & XB_RB) && !(prev_raw[i] & XB_RB)) menu_nav(menu_cur, "tabnext");
+        if ((raw & XB_LB) && !(prev_raw[i] & XB_LB)) menu_move("tabprev");
+        if ((raw & XB_RB) && !(prev_raw[i] & XB_RB)) menu_move("tabnext");
         prev_raw[i] = raw;
         menu_prev_dirs[i] = cur;
     }
@@ -2355,8 +2362,8 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
         startup_line(SL_SKIN, tr("startup.l.skins"), "", 1);
         if (!startup_progress(0.05, tr("startup.d.audio"))) return 0;
     }
-    if (sound_on) audio_out = audio_open(AUDIO_FS, AUD_MS_NORMAL);
-    if (!audio_out) sound_on = 0;
+    if (sound_on && !(getenv("GODS_NOSOUND") && getenv("GODS_WAVOUT"))) audio_out = audio_open(AUDIO_FS, AUD_MS_NORMAL);          /* (con GODS_WAVOUT se graba sin abrir el dispositivo) */
+    if (!audio_out && !getenv("GODS_WAVOUT")) sound_on = 0;
     apply_audio_mode();
     if (!startup_progress(0.12, tr("startup.d.video"))) return 0;
     menu_build(!video_is_software());
@@ -2500,14 +2507,14 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
             }
         } else {
             acc = 0;
-            if (amiga_test_active || atari_test_frames > 0) {                       /* menu de pruebas: se sigue generando audio con la imagen congelada */
+            if (menu_open_flag || amiga_test_active || atari_test_frames > 0) {    /* menu abierto: musica, sonido del menu y pruebas de sonido, con la imagen congelada */
                 static double mac; mac += dt; if (mac > 0.25) mac = 0.25;
                 for (;;) {
                     double per = atari_test_frames > 0 ? 1.0 / (machine_hz60() ? 60.0 : 50.0) : 0.02;         /* un fotograma de la maquina a 60 Hz da 1/60 s de audio: a 50 por segundo se cortaba */
                     if (mac < per) break;
                     mac -= per;
                     if (atari_test_frames > 0) { machine_set_joy(0); machine_run_frame(); audio_frame_ex(master_volume, !sound_on); atari_test_frames--; }
-                    else audio_frame_menu(master_volume, !sound_on);
+                    else audio_frame_menu(master_volume, !sound_on, menu_music);
                 }
             }
         }

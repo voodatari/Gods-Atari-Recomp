@@ -7,6 +7,7 @@
 #include "scene.h"
 #include "tos.h"
 #include "worldx.h"
+#include "audio.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -842,6 +843,54 @@ static void run_atari_request(void)
     int id = atari_req_id, prio = atari_req_prio; atari_req_id = -1;
     atari_bypass = 1; call_game(0x2006C, (uint32_t)id, (uint32_t)prio, d2); atari_bypass = 0;      /* el efecto del Atari de verdad, sin desviarlo al motor de Amiga */
 }
+/* Sonido del menu del port con el sonido del Atari: el efecto 19, el del cursor del menu del titulo. Lo genera la rutina de sonido del juego ($2006C lo pide y
+ * $2032C es su paso de cada fotograma), asi que se sintetiza una vez: se guarda la memoria, se corre la rutina aparte recogiendo lo que escribe en el chip y se
+ * repone todo. La partida no se entera */
+#define ACLICK_MAX (AUDIO_FS * 3 / 5)
+void machine_ym_hold(void); int machine_ym_held(void *out, int max); void machine_ym_release(void);
+static float aclick[2 * ACLICK_MAX]; static int aclick_n;
+static void render_atari_click(void)
+{
+    static uint64_t next; static int tries;
+    if (aclick_n || tries >= 20 || frame_count < next || rd16(0x2006C) != 0x48E7) return;          /* 0x48E7 = la rutina de sonido ya esta cargada */
+    if (ym_declicking()) return;          /* fin de la musica de la intro: su bajada suave la hace el sintetizador (y este es otro con el que comparte estado) */
+    next = frame_count + 100; tries++;
+    uint8_t *keep = (uint8_t *)malloc(RAMSZ); YM *y = ym_new(AUDIO_FS);
+    if (!keep || !y) { free(keep); return; }
+    memcpy(keep, ram, RAMSZ);
+    int32_t budget = cpu_budget; cpu_budget = 0x3FFFFFFF;          /* sin cambios al anfitrion ni interrupciones en medio */
+    machine_ym_hold();
+    static YmEvent ev[512]; static float mono[AUDIO_FS / 20];
+    const double per = 1.0 / (machine_hz60() ? 60.0 : 50.0);
+    int n = 0, peak_at = 0;
+    atari_bypass = 1;
+    call_game(0x2006C, 0, 0, d2);          /* fuera lo que estuviera sonando */
+    call_game(0x2032C, 0, 0, d2); machine_ym_held(ev, 512);
+    call_game(0x2006C, 19, 1, d2);
+    atari_bypass = 0;
+    while (n < ACLICK_MAX) {
+        call_game(0x2032C, 0, 0, d2);
+        int nev = machine_ym_held(ev, 512), len = ym_samples_for(y, per);
+        for (int i = 0; i < nev; i++) ev[i].ph = 0;
+        if (len > AUDIO_FS / 20) len = AUDIO_FS / 20;
+        ym_render(y, len, ev, nev, mono);
+        for (int i = 0; i < len && n < ACLICK_MAX; i++, n++) {
+            aclick[2 * n] = aclick[2 * n + 1] = mono[i] * 40000.0f / 30000.0f;          /* a la escala de la mezcla de Amiga */
+            if (mono[i] > 0.001f || mono[i] < -0.001f) peak_at = n;
+        }
+    }
+    machine_ym_release();
+    cpu_budget = budget;
+    memcpy(ram, keep, RAMSZ); free(keep); free(y);
+    aclick_n = peak_at ? peak_at + 1 : 0;          /* sin la cola muda; si no ha sonado nada se vuelve a intentar mas tarde */
+    if (getenv("GODS_CLICKLOG")) fprintf(stderr, "[f%llu] sonido del menu (Atari): %d muestras%c", (unsigned long long)frame_count, aclick_n, 10);
+}
+const float *host_atari_menu_click(int *frames)
+{
+    if (!aclick_n) return NULL;
+    *frames = aclick_n; return aclick;
+}
+
 /* Guardar partida: se pide desde el menu y se hace en el siguiente cambio de pagina del motor (ver machine_save_state) */
 static char st_path[800]; static int st_req, st_result;
 uint64_t host_state_save_frame;                                       /* fotograma en que se tomo la ultima instantanea */
@@ -1057,6 +1106,7 @@ uint32_t host_flip_hook(void)
     /* parte b elegida en el menu: ver host_loop_tick */
     if (st_req && in_game_ctx()) { host_state_save_frame = frame_count; st_result = machine_save_state(st_path); st_req = 0; }
     if (atari_req_id >= 0 && in_game_ctx()) run_atari_request();
+    else if (in_game_ctx()) render_atari_click();
     if (getenv("GODS_DBGCALL") && in_game_ctx()) { unsigned fr = 0, ad = 0, v = 0; static int done; if (!done && sscanf(getenv("GODS_DBGCALL"), "%u:%x:%u", &fr, &ad, &v) == 3 && frame_count >= fr) { done = 1; fprintf(stderr, "[f%llu] DBGCALL %x%c", (unsigned long long)frame_count, ad, 10); call_game(ad, 0, 0, v); fprintf(stderr, "[f%llu] DBGCALL fin%c", (unsigned long long)frame_count, 10); } }
     if (cpu_speed > 1 && in_game_ctx()) { int target = machine_cur_lines() - 28; while (machine_cur_line() < target) yield_to_host(RC_BUDGET); }
     if (shop_strip_fix && frame_count >= shop_strip_fix && in_game_ctx()) {              /* tras la tienda una de las dos paginas conserva en las lineas 192-199 (rotulo inferior) lo de la pantalla de la tienda y el rotulo parpadeaba: se deja en las dos la que no tiene nada (menor suma de bytes) */

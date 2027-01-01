@@ -410,6 +410,8 @@
 
   <string id="menu.bg_music">Música de fondo en la partida</string>
   <string id="menu.bg_music.hint">Activado: durante los niveles suena una música de fondo (el juego original no la tiene): una pista por mundo (world1 a world4) y otra para cada guardián (boss1 a boss4), en mp3, ogg o wav, en la carpeta de la música. Fuera del nivel se apaga y al volver sigue por donde iba. El script tools/descargar_musica.ps1 baja una selección de Pixabay.</string>
+  <string id="menu.menu_music">Música en los menús</string>
+  <string id="menu.menu_music.hint">Activado: la música sigue sonando con el menú abierto (los efectos de la partida quedan en pausa). Desactivado: con el menú abierto se para todo.</string>
   <string id="menu.bg_music_volume">Nivel de la música de fondo</string>
   <string id="menu.bg_music_volume.hint">Volumen de la música de fondo en la mezcla con los efectos. De partida: 50 %.</string>
   <string id="menu.bg_music_folder">Abrir la carpeta de la música</string>

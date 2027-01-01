@@ -810,6 +810,18 @@ static double ym_line_frac(void)
 #endif
 }
 void (*ym_write_hook)(int reg, uint8_t val);
+/* Sonido del menu del port (hostfns.c): se corre la rutina de sonido del juego aparte. hold guarda el estado del chip, held entrega lo escrito desde entonces
+ * (sin que llegue al audio de la partida) y release lo deja como estaba */
+static struct { int nev; uint8_t sel, regs[16]; void (*hook)(int, uint8_t); } ym_keep;
+void machine_ym_hold(void) { ym_keep.nev = ym_nev; ym_keep.sel = ym_sel; memcpy(ym_keep.regs, ym_regs, 16); ym_keep.hook = ym_write_hook; ym_write_hook = NULL; }
+int machine_ym_held(void *out, int max)
+{
+    int n = ym_nev - ym_keep.nev; if (n > max) n = max;
+    memcpy(out, ym_ev + ym_keep.nev, (size_t)n * sizeof ym_ev[0]);
+    ym_nev = ym_keep.nev;
+    return n;
+}
+void machine_ym_release(void) { ym_nev = ym_keep.nev; ym_sel = ym_keep.sel; memcpy(ym_regs, ym_keep.regs, 16); ym_write_hook = ym_keep.hook; }
 
 /* ------------------------------------------------------------------------------------------ */
 /* bus                                                                                         */

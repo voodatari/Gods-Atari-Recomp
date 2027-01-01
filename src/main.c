@@ -147,6 +147,24 @@ static int ym_send(const float *mono, const float *ygn, int n, float lv)
     return any;
 }
 #endif
+#ifdef NATIVE
+/* Sonido del menu del port: el de los menus del juego original (efecto 22 del motor de Amiga o 19 del Atari), mezclado encima de lo que suene */
+static const float *click_pcm; static int click_len, click_pos;
+void menu_click_play(void)
+{
+    extern const float *amsnd_menu_click(int *frames), *host_atari_menu_click(int *frames);
+    extern int sound_set;
+    click_pcm = sound_set == 1 ? amsnd_menu_click(&click_len) : NULL;
+    if (!click_pcm) click_pcm = host_atari_menu_click(&click_len);
+    click_pos = 0;
+}
+static int click_mix(float *out, int n)
+{
+    int any = 0;
+    for (int i = 0; i < n && click_pcm && click_pos < click_len; i++, click_pos++, any = 1) { out[2 * i] += click_pcm[2 * click_pos]; out[2 * i + 1] += click_pcm[2 * click_pos + 1]; }
+    return any;
+}
+#endif
 void audio_frame_ex(double gain, int mute)
 {
     last_gain = gain; last_mute = mute;
@@ -191,6 +209,7 @@ void audio_frame_ex(double gain, int mute)
     static float bgb[2 * (AUDIO_FS / 20)]; int bg = 0;
 #ifdef NATIVE
     { extern int bgm_mix(float *out, int n); memset(bgb, 0, sizeof(float) * 2 * (size_t)n); bg = bgm_mix(bgb, n); }          /* musica de fondo de la partida (opcion, host/bgmusic.c) */
+    bg |= click_mix(bgb, n);
 #endif
     for (int i = 0; i < n; i++) {
         float y = mono[i] * 40000.0f * ygn[i];                    /* con la musica de Amiga sonando, la version del Atari de la misma melodia se silencia */
@@ -207,18 +226,21 @@ void audio_frame_ex(double gain, int mute)
 }
 
 #ifdef NATIVE
-/* Un fotograma de audio con el menu abierto (la maquina esta parada): solo la musica y los efectos de Amiga del menu de pruebas */
-void audio_frame_menu(double gain, int mute)
+/* Un fotograma de audio con el menu abierto (la maquina esta parada): la musica (si `music`, opcion "menu_music"), los efectos del menu de pruebas y el
+ * sonido del menu. Los efectos de la partida quedan en pausa */
+void audio_frame_menu(double gain, int mute, int music)
 {
     last_gain = gain; last_mute = mute;
     static float amus[2 * (AUDIO_FS / 50 + 8)]; static int16_t st[2 * (AUDIO_FS / 50 + 8)];
     int n = AUDIO_FS / 50;
     memset(amus, 0, sizeof(float) * 2 * (size_t)n);
-    if (amiga_music_playing()) amiga_music_mix(amus, n);
-    if (amsnd_init()) { amsnd_render(n, amus); amsnd_reverb_mix(amus, NULL, n); }          /* la musica de Amiga (intro) no va a la reverberacion */
-    { extern int bgm_mix(float *out, int n); bgm_mix(amus, n); }                                /* la musica de fondo sigue con el menu abierto */
+    if ((music || amiga_test_active) && amiga_music_playing()) amiga_music_mix(amus, n);
+    if (amiga_test_active && amsnd_init()) { amsnd_render(n, amus); amsnd_reverb_mix(amus, NULL, n); }          /* la musica de Amiga (intro) no va a la reverberacion */
+    if (music) { extern int bgm_mix(float *out, int n); bgm_mix(amus, n); }
+    click_mix(amus, n);
     for (int i = 0; i < 2 * n; i++) { float v = mute ? 0.0f : amus[i] * 30000.0f * (float)gain; if (v > 32767) v = 32767; if (v < -32768) v = -32768; st[i] = (int16_t)v; }
     if (audio_out) audio_push(audio_out, st, n);
+    if (g_wav) { fwrite(st, 4, n, g_wav); g_wav_bytes += (uint32_t)n * 4; }
 }
 #endif
 

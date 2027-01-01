@@ -410,6 +410,8 @@
 
   <string id="menu.bg_music">Background music in game</string>
   <string id="menu.bg_music.hint">On: background music plays during the levels (the original game has none): one track per world (world1 to world4) and one for each guardian (boss1 to boss4), as mp3, ogg or wav, in the music folder. It fades out outside the level and resumes where it was. The script tools/descargar_musica.ps1 downloads a selection from Pixabay.</string>
+  <string id="menu.menu_music">Music in the menus</string>
+  <string id="menu.menu_music.hint">On: the music keeps playing while the menu is open (the sound effects of the game stay paused). Off: everything stops while the menu is open.</string>
   <string id="menu.bg_music_volume">Background music level</string>
   <string id="menu.bg_music_volume.hint">Volume of the background music in the mix with the effects. Default: 50 %.</string>
   <string id="menu.bg_music_folder">Open the music folder</string>

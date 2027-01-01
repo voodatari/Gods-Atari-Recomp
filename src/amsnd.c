@@ -248,6 +248,31 @@ void amsnd_set_world(int w, int stage)
     for (int i = 0; i < NINST; i++) apply_bank(inst[i].mem, bank);
     g_bank = bank;
 }
+/* Sonido del menu del port: el efecto 22, el del cursor del menu del titulo. Se sintetiza una sola vez al arrancar el motor, en la ultima copia (que despues
+ * se deja como recien iniciada), y se mezcla aparte: asi suena con el menu abierto sin mover los efectos de la partida, que estan en pausa */
+#define CLICK_MAX (AUDIO_FS * 3 / 5)
+static float click_buf[2 * CLICK_MAX]; static int click_n;
+static int idle(int i);
+static void synth_inst(int i, int n, float *out);
+static void render_click(void)
+{
+    const int step = AUDIO_FS / 50, k = NINST - 1;
+    use(k); am_call(am_01FAF6, 22, 100);
+    int n = 0;
+    while (n + step <= CLICK_MAX) {
+        use(k); am_call(am_01FCB8, 0, 0); synth_inst(k, step, click_buf + 2 * n); n += step;
+        if (idle(k) && !(cur->intreq & 0x0780)) break;
+    }
+    for (int i = 0; i < n; i++) { float v = (click_buf[2 * i] + click_buf[2 * i + 1]) * 0.707f; click_buf[2 * i] = click_buf[2 * i + 1] = v; }          /* centrado (en el Amiga sale por un lado) */
+    click_n = n;
+    uint8_t *m = inst[k].mem; memcpy(m, inst[0].mem, RAMSZ); inst[k] = inst[0]; inst[k].mem = m;
+}
+int amsnd_init(void);
+const float *amsnd_menu_click(int *frames)
+{
+    if (!amsnd_init() || !click_n) return NULL;
+    *frames = click_n; return click_buf;
+}
 int amsnd_init(void)
 {
     if (g_ready) return 1;
@@ -293,6 +318,7 @@ int amsnd_init(void)
         am_call(am_03A190, 0, 0);                          /* inicializacion del motor (estructuras de las 4 voces y registros de Paula) */
         for (int k = 0; k < 4; k++) voice_pos(cur, k, 0.0f, 1.0f, 0);
     }
+    render_click();
     use(0);
     for (int k = 0; k < 128; k++) loop_inst[k] = -1;
     g_ready = 1; g_fail = 0;
