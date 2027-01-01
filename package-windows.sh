@@ -13,6 +13,7 @@ if grep -qE '"frame_delay": *[1-9]' "$root/data/options_default.json"; then prin
 ' >&2; exit 1; fi
 # la version del menu (src/version.h) tiene que ser la de la etiqueta
 grep -q "GODS_VERSION \"${ver#v}\"" "$root/src/version.h" || { printf 'src/version.h does not say %s\n' "${ver#v}" >&2; exit 1; }
+grep -aqF "v${ver#v}" "$root/build/gods.exe" || { printf 'build/gods.exe does not show v%s: rebuild with bash mk.sh\n' "${ver#v}" >&2; exit 1; }          # the exe itself, not just version.h: 1.0.7 shipped showing 1.0.5
 mkdir -p "$root/dist"
 python - "$root" "$ver" <<'PY'
 import os, sys, zipfile
