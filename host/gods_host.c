@@ -47,6 +47,16 @@ static Menu *menu_options, *menu_controls, *menu_cur;
 static volatile int app_running = 1;
 static int fullscreen = 0, overlay_on = 0, menu_open_flag = 0;
 static char menu_drawn_sig[1600] = "";
+/* Tamanos con el menu ya preparado (fondo de piedra y letras). La imagen ampliada mide 1 o 2 pixeles mas o menos segun el zoom o la pantalla (1078, 1079, 1080) y cada
+ * tamano nuevo obliga a rehacer el fondo, que tarda: con una diferencia asi se usa el ya hecho (el menu se estira sobre la imagen) */
+static int menu_size[3][2], menu_size_next;
+static void menu_canvas(int *w, int *h)
+{
+    if (video_is_software()) return;          /* sin OpenGL la imagen del menu tiene que medir lo mismo que la del juego */
+    for (int i = 0; i < 3; i++)
+        if (menu_size[i][0] && abs(menu_size[i][0] - *w) <= 4 && abs(menu_size[i][1] - *h) <= 4) { *w = menu_size[i][0]; *h = menu_size[i][1]; return; }
+    menu_size[menu_size_next][0] = *w; menu_size[menu_size_next][1] = *h; menu_size_next = (menu_size_next + 1) % 3;
+}
 static int dev_mode, menu_rebuild_pending, menu_have_gl;               /* modo desarrollo: muestra las opciones de prueba (se reconstruye el menu al cambiarlo) */
 static const char *rb_tab, *rb_item;                                  /* fila en la que se deja el cursor al reconstruir */
 static int profile_entry; static char profile_name[41];               /* escribiendo el nombre de un perfil */
@@ -2281,6 +2291,7 @@ static void draw_menu_overlay(int menu_open)
         char sig[1600];
         if (menu_rebuild_pending) { menu_rebuild_pending = 0; if (menu_cur == menu_options) menu_rebuild(); }
         menu_badge(menu_cur, pf_cur_label());
+        menu_canvas(&rw, &rh);
         menu_signature(menu_cur, rw, rh, sig, sizeof sig);
         if (strcmp(sig, menu_drawn_sig)) {
             snprintf(menu_drawn_sig, sizeof menu_drawn_sig, "%s", sig);
@@ -2403,15 +2414,20 @@ int gods_window_run(const char *go1, const char *go2, const char *joyscript, con
             skin_scan();
             { char nm[200]; trf(nm, sizeof nm, "startup.skins_n", skin_count() + 1); startup_line(SL_SKIN, tr("startup.l.skins"), nm, 0); }
             bg_owner_mask(1, 0); }          /* sonido de Amiga, lista de pieles y mascara de duenos de tiles: ficheros y desempaquetados que si no se harian al primer nivel */
-        if (!getenv("GODS_NOPRELOAD")) {          /* menu predibujado (como en Dogs of War): sobre la pantalla 4:3 y, con el area ampliada, sobre el nivel */
-            int rw, rh, ww, wh;
+        if (!getenv("GODS_NOPRELOAD")) {          /* menu predibujado entero (cada pestana y opcion, y el de las teclas) sobre el nivel (ampliado, si lo esta) y un pase corto sobre la pantalla 4:3: sin esto, la primera vez tardaba en abrirse y el sonido se cortaba */
+            int rw, rh, ww, wh; double tm = now_s();
             video_rect_for(320, 192, &rw, &rh);
-            if (!startup_progress(0.8, tr("startup.d.menu"))) return 0;
-            menu_warmup(menu_options, rw, rh);
-            if (opt_wide && smooth_video && !video_is_software()) {
-                video_rect_for((int)lrint(427.0 * opt_zoom), (int)lrint(200.0 * opt_zoom) - 8, &ww, &wh);
-                if (ww != rw || wh != rh) menu_warmup(menu_options, ww, wh);
-            }
+            ww = rw; wh = rh;
+            if (opt_wide && smooth_video && !video_is_software()) video_rect_for((int)(427.0 * opt_zoom + 0.5), (int)(200.0 * opt_zoom + 0.5) - 8, &ww, &wh);          /* el de los niveles, con las mismas cuentas que hostfns.c */
+            menu_canvas(&ww, &wh); menu_canvas(&rw, &rh);
+            if (!startup_progress(0.75, tr("startup.d.menu"))) return 0;
+            menu_badge(menu_options, pf_cur_label());
+            menu_warmup(menu_options, ww, wh, 1);
+            if (!startup_progress(0.88, tr("startup.d.menu"))) return 0;
+            menu_badge(menu_controls, pf_cur_label());
+            menu_warmup(menu_controls, ww, wh, 1);
+            if (ww != rw || wh != rh) { menu_warmup(menu_options, rw, rh, 0); menu_warmup(menu_controls, rw, rh, 0); }
+            if (getenv("GODS_HITCH")) fprintf(stderr, "menu predibujado (%dx%d y %dx%d): %.1f ms%c", ww, wh, rw, rh, (now_s() - tm) * 1000, 10);
         }
         startup_progress(0.95, tr("startup.d.game"));
         if (!startup_finish()) return 0;          /* dos segundos, o un boton de disparo */

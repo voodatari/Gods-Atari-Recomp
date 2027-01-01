@@ -637,7 +637,7 @@ void ui2d_polyline(Ui2d *u, const double *xy, int n, long stroke, double sw) {
 
 /* ---- fonts ---- */
 #define G_HASH 1024
-#define F_MAX  48
+#define F_MAX  160 /* the whole menu uses many sizes (shrink to fit): none must be thrown away */
 
 typedef struct Gl {
     struct Gl *next;

@@ -776,10 +776,10 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
     if (!u)
         return NULL;
     {
-        static struct { uint8_t *px; int w, h; } base[2];
+        static struct { uint8_t *px; int w, h; } base[3];
         static int next = 0;
         int k = -1;
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < 3; i++)
             if (base[i].px && base[i].w == W && base[i].h == H)
                 k = i;
         if (k < 0) {
@@ -790,7 +790,7 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
             }
             make_slab(b, W, H);
             k = next;
-            next ^= 1;
+            next = (next + 1) % 3;
             free(base[k].px);
             base[k].px = ui2d_take(b, &base[k].w, &base[k].h);
         }
@@ -1014,11 +1014,37 @@ uint8_t *menu_draw(Menu *m, int W, int H) {
     return ui2d_take(u, &W, &H);
 }
 
-/* Pre-renders the controls tab in every language for a menu of w x h (as in the Dogs of War port): the panel background,
- * the letters and the controller picture are ready before the first visit. The menu is left as it was. */
-void menu_warmup(Menu *m, int w, int h) {
-    if (!m || !m->ntabs)
+/* Draws, without showing it, every tab with the cursor on each of its options and on the tab bar (every = 0: one draw
+ * per tab): the panel background, the letters of every size and the pictures are made ready */
+static void warm_tabs(Menu *m, int w, int h, int every) {
+    int tabs = m->ntabs ? m->ntabs : 1;
+    for (int t = 0; t < tabs; t++) {
+        m->tab = t;
+        m->tabfocus = 0;
+        int lo, end;
+        tab_range(m, &lo, &end);
+        m->top = lo;
+        for (int i = lo; i < end; i++)
+            if (NOT_SELECTABLE(m->it[i].kind) == 0) {
+                m->cur = i;
+                free(menu_draw(m, w, h));
+                if (!every)
+                    break;
+            }
+        if (every && m->ntabs) {
+            m->tabfocus = 1;
+            free(menu_draw(m, w, h));
+        }
+    }
+}
+
+/* Pre-renders a menu of w x h while the game loads, so that the first visit of any screen does not stall (a long first
+ * draw also cut the sound): the controls tab in every language (as in the Dogs of War port, for its pad picture) and,
+ * in the current language, every option if `every` (else one draw per tab). The menu is left as it was. */
+void menu_warmup(Menu *m, int w, int h, int every) {
+    if (!m)
         return;
+    int old_tab = m->tab, old_cur = m->cur, old_top = m->top, old_focus = m->tabfocus;
     int controls_tab = -1;
     for (int i = 0, t = 0; i < m->n; i++)
         if (m->it[i].kind == MK_TAB) {
@@ -1028,25 +1054,25 @@ void menu_warmup(Menu *m, int w, int h) {
             }
             t++;
         }
-    if (controls_tab < 0)
-        return;
-    int old_tab = m->tab, old_cur = m->cur, old_top = m->top, old_focus = m->tabfocus;
-    int old_language = lang_index();
-    int languages = lang_count() < PADMAP_CACHE_SIZE ? lang_count() : PADMAP_CACHE_SIZE;
-    for (int pass = 0; pass <= languages; pass++) { /* the current language last, so its pictures are the newest */
-        int language = pass < languages ? pass : old_language;
-        if (pass < languages && language == old_language)
-            continue;
-        if (language >= 0 && language < lang_count())
-            lang_set(lang_code(language));
-        m->tab = controls_tab;
-        m->tabfocus = 0;
-        int lo, end;
-        tab_range(m, &lo, &end);
-        m->top = lo;
-        m->cur = first_sel(m);
-        free(menu_draw(m, w, h));
+    if (controls_tab >= 0 && every) {
+        int old_language = lang_index();
+        int languages = lang_count() < PADMAP_CACHE_SIZE ? lang_count() : PADMAP_CACHE_SIZE;
+        for (int pass = 0; pass < languages; pass++) {
+            if (pass == old_language)
+                continue;
+            lang_set(lang_code(pass));
+            m->tab = controls_tab;
+            m->tabfocus = 0;
+            int lo, end;
+            tab_range(m, &lo, &end);
+            m->top = lo;
+            m->cur = first_sel(m);
+            free(menu_draw(m, w, h));
+        }
+        if (old_language >= 0 && old_language < lang_count())
+            lang_set(lang_code(old_language));
     }
+    warm_tabs(m, w, h, every); /* the current language last, so its pictures are the newest */
     m->tab = old_tab;
     m->cur = old_cur;
     m->top = old_top;
